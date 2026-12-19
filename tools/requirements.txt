@@ -1,0 +1,4 @@
+numpy==2.3.5
+shapely==2.2.0
+basemap-data-hires==2.0.0
+triangle==20250106
