@@ -4154,8 +4154,9 @@ function makeSound(ctx){
   }
   let pace=min(1.25,abs(speed)/22),load=abs(power),gust=weather.breeze.value
   let swell=.5+.32*sin(t*1.22)+.18*sin(t*2.43+sin(t*.4))
-  mix(sea,.19+.19*swell+.15*gust,205+115*swell)
-  mix(wash,(.035+.074*pace+.045*gust)*(.55+.9*swell),750+420*swell+260*pace)
+  const waterGain=.5
+  mix(sea,waterGain*(.19+.19*swell+.15*gust),205+115*swell)
+  mix(wash,waterGain*(.035+.074*pace+.045*gust)*(.55+.9*swell),750+420*swell+260*pace)
   mix(wind,.23*gust,140+gust*95+27*sin(.7*t))
   mix(rain,.052*weather.rainfall.value,3400+270*sin(.81*t))
   drive+=(Math.sqrt(load)-drive)*(1-Math.exp(-elapsed*(load>drive*drive?2.8:1.75)))
@@ -4213,7 +4214,7 @@ function makeSound(ctx){
 }
 function syncSound(){
  if(!audio)return
- let quiet=muted||graphicsLost||menuOpen()||document.hidden||pause||(failed&&!collision)||secured||!$('panel').hidden
+ let quiet=muted||graphicsLost||menuOpen()||document.hidden||pause||(failed&&!collision)||secured
  if(quiet&&audio.state==='running')audio.suspend().catch(()=>{})
  if(!quiet&&audio.state!=='running')audio.resume().catch(()=>{})
 }
