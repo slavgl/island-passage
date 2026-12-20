@@ -131,7 +131,6 @@ dialog button{background:transparent;border:0;box-shadow:none;border-radius:7px}
 #options button{width:100%;text-align:left;padding:9px 7px;gap:11px;font-size:16px;border-top:1px solid #9fc6c932;border-radius:0}
 #options small{display:block;font:500 12px system-ui;letter-spacing:.2px;margin-top:2px}
 #options em{font:500 13px system-ui;margin-left:auto;color:#c4dede}
-#options i{font:22px Georgia;color:#f3ca7f}
 #options button:is(:hover,:focus-visible),dialog button:active{background:#174659;color:#fff1cd}
 .bottomline{margin:10px 0 8px}
 .scenes{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
@@ -201,7 +200,6 @@ body:has(#departures[open]) main>:not(header){visibility:hidden}
 .scenes button svg{display:none}
 .scenes button canvas{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
 .scenes button[aria-pressed=true]{outline:2px solid #ffdc8e;outline-offset:-2px}
-.scenes button[aria-pressed=true]:after{content:'✓';position:absolute;right:4px;top:4px;background:#ffdb8e;color:#103441;font:800 12px/17px system-ui;width:17px;border-radius:50%}
 #weatherMenu{width:min(94vw,490px)}
 #weatherMenu .scenes{grid-template-columns:1fr}
 #weatherMenu .scenes button{height:min(19vh,116px);font-size:20px;text-shadow:0 1px 4px #001c2f;padding:14px 17px;justify-content:start}
@@ -279,7 +277,6 @@ body:has(#departures[open]) main>:not(header){visibility:hidden}
 #schedule{font:11px/1.35 monospace;color:#bde1db;margin-top:2px}
 @media(max-width:360px),(max-height:450px){#options em small{font-size:10px}}
 #options button{padding-inline:6px}
-#options i{width:14px;font:700 15px system-ui}
 #options button[aria-pressed=true]{background:#285057;box-shadow:inset 2px 0 #e5bf7b}
 #options button[aria-pressed=true]:before{background:#f1cf8a;color:#113540}
 #startJourney{width:100%;margin-top:15px;padding:12px;background:#ebc88b;color:#0b303c;border-radius:3px;font:700 18px Georgia;box-shadow:inset 0 0 0 1px #ffe7af}
@@ -360,6 +357,7 @@ main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,
 #newGame{position:absolute;bottom:max(10%,30px);left:50%;transform:translateX(-50%);font:700 20px Georgia,serif;background:#ffdf9f;color:#113e45;border-radius:4px;border:1px solid #fff0c6;padding:15px 50px;box-shadow:0 5px 16px #00182960;white-space:nowrap}
 main:not(.harbour) #newGame{display:none}
 @media(max-height:520px){main.harbour header{top:5%;flex-direction:row;justify-content:center;gap:14px}main.harbour header svg{width:50px}main.harbour header small{margin-top:2px}#newGame{bottom:6%;padding:10px 38px}}
+#departures .scenes button span{display:block;text-align:center;line-height:1.16}
 </style>
 <canvas id=sea></canvas><main class=harbour><button id=newGame>New Game</button><div id=targetPointer hidden aria-hidden="true">
 <svg viewBox="0 0 44 54" width="100%" height="100%">
@@ -479,7 +477,7 @@ main:not(.harbour) #newGame{display:none}
 <h2 id="boardTitle">Choose your sailing</h2>
 <div id="options"></div>
 <div class="bottomline"><small>WEATHER</small></div>
-<div class="scenes"><button data-scene="morning" aria-pressed="true"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 15h23M8 20h19M3 25h17M4 10h22a6 6 0 0 0-8-4A7 7 0 0 0 5 10"/></svg>Foggy Morning</button><button data-scene="storm" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 15a5 5 0 0 1 3-9 7 7 0 0 1 13 2 4 4 0 0 1 3 8H5M9 19l-3 6m10-6-3 6m10-6-3 6"/></svg>Stormy Day</button><button data-scene="sunset" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 18h26M6 22h18M10 26h10M7 18a8 8 0 0 1 16 0M15 2v4M4 7l3 3m19-3-3 3"/></svg>Serene Sunset</button><button data-scene="night" aria-pressed="false">Starry Night</button></div>
+<div class="scenes"><button data-scene="morning" aria-pressed="true"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 15h23M8 20h19M3 25h17M4 10h22a6 6 0 0 0-8-4A7 7 0 0 0 5 10"/></svg><span>Foggy <br>Morning</span></button><button data-scene="storm" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 15a5 5 0 0 1 3-9 7 7 0 0 1 13 2 4 4 0 0 1 3 8H5M9 19l-3 6m10-6-3 6m10-6-3 6"/></svg><span>Stormy <br>Day</span></button><button data-scene="sunset" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 18h26M6 22h18M10 26h10M7 18a8 8 0 0 1 16 0M15 2v4M4 7l3 3m19-3-3 3"/></svg><span>Serene <br>Sunset</span></button><button data-scene="night" aria-pressed="false"><span>Starry <br>Night</span></button></div>
 <fieldset id="difficulty"><legend><small>DIFFICULTY</small></legend>
 <label><input type="radio" name="difficulty" value="relaxed"><span>Relaxed</span></label>
 <label><input type="radio" name="difficulty" value="standard" checked><span>Standard</span></label>

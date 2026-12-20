@@ -1296,14 +1296,13 @@ function selectDestination(trip){
  for(let [i,button] of [...$('options').children].entries()){
   let active=sailings[i]===trip
   button.setAttribute('aria-pressed',String(active))
-  button.querySelector('i').textContent=active?'✓':''
  }
 }
 $('startJourney').onclick=()=>chooseTrip(selectedTrip)
 for(let trip of sailings){
  let km=trip.points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)/1000
  let row=document.createElement('button')
- row.innerHTML='<span>'+trip.name+'<small>'+trip.island+'</small></span><em>'+km.toFixed(1)+' km<small></small></em><i>›</i>'
+ row.innerHTML='<span>'+trip.name+'<small>'+trip.island+'</small></span><em>'+km.toFixed(1)+' km<small></small></em>'
  row.dataset.port=sailings.indexOf(trip)+1
  row.onclick=()=>selectDestination(trip)
  $('options').append(row)
@@ -4122,6 +4121,24 @@ function makeSound(ctx){
   nextGreeting=t+36
   nextAnswer=max(nextAnswer,t+5)
  }
+ let harbourTick=-1,harbourGull=1.3,harbourHorn=8
+ function harbourSound(){
+  const now=ctx.currentTime
+  if(now-harbourTick<.08)return
+  harbourTick=now
+  const swell=.5+.5*sin(now*1.14)
+  mix(sea,.048+.035*swell,215+75*swell)
+  mix(wash,.011+.008*swell,810+230*swell)
+  mix(diesel,.018,39+.2*sin(now*3))
+  if(now>=harbourGull){
+   gull(Math.random()*1.4-.7,.009)
+   harbourGull=now+10+Math.random()*9
+  }
+  if(now>=harbourHorn){
+   call(0,-.55,[1,.8,.34,.13],.032,[[0,0,122],[.14,1,127],[.75,.8,127],[1.6,0,122]])
+   harbourHorn=now+36+Math.random()*22
+  }
+ }
  function update(){
   if(t-last<.05)return
   let elapsed=t-last
@@ -4210,11 +4227,11 @@ function makeSound(ctx){
     [[0,0,f],[.018,1,f],[.18,.4,f*.97],[metal?1.26:.39,0,f*.92]])
   }
  }
- return {master,blast,update,strike,clips}
+ return {master,blast,update,strike,clips,harbourSound}
 }
 function syncSound(){
  if(!audio)return
- let quiet=muted||graphicsLost||menuOpen()||document.hidden||pause||(failed&&!collision)||secured
+ let quiet=muted||graphicsLost||(!opening&&menuOpen())||document.hidden||pause||(failed&&!collision)||secured
  if(quiet&&audio.state==='running')audio.suspend().catch(()=>{})
  if(!quiet&&audio.state!=='running')audio.resume().catch(()=>{})
 }
@@ -4636,6 +4653,7 @@ function frame(now){
  if(graphicsLost||document.hidden)return
  let dt=max(0,min(.066,(now-last)/1000));last=now
  if(collision){animateImpact(dt);return}
+ if(opening&&audio?.state==='running'&&!muted)sound.harbourSound()
  if(opening&&R){
   if(routeScreen.open)return
   t+=dt
@@ -5491,6 +5509,8 @@ for(let button of document.querySelectorAll('.scenes button')){
  shade.addColorStop(0,'#071f3100');shade.addColorStop(1,'#05212ffd');g.fillStyle=shade;g.fillRect(0,130,w,105)
 }
 $('newGame').onclick=()=>showMenu(routeScreen)
+// Browsers that block autoplay resume the same context on the first gesture.
+if(opening)unlockSound()
 onresize=()=>{resize();if(tick)renderScene()}
 requestAnimationFrame(frame)
 if(!R){mode=2;$('cam').textContent='Zoom + / −'}
