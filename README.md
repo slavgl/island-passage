@@ -34,7 +34,7 @@ Stop the server with Ctrl+C. Open check-webgl.html directly in the same browser 
 
 ## Controls
 
-Turn the wooden rim to steer. Turn the rim 150° for full rudder. Release to ease the wheel back to centre over 0.9 seconds from full lock. Slide the lever toward FWD or REV to set power. The lever stays where you leave it. The percentage on the handle and the light on the track show applied power, which can be lower than the lever setting near shore. Speed appears above the lever and turns amber above the approach limit or above 1 knot in the stop zone. Tap N to slow to a stop. At 22 knots, allow about 5.4 seconds and 500 m to stop. At 36 knots, allow about 8.4 seconds and 1.3 km. Steering requires motion and reverses when backing up. Tap the brass horn in the centre of the wheel to sound it. Nearby birds can scatter, marine mammals can dive and a nearby vessel may answer. Passing ferries can also greet you first with two short horn notes. Tap the minimap for the full chart.
+Turn the wooden rim to steer. Turn the rim 150° for full rudder. Release to ease the wheel back to centre over 0.9 seconds from full lock. Slide the lever toward FWD or REV to set power. The lever stays where you leave it. The percentage on the handle and the light on the track show applied power, which can be lower than the lever setting near shore. Speed appears above the lever and turns amber above the approach limit or above 1 knot in the stop zone. Tap N to slow to a stop. At 22 knots, allow about 5.4 seconds and 500 m to stop. At 36 knots, allow about 8.4 seconds and 1.3 km. Steering requires motion and reverses when backing up. Tap the brass horn in the centre of the wheel to sound it. Nearby birds can scatter, marine mammals can dive and a nearby vessel may answer. Passing and docked ferries answer your horn with one sustained call after about three seconds. Passing ferries take priority over docked ferries and smaller boats. Tap the minimap for the full chart.
 
 Use Left and Right to steer, Up and Down to adjust throttle, and Space to select neutral. WASD also works. C changes camera, M opens the map, P pauses and H sounds the horn.
 
@@ -52,7 +52,7 @@ Tap New Game at Swartz Bay. Select a destination, scene and difficulty on the de
 
 The usual 22-knot limit drops to 11 knots in the narrow northern channels. On the open strait to Tsawwassen it rises gradually to 36 knots before easing back near the terminal. These are fictional direct sailings for gameplay.
 
-Set FWD to leave Swartz Bay. Follow the numbered marker above the lit blue and white buoy. It stays upright as you steer. A separate arrow at the screen edge guides you back to an off-screen buoy. Enter its faint ring to advance to the next checkpoint. You can pass on either side. Each cleared buoy dips underwater, then bobs back up once the ferry is clear. Only the current target ring stays lit. Both charts show a continuous line connecting the checkpoints. Tap the minimap for the full route. After a crash near your destination, Retry approach lets you practice docking.
+Set FWD to leave Swartz Bay. Follow the numbered marker above the lit blue and white buoy. It stays upright as you steer. A separate arrow at the screen edge guides you back to an off-screen buoy. Enter its faint ring to advance to the next checkpoint. You can pass on either side. Each cleared buoy sinks out of view for the rest of the voyage. Only the current target ring stays lit. Both charts show a continuous line connecting the checkpoints. Tap the minimap for the full route. After a crash near your destination, Retry approach lets you practice docking.
 
 The opening view shows the five-slip Swartz Bay scene. Moving the throttle transitions to chase view. Bears can appear at departure or farther along the Fulford route. Bears and kayakers have separate photo labels. Motorboats, sailboats and fishing boats carry visible crew and follow straight courses. Crewed superyachts anchor outside the route. Starry Night lights up their cabins and the rooftop DJ booth. In morning and sunset scenes, look for swimmers alongside. Tap their label for a close-up photo and keep clear of the swimming area. Entering it ends the voyage. Pink chart marks indicate vessels, cyan marks indicate marine mammals, and red marks highlight a predicted close pass. Photo labels are translucent and can appear together. A collision alert takes priority over all photo labels. Distances measure the water gap between the ferry and the other collision footprint. Buoy range measures from the hull to the float, with checkpoint qualification still based on the ferry centre. Final approach distance is to the stopping zone. Brake or change course when the warning turns red, then resume when there is space. Running aground or hitting another boat ends the voyage. Wildlife contacts stop the ferry and count against the arrival tally. Each sailing shuffles the order of whales, dolphins and orcas. The first group differs from the previous crossing in the same session. Marine encounters still wait for clear water. The otter and kingfisher can use different shoreline sites, while Fulford has two possible Bigfoot locations for a single sighting.
 
@@ -68,9 +68,9 @@ The terminals, berth positions, steering cues, limits and docking tolerances are
 
 ## Crossing report and wildlife journal
 
-Tap a passenger on the open deck for a wave. Passengers also wave at passing ferries, point or raise cameras at wildlife, brace during close calls and seek shelter in rain.
+Tap a passenger on the open deck and they turn to wave at you. Passengers gather at the bow, stern and both side rails. They chat, watch or photograph wildlife and brace during close calls. Some stay outside in rain gear while others head indoors. People on passing ferries wave back.
 
-The arrival ticket scores safety (50%), docking (35%) and punctuality (15%). The board shows a fixed target for each route and difficulty in minutes and seconds of gameplay. Targets are based on timed simulator crossings including normal traffic and docking. The clock starts at first power. The sailing display shows scored time and target. Slow or neutral waits during warnings, their recovery window and incidents earn credit only beyond the route’s normal traffic allowance. The report shows total time and any excused seconds. Docking uses lateral offset, heading error and speed entering the stop zone. Retry approach scores only the landing.
+The arrival ticket scores safety (50%), docking (35%) and punctuality (15%). The board shows a fixed target for each route and difficulty in minutes and seconds of gameplay. Targets scale the underway portion of timed crossings for 30% slower map travel, keeping the normal traffic allowance fixed and rounding to five seconds. The clock starts at first power. The sailing display shows scored time and target. Slow or neutral waits during warnings, their recovery window and incidents earn credit only beyond the route’s normal traffic allowance. The report shows total time and any excused seconds. Docking uses lateral offset, heading error and speed entering the stop zone. Retry approach scores only the landing.
 
 Tap a visible animal, boat, seaplane or wildlife or traffic label to take a photograph from the ferry. The 1500 × 1000 photo flashes once after the preview opens. Reopening it from the journal skips the flash. Reduced motion skips the flash. The voyage pauses during capture and preview. Download photos as JPEGs before restarting or reloading.
 
@@ -80,19 +80,19 @@ Longer crossings can include a disabled sailboat, floating timber or a passing f
 
 ## Sound and collisions
 
-Tap a control to start audio. Use the Settings gear beside the camera during a voyage to toggle Sound. The full chart holds the ferry in place while sound continues. The ferry’s engine hum builds with power and settles to a quiet idle in neutral. In 3D, your ferry, passing ferries and moored ferries emit faint exhaust from their four outlets. A rise in power produces a brief grey puff. Wind carries the wisps away, fog makes condensation more visible and sunset gives them a warm tint. Heat shimmer is limited to nearby outlets. The browser mixes wave wash, wind, rain, ferry machinery, floatplane passes, marine mammals and gulls locally. The two gull calls, whale blow and horn are generated ElevenLabs effects embedded in index.html. Web Audio synthesizes the other layers.
+Tap a control to start audio. Use the Settings gear below the map during a voyage to toggle Sound. The full chart holds the ferry in place while sound continues. The ferry’s engine hum builds with power and settles to a quiet idle in neutral. In 3D, your ferry, passing ferries and moored ferries emit faint exhaust from their four outlets. A rise in power produces a brief grey puff. Wind carries the wisps away, fog makes condensation more visible and sunset gives them a warm tint. Heat shimmer is limited to nearby outlets. The browser mixes wave wash, wind, rain, ferry machinery, floatplane passes, marine mammals and gulls locally. Camera direction controls stereo placement. The viewfinder softens the engine and brings the selected subject forward. Shutter, control, shoreline and passing vessel effects use Web Audio alongside embedded samples.
 
 A hard impact triggers spray, recoil and a brief roll before Game Over. The collision report captures the impact in 3D and shows the destination, elapsed sailing time, impact speed and a tip. Choose a new voyage or retry. Near the berth you can retry just the approach. The motion is a visual approximation driven by speed and contact position. It does not change the coastline or docking tolerances.
 
 ## Weather in 3D
 
-Tap the sun and cloud icon under the minimap to choose Foggy Morning, Stormy Day, Serene Sunset or Starry Night. The night sky stays clear, with occasional short meteor showers while underway. Follow the lit buoys past illuminated vessels, terminal lights and warm windows on the shore. Five fictional lighthouses stand along the routes. Tap a lighthouse label to photograph it in any weather. Their rotating beams and your ferry’s forward searchlight come on only in Starry Night. The scene changes smoothly over six seconds and stays selected until you change it.
+Tap the sun and cloud icon under the minimap to choose Foggy Morning, Stormy Day, Serene Sunset or Starry Night. The clear night sky has a faint Milky Way, clusters of gently twinkling stars and occasional meteor showers while underway. Moonlight washes out nearby stars. Follow the lit buoys past illuminated vessels, terminal lights and warm windows on the shore. Five fictional lighthouses stand along the routes. Tap a lighthouse label to photograph it in any weather. Their beams rotate in Stormy Day and Starry Night. The ferry’s forward searchlight comes on only in Starry Night. The scene changes smoothly over six seconds and stays selected until you change it.
 
-Foggy Morning limits photo opportunities to about 600 m from the hull. A seaplane above the fog can be photographed up to 1.5 km away. The camera retains the haze. Traffic warnings stay active beyond photo range, and the limits ease as the fog clears.
+Foggy Morning brings drifting banks and clearer stretches. The camera checks the fog along each sightline from the hull. Typical range is about 600 m, with extra reach for aircraft above the fog. The viewfinder clears foreground mist while retaining haze in the distance. Traffic warnings stay active beyond photo range, and the limits ease as the fog clears.
 
 Hover over the scene icon to check simulated wind speed in knots. Steer slightly into the wind to compensate. Crosswind drift falls away at low speeds and close to the arrival berth. Overhead view reduces haze for visibility.
 
-Wind can push the ferry sideways while under way. Ripples and tide pools are visual effects. A stopped ferry stays in place.
+Open crossings carry larger swells than sheltered terminals. Boats pitch and roll with the same waves that carry the wakes. Shore foam wraps around rock outcrops. Water colour uses estimated depth from the shoreline and rock or beach type. The game has no measured bathymetry. Mobile sailing resolution can adapt to frame time independently of saved photo resolution. Wind can push the ferry sideways while under way. Ripples and tide pools are visual effects. A stopped ferry stays in place.
 
 
 ## Exploring in 3D
@@ -107,7 +107,17 @@ Look for a belted kingfisher diving from a perch, a sea otter floating near kelp
 
 ## Regional scenery and encounters
 
+Moving traffic trails animated foam scaled to vessel size and cruise speed. The tug also leaves eddies around each timber bundle. Anchored vessels produce no wake. In the viewfinder, paddles, radar, fishing gear and foam animate while navigation pauses.
+
 Look for artists' studios and marinas around Salt Spring, residential floats at Pender, fishing wharves at Mayne and sandstone bluffs along Galiano. The open Strait has longer swells. Tugs tow log booms along fixed lanes. Leave room for the entire tow, including the line. Vintage schooners, working fishing boats and a Coast Guard helicopter can appear in the field journal.
+
+Low rock ledges host two distinct kinds of wildlife. Harbour seals have spotted coats and rest low against the rock. Sea lions have longer necks and often sit upright. Each has a separate journal entry. Open the viewfinder to watch the group breathe, blink and shift position independently.
+
+The scenery in `dist/details.js` uses the existing shore coordinates. Its wildlife models share body profiles between the sailing and photo views. The extra close-up ledges, tide pools, fur and other photo details are temporary and do not change the island polygons. Landing docks are physical obstacles. The floatplane registration is decorative.
+
+Watch the open-water eagle for a low fishing pass. Harbour seals rest on rocky ledges, orcas surface in pairs and some otters carry a pup. The photo camera follows the eagle through its dive and keeps the subject in focus while softening foreground and background objects. Fishing bears and timber wrecks appear at selected banks. Wrecks are fictional scenery with collision boundaries. Fishing boats keep their scheduled courses while hauling crab pots.
+
+Moving mist, rain curtains and cloud shadows follow the scene clock. Starry Night brings out bioluminescent trails. The short animal animations and weather layers live in `dist/encounters.js`.
 
 Hills and cliffs block sightings, photo labels and direct photo taps. The subject needs a clear line of sight from both the ferry rail and the camera. Collision alerts remain active.
 
@@ -117,7 +127,7 @@ After docking or finishing Roam Around, choose **Share voyage**. Tap any thumbna
 
 The four island landings have village streets and shops. Tsawwassen has a five-berth terminal, a market, parking and a divided causeway road. These layouts are illustrative. The geographic shoreline data is unchanged.
 
-A feeding frenzy brings dolphins, baitfish and diving birds together. Tap its label to photograph the whole scene. Orcas and whales can breach. Look north during Starry Night for the aurora and check the wake for bioluminescence. During Stormy Day or shortly after switching from storm to sunset, look away from the sun for a rainbow.
+A feeding frenzy brings dolphins, baitfish and diving birds together. Tap its label to photograph the whole scene. Orcas and whales can breach. Look north during Starry Night for the aurora and check the wake for bioluminescence. After switching from Stormy Day to Serene Sunset, look away from the sun for a brief, faint rainbow.
 
 The procedural models in [regions.js](dist/regions.js) load before [game.js](dist/game.js). The scenery and wildlife schedules are fictional. They leave the chart polygons and terrain data unchanged.
 
@@ -127,8 +137,25 @@ The generated data is included. Only rebuild if changing the map. Use a separate
 
 ## Credits and redistribution
 
+- Lunar imagery by NASA/GSFC/Arizona State University. The embedded 1K LROC color map comes from the [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) by Ernie Wright.
 - The browser game includes Three.js r160 under the [MIT license](dist/three-license.txt).
 - The geographic source is [GSHHG 2.3.6](https://www.soest.hawaii.edu/pwessel/gshhg/) by Paul Wessel and Walter H. F. Smith, via [basemap-data-hires 2.0.0](https://pypi.org/project/basemap-data-hires/2.0.0/). Island Passage clipped, transformed, simplified and triangulated the shorelines and added synthetic heights. The modified [coastline](dist/coast.js) and [terrain](dist/land.js) remain available under [LGPL 3.0 or later](dist/COPYING.LESSER) with the [GPL text](dist/COPYING). See the [rebuild script](tools/rebuild.py) and [dependency list](tools/requirements.txt). This game is unsuitable for navigation.
-- Two gull calls, a whale blow and the horn were generated using [elevenlabs.io](https://elevenlabs.io/). This release is noncommercial. See the [ElevenLabs publishing guidance](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform) before reusing the audio.
+- The sea otter feeding sound is a filtered excerpt of recording 8 from the [National Park Service, Glacier Bay National Park and Preserve](https://www.nps.gov/glba/learn/nature/name-that-tune.htm).
+- The bald eagle call is a filtered excerpt from the [National Park Service recording](https://www.nps.gov/subjects/sound/sounds-bald-eagle.htm) in Yellowstone National Park. [Yellowstone Sound Library](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm).
+- Other wildlife, deck, machinery, horn and ramp samples were generated using [elevenlabs.io](https://elevenlabs.io/). This release is noncommercial. See the [ElevenLabs publishing guidance](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform) before reusing the audio.
 
 The third-party licenses above cover their respective components. No additional license for the original game code is granted here.
+
+Dolphin and porpoise landings use filtered excerpts of [Splash 1 by lurpsis](https://freesound.org/people/lurpsis/sounds/444017/) and [Splashes1v.wav by AlanCat](https://freesound.org/people/AlanCat/sounds/376198/) (CC0). Orcas use a trimmed and filtered version of the original whale breach.
+
+### Additional ElevenLabs effects
+
+Embedded in `dist/index.html` as MP3 data.
+
+| Audio element | Generation ID |
+| --- | --- |
+| `fx-lion` | `5YWCkZXrpkAICPaGfSFi` |
+| `fx-deck` | `MvwNGMgg1R96zhrg6kab` |
+| `fx-dock` | `YbRYRkSlo5GaU3aRdh0X` |
+| `fx-breach` | `sc2gR29HLVdpf8Dz3sGI` |
+| `fx-helm` | `W03p29wTw69XH6FRRl6f` |
