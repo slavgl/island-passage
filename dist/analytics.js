@@ -25,3 +25,26 @@ const trackPassage=(()=>{
   else if(pending.length<32)pending.push([name,data])
  }
 })()
+
+// This ID is only for one sailing. Never use it for Umami identify(), or
+// store it in cookies, browser storage, saved photos or shared postcards.
+function newVoyageMetrics(){
+ let id
+ try{
+  id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('')
+ }catch{
+  // Analytics must never prevent a game from starting.
+  id=Array.from({length:3},()=>Math.floor(Math.random()*2**32).toString(16).padStart(8,'0')).join('')
+ }
+ let since=null
+ return {id,active:false,finished:false,hidden:false,sequence:0,cleared:0,attempts:0,
+  approaching:false,nextProgress:60,cameraMs:0,viewMs:0,
+  camera(open,now=performance.now()){
+   if(open){since??=now;return}
+   if(since!==null){
+    const delta=Math.max(0,now-since)
+    this.cameraMs+=delta;this.viewMs+=delta;since=null
+   }
+  }
+ }
+}

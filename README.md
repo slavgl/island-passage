@@ -18,6 +18,16 @@ Use the total **voyage-start** event count for plays. One sailing counts once, o
 
 The game also reports successful docking, completed roaming, collisions, wildlife contact, first sightings per species per voyage, photo subjects and successful handoffs to the device share sheet. It sends no photos, postcard images or voyage tracks to Umami. The tracker excludes URL queries and fragments. Counts can miss players who block analytics.
 
+Each sailing has a random **voyageId** and an event sequence. The ID lives in memory and stays the same across docking retries. Progress is recorded at each buoy and roughly every minute of sailing. A docking attempt starts within 420 m of the berth on the final leg. Leaving the 500 m area and approaching again counts as another attempt. Viewfinder time includes cancelled shots and excludes time with the page hidden.
+
+### [Voyage log](https://slavgl.github.io/island-passage/voyages/)
+
+Use [Umami Cloud export](https://docs.umami.is/docs/cloud/export-data) from your profile under **Settings → Data → Export**. Select Island Passage and download the emailed export. In the log choose **Open export** and select the archive or the event and event data CSV files together. Gzip files work directly. Include the full sailing in the date range. Before import the page shows fictional sample data. It reads the export in memory, makes no analytics or API requests and clears the report on reload.
+
+Expand a sailing to see its timeline. **See this session** finds other voyages in the same Umami session. Session numbers are local to the export. Only sailings with a recorded start and voyage ID appear. Route completion divides successful dockings by scheduled starts, counting a successful retry once. Selecting a new sailing mid-trip records a restart. A voyage without an outcome after 30 minutes is marked inactive. Closing the browser, interrupted tracking and incomplete exports can all produce that result.
+
+Run the analytics tests with `node --test tools/test-analytics.cjs` on Node 22 or newer.
+
 ## Play locally
 
 Open dist/index.html directly in Chrome or Edge. The game uses local scripts with no network requests or build step. For a localhost session, run one of these commands from the project root and open http://127.0.0.1:8000/

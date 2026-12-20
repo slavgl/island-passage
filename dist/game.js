@@ -2466,6 +2466,7 @@ restoreWeatherOptions()
 let opening=true
 function menuOpen(){return opening||$('postcard').open||settingsScreen.open||$('print').open||routeScreen.open||weatherScreen.open||$('journal').open}
 function chooseTrip(trip){
+ if(!opening)leaveVoyage()
  const chosen=routeScreen.querySelector('[data-scene][aria-pressed=true]').dataset.scene
  if(chosen!==sceneKey)applyScene(chosen)
  opening=false;harbour.classList.remove("harbour")
@@ -2630,18 +2631,39 @@ function newTrip(previous=null){
  // A docking retry starts a fresh scoring attempt within the same journey.
  const path=previous?previous.path.slice():[route[0]]
  if(previous)path.push([...route[goal-1],true])
- return {metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,close:false,
+ return {voyage:previous?.voyage??newVoyageMetrics(),metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,close:false,
   photos:previous?.photos??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
 let activeLevel=selectedLevel(),logbook=newTrip()
 function voyageEvent(name,details={}){
- if(opening)return
+ if(opening||!logbook.voyage.active)return
+ const v=logbook.voyage
  trackPassage(name,{
-  route:sailing.name,direction:mission?(inbound?'inbound':'outbound'):'roam',
-  scene:sceneKey,difficulty:activeLevel,practice:logbook.practice,...details
+  voyageId:v.id,sequence:++v.sequence,route:sailing.name,
+  direction:mission?(inbound?'inbound':'outbound'):'roam',
+  scene:sceneKey,difficulty:activeLevel,practice:logbook.practice,
+  seconds:Math.round(logbook.elapsed),checkpoint:v.cleared,checkpoints:mission?goal-1:0,
+  attempts:v.attempts,photoSeconds:Math.round(v.cameraMs/100)/10,...details
  })
+ if(['collision','docked','roam-finish','voyage-exit'].includes(name))v.finished=true
 }
+function leaveVoyage(){
+ const v=logbook.voyage
+ if(v.active&&!v.finished)voyageEvent('voyage-exit',{reason:'restart'})
+}
+// Backgrounding can mean a phone call or a switch to the share sheet.
+// It is a last-known position, never a confirmed abandonment.
+function voyageVisibility(hidden){
+ const v=logbook.voyage
+ if(!v.active||v.finished||hidden===v.hidden)return
+ v.hidden=hidden
+ if(photoOrbit?.ready)v.camera(!hidden)
+ voyageEvent(hidden?'voyage-hidden':'voyage-resumed')
+}
+document.addEventListener('visibilitychange',()=>voyageVisibility(document.hidden))
+window.addEventListener('pagehide',()=>voyageVisibility(true))
+window.addEventListener('pageshow',()=>voyageVisibility(document.hidden))
 showSchedule()
 function trackTrip(dt){
  if(secured||failed)return
@@ -2649,6 +2671,11 @@ function trackTrip(dt){
  if(throttle||abs(speed)>.1)l.started=true
  if(!l.started||!dt)return
  l.elapsed+=dt
+ const metrics=l.voyage
+ if(metrics.active&&!metrics.finished&&l.elapsed>=metrics.nextProgress){
+  metrics.nextProgress=l.elapsed+60
+  voyageEvent('voyage-progress')
+ }
  let near=highlight?.danger&&highlight.d<210
  if(near&&!l.close)l.closeCalls++
  l.close=near
@@ -3293,6 +3320,8 @@ function guidance(dt){
   if(R)markers[leg-1].dipAt=t
   tell('✓ Checkpoint '+leg+' cleared',1.8)
   $('msg').classList.add('cleared')
+  logbook.voyage.cleared=leg
+  voyageEvent('checkpoint-reached')
   leg++;return guidance(dt)
  }
  let target=route[leg]
@@ -3312,6 +3341,14 @@ function guidance(dt){
   instruction='Line up with berth'
   info=steering+' · '+distanceText(stopDistance)
   prompt='Enter between the mint lines · Power limited'
+ }
+ const metrics=logbook.voyage
+ if(leg===goal&&metrics.active&&!metrics.finished&&!secured&&!failed){
+  if(distance>500)metrics.approaching=false
+  if(distance<420&&!metrics.approaching){
+   metrics.approaching=true;metrics.attempts++
+   voyageEvent('docking-attempt')
+  }
  }
  if(distance<420){
   let lined=abs(offset)<=24&&abs(error)<=12
@@ -7226,6 +7263,8 @@ function setThrottle(value){
  if(throttle&&!opening&&!logbook.usedThrottle){
   logbook.usedThrottle=true
   rememberPassage()
+  const v=logbook.voyage
+  v.active=true;v.finished=false;v.hidden=false;v.approaching=false
   voyageEvent(logbook.practice?'docking-retry':'voyage-start')
  }
  const pct=Math.round(throttle*100)
@@ -8495,6 +8534,7 @@ function advancePhotoOrbit(dt){
  }
  if(v===1&&!shot.ready){
   shot.ready=true
+  if(logbook.voyage.active&&!document.hidden)logbook.voyage.camera(true)
   finder.classList.remove('approaching')
   $('shutter').focus({preventScroll:true})
  }
@@ -8522,8 +8562,14 @@ function advancePhotoOrbit(dt){
  if(v>.53)boat.visible=false
  try{if(shot.ready)shot.lens.render(false,dt);else renderScene(dt)}finally{boat.visible=visible}
 }
-function finishExposure(){
+function finishExposure(saved=false){
  const shot=photoOrbit
+ if(shot?.ready&&logbook.voyage.active){
+  const v=logbook.voyage
+  v.camera(false)
+  voyageEvent('photo-mode',{subject:shot.item.name,duration:Math.round(v.viewMs/100)/10,saved})
+  v.viewMs=0
+ }
  if(shot){
   for(const undo of shot.restore.reverse())undo()
   C.copy(shot.camera)
@@ -8805,7 +8851,7 @@ function takePhoto(item,frame){
   src=R.domElement.toDataURL('image/jpeg',.96)
  }finally{
   boat.visible=original
-  finishExposure()
+  finishExposure(true)
  }
  if(species.includes(name))record(name)
  if(name==='Fishing bear')record('Black bears')
