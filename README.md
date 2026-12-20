@@ -1,10 +1,12 @@
 # Island Passage
 
-A Southern Gulf Islands ferry simulator. Choose a sailing from Swartz Bay. Travel is accelerated 18×. For play only.
+A Southern Gulf Islands ferry simulator. Choose a sailing from Swartz Bay. The initial scene is Serene Sunset. Travel is accelerated 18×. For play only.
 
 [Play Island Passage](https://slavgl.github.io/island-passage/)
 
-Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track and select **Finish voyage** to view your distance, sightings and journal. Traffic, currents and collisions still apply.
+Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
+
+Choose a port and tap the arrows between **From** and **To** to reverse a scheduled sailing. Roam Around departs from Swartz Bay.
 
 On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
 
@@ -24,13 +26,13 @@ Stop the server with Ctrl+C. The camera icon indicates the Three.js path. Zoom +
 
 ## Controls
 
-Turn the wooden rim or drag the hub sideways to steer. Small movements near centre give finer control. Turn the rim 150° for full rudder. Release to ease the wheel back to centre over 0.9 seconds from full lock. Slide the lever toward FWD or REV to set power. The lever stays where you leave it. Tap N to slow to a stop. At 22 knots, allow about 5.4 seconds and 500 m to stop. At 36 knots, allow about 8.4 seconds and 1.3 km. Steering requires motion and reverses when backing up. Pull down or tap the brass handle on the bottom row to sound the horn. Nearby birds can scatter, marine mammals can dive and a nearby vessel may answer. Passing ferries can also greet you first with two short horn notes. Tap the minimap for the full chart or restart.
+Turn the wooden rim to steer. Turn the rim 150° for full rudder. Release to ease the wheel back to centre over 0.9 seconds from full lock. Slide the lever toward FWD or REV to set power. The lever stays where you leave it. The percentage on the handle and the light on the track show applied power, which can be lower than the lever setting near shore. Speed appears above the lever and turns amber above the approach limit or above 1 knot in the stop zone. Tap N to slow to a stop. At 22 knots, allow about 5.4 seconds and 500 m to stop. At 36 knots, allow about 8.4 seconds and 1.3 km. Steering requires motion and reverses when backing up. Tap the brass horn in the centre of the wheel to sound it. Nearby birds can scatter, marine mammals can dive and a nearby vessel may answer. Passing ferries can also greet you first with two short horn notes. Tap the minimap for the full chart.
 
 Use Left and Right to steer, Up and Down to adjust throttle, and Space to select neutral. WASD also works. C changes camera, M opens the map, P pauses and H sounds the horn.
 
 ## Sailings
 
-Tap New Game at Swartz Bay. Select a destination, weather and difficulty on the departure board, then tap Start the Journey. The helm, throttle, map and instruments appear when sailing begins. Tap the minimap and choose Routes to switch sailings. Each selection starts a new voyage.
+Tap New Game at Swartz Bay. Select a destination, scene and difficulty on the departure board, then tap Start the Journey. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear beside the camera and choose Restart to reopen the sailing selector. Close it to resume the current voyage, or select Start the Journey to begin a new one.
 
 | Destination | Crossing | Simulated distance |
 | --- | --- | ---: |
@@ -42,13 +44,13 @@ Tap New Game at Swartz Bay. Select a destination, weather and difficulty on the 
 
 The usual 22-knot limit drops to 11 knots in the narrow northern channels. On the open strait to Tsawwassen it rises gradually to 36 knots before easing back near the terminal. These are fictional direct sailings for gameplay.
 
-Set FWD to leave Swartz Bay. Follow the numbered marker above the lit blue and white buoy. It stays upright as you steer. A separate arrow at the screen edge guides you back to an off-screen buoy. Enter its faint ring to advance to the next checkpoint. You can pass on either side. Each cleared buoy dips underwater, then bobs back up once the ferry is clear. Only the current target ring stays lit. Both charts show a continuous line connecting the checkpoints. Tap the minimap for the full route or choose Retry approach to practice docking.
+Set FWD to leave Swartz Bay. Follow the numbered marker above the lit blue and white buoy. It stays upright as you steer. A separate arrow at the screen edge guides you back to an off-screen buoy. Enter its faint ring to advance to the next checkpoint. You can pass on either side. Each cleared buoy dips underwater, then bobs back up once the ferry is clear. Only the current target ring stays lit. Both charts show a continuous line connecting the checkpoints. Tap the minimap for the full route. After a crash near your destination, Retry approach lets you practice docking.
 
-The opening view shows the five-slip Swartz Bay scene. Starting a voyage transitions to chase view. Bears can appear at departure or farther along the Fulford route. Bears and kayakers have separate photo labels. Motorboats, sailboats and fishing boats carry visible crew and follow straight courses. Crewed superyachts anchor outside the route. In morning and sunset scenes, look for swimmers alongside. Tap their label for a close-up photo and keep clear of the swimming area. Entering it ends the voyage. Pink chart marks indicate vessels, cyan marks indicate marine mammals, and red marks highlight a predicted close pass. Photo labels are translucent and can appear together. A collision alert takes priority over all photo labels. Distances measure the water gap between the ferry and the other collision footprint. Buoy range measures from the hull to the float, with checkpoint qualification still based on the ferry centre. Final approach distance is to the stopping zone. Brake or change course when the warning turns red, then resume when there is space. Running aground or hitting another boat ends the voyage. Wildlife contacts stop the ferry and count against the arrival tally. Each sailing shuffles the order of whales, dolphins and orcas. The first group differs from the previous crossing in the same session. Marine encounters still wait for clear water. The otter and kingfisher can use different shoreline sites, while Fulford has two possible Bigfoot locations for a single sighting.
+The opening view shows the five-slip Swartz Bay scene. Moving the throttle transitions to chase view. Bears can appear at departure or farther along the Fulford route. Bears and kayakers have separate photo labels. Motorboats, sailboats and fishing boats carry visible crew and follow straight courses. Crewed superyachts anchor outside the route. In morning and sunset scenes, look for swimmers alongside. Tap their label for a close-up photo and keep clear of the swimming area. Entering it ends the voyage. Pink chart marks indicate vessels, cyan marks indicate marine mammals, and red marks highlight a predicted close pass. Photo labels are translucent and can appear together. A collision alert takes priority over all photo labels. Distances measure the water gap between the ferry and the other collision footprint. Buoy range measures from the hull to the float, with checkpoint qualification still based on the ferry centre. Final approach distance is to the stopping zone. Brake or change course when the warning turns red, then resume when there is space. Running aground or hitting another boat ends the voyage. Wildlife contacts stop the ferry and count against the arrival tally. Each sailing shuffles the order of whales, dolphins and orcas. The first group differs from the previous crossing in the same session. Marine encounters still wait for clear water. The otter and kingfisher can use different shoreline sites, while Fulford has two possible Bigfoot locations for a single sighting.
 
 Small boats trade compatible lanes at departure. Starting positions and speeds vary within limits. Ferries and kayakers keep their own lanes. Campsites and waterfront estates stay in place. Campsite photos show the tideline, scattered stones, driftwood and beach grass.
 
-Standard is the default. Relaxed gives wider checkpoints and spaces sightings farther apart, with wildlife swimming alongside. Challenging tightens checkpoints and allows more frequent wildlife crossings in clear water. All levels defer marine encounters during collision warnings, hard turns and docking. Routine passing traffic and seaplanes can share the scene with wildlife. Up to three photo labels can appear together. A collision warning takes priority. Other craft make one-way passages at a steady heading, slow to a stop at the far end and stay there until the next sailing. Collision forecasts follow the same course.
+Standard is the default. Relaxed gives wider checkpoints and spaces sightings farther apart, with wildlife swimming alongside. Challenging tightens checkpoints and allows more frequent wildlife crossings in clear water. All levels defer marine encounters during collision warnings, hard turns and docking. Routine passing traffic and seaplanes can share the scene with wildlife. Up to three photo labels can appear together. A collision warning takes priority. Passing ferries follow continuous curved circuits around islands at steady speed. Smaller craft on straight passages slow to a stop at the far end. Collision forecasts follow the same paths.
 
 The terminal is a stylized interpretation of the [BC Ferries site map](https://www.bcferries.com/web_image/h76/hd8/9038399078430.pdf) and [aerial photographs](https://marinas.com/view/ferry/87b79_Swartz_Bay_Ferry_Sidney_BC_Canada). Berth assignments, vehicle queues and other vessels are simulated.
 
@@ -64,13 +66,13 @@ The arrival ticket scores safety (50%), docking (35%) and punctuality (15%). The
 
 Tap a visible animal, boat, seaplane or wildlife or traffic label to take a photograph from the ferry. The 1500 × 1000 photo flashes once after the preview opens. Reopening it from the journal skips the flash. Reduced motion skips the flash. The voyage pauses during capture and preview. Download photos as JPEGs before restarting or reloading.
 
-Tap the minimap and choose Journal, or open it on the arrival ticket. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Restarting the full voyage or starting another sailing clears the journal. Play again opens the sailing selector. A Bigfoot sighting is possible once per scheduled route.
+Choose Journal on the voyage report after docking or finishing Roam Around. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Restarting the full voyage or starting another sailing clears the journal. Play again opens the sailing selector. A Bigfoot sighting is possible once per scheduled route.
 
 Longer crossings can include a disabled sailboat, floating timber or a passing fog bank. Reply to a disabled boat with the horn, give timber room and use the chart in fog. Relaxed sailings only offer the horn request. The scheduler waits for a quiet stretch, so a short trip may have no incident.
 
 ## Sound and collisions
 
-Tap a control to start audio. Tap the minimap and use Sound on or Sound off to toggle it. The full chart pauses playback. The ferry’s engine hum builds with power and settles to a quiet idle in neutral. In 3D, your ferry, passing ferries and moored ferries emit faint exhaust from their four outlets. A rise in power produces a brief grey puff. Wind carries the wisps away, fog makes condensation more visible and sunset gives them a warm tint. Heat shimmer is limited to nearby outlets. The browser mixes wave wash, wind, rain, ferry machinery, floatplane passes, marine mammals and gulls locally. The two gull calls, whale blow and horn are generated ElevenLabs effects embedded in index.html. Web Audio synthesizes the other layers.
+Tap a control to start audio. Use the Settings gear beside the camera during a voyage to toggle Sound. The full chart holds the ferry in place while sound continues. The ferry’s engine hum builds with power and settles to a quiet idle in neutral. In 3D, your ferry, passing ferries and moored ferries emit faint exhaust from their four outlets. A rise in power produces a brief grey puff. Wind carries the wisps away, fog makes condensation more visible and sunset gives them a warm tint. Heat shimmer is limited to nearby outlets. The browser mixes wave wash, wind, rain, ferry machinery, floatplane passes, marine mammals and gulls locally. The two gull calls, whale blow and horn are generated ElevenLabs effects embedded in index.html. Web Audio synthesizes the other layers.
 
 A hard impact triggers spray, recoil and a brief roll before Game Over. The collision report captures the impact in 3D and shows the destination, elapsed sailing time, impact speed and a tip. Choose a new voyage or retry. Near the berth you can retry just the approach. The motion is a visual approximation driven by speed and contact position. It does not change the coastline or docking tolerances.
 
@@ -80,19 +82,36 @@ Tap the sun and cloud icon under the minimap to choose Foggy Morning, Stormy Day
 
 Foggy Morning limits photo opportunities to about 600 m from the hull. A seaplane above the fog can be photographed up to 1.5 km away. The camera retains the haze. Traffic warnings stay active beyond photo range, and the limits ease as the fog clears.
 
-Hover over the weather icon to check simulated wind speed in knots. Steer slightly into the wind to compensate. Crosswind drift falls away at low speeds and close to the arrival berth. Overhead view reduces haze for visibility.
+Hover over the scene icon to check simulated wind speed in knots. Steer slightly into the wind to compensate. Crosswind drift falls away at low speeds and close to the arrival berth. Overhead view reduces haze for visibility.
 
-The voyage card shows simulated current speed in knots and an arrow pointing where the current carries you relative to the bow. After departure the ferry can drift in neutral. Steer into the flow as needed. Currents vary by passage, difficulty and sailing, then ease near the berth. They are fictional and unsuitable for real navigation.
+Wind can push the ferry sideways while under way. Ripples and tide pools are visual effects. A stopped ferry stays in place.
+
 
 ## Exploring in 3D
 
-In Chase or Wide chase, swipe horizontally on the water or sky to look around the ferry. Pinch to zoom or use the mouse wheel. The camera holds its angle relative to the ferry. Tap the camera icon or press C once to reset an adjusted view. In either chase view, tapping a photo label pauses the action and swings the camera toward the sighting before automatically taking the photo. Continue sailing returns to your chosen angle and zoom. Tap the subject itself to take a photo immediately. Overhead, Bridge, the docking approach and reduced-motion mode skip the camera move.
+In Chase or Wide chase, drag horizontally to orbit and vertically to change elevation. Pinch to zoom or use the mouse wheel. The camera holds its angle relative to the ferry. Tap the camera icon or press C once to reset an adjusted view. In either chase view, tapping a photo label swings the camera toward the sighting. Tapping the subject itself opens the viewfinder directly. Overhead, Bridge, the docking approach and reduced-motion mode also skip the camera move.
 
-From a reset view, tap the camera icon beside the weather icon or press C to cycle through Chase, Overhead (north up), Wide chase and Bridge. Chase moves into an elevated docking close-up on the final approach. The other views stay under manual control. From the initial view, tap three times to look out from the wheelhouse. The instrument panel is decorative. Use the on-screen speed, course and power readouts for sailing.
+From a reset view, tap the camera icon beside the scene icon or press C to cycle through Chase, Overhead (north up), Wide chase and Bridge. Chase moves into an elevated docking close-up on the final approach. The other views stay under manual control. From the initial view, tap three times to look out from the wheelhouse. The instrument panel is decorative. Use the on-screen speed and power readouts for sailing.
 
 Look for beach campers around a flickering firepit on every sailing, cliffside estates, sea lions on low rocks, layered bluffs, cedar cabins and colourful cottages among the trees, gulls over water and occasional eagles over land and sea. Look to port approaching the first buoy from Swartz Bay for bull kelp and stranded driftwood. These shoreline details are scenery. The floating log incident is a separate hazard. The portrait chase view eases sideways and widens briefly when marine mammals surface. Fulford allows two slower seaplane passes, one after departure and one from checkpoint three onward when conditions allow. Longer sailings can have additional passes. Tap the plane or its label to photograph it. Orcas, dolphins and whales occasionally surface ahead when there is enough open water. These sightings and buildings are procedural. The real coastline data is unchanged. The 2D fallback retains its three zoom and orientation modes.
 
 Look for a belted kingfisher diving from a perch, a sea otter floating near kelp and harbour porpoises surfacing together. These are local photo subjects, separate from the moving pods that affect sailing. Sea otters are a fictional visitor here. The [DFO Sea Otter Research Program](https://www.dfo-mpo.gc.ca/species-especes/mammals-mammiferes/seaotter-loutremer/index-eng.html) describes their usual BC range on the exposed west coast of Vancouver Island and parts of the central mainland coast. The estates and camps are fictional scenery.
+
+## Regional scenery and encounters
+
+Look for artists' studios and marinas around Salt Spring, residential floats at Pender, fishing wharves at Mayne and sandstone bluffs along Galiano. The open Strait has longer swells. Tugs tow log booms along fixed lanes. Leave room for the entire tow, including the line. Vintage schooners, working fishing boats and a Coast Guard helicopter can appear in the field journal.
+
+Hills and cliffs block sightings, photo labels and direct photo taps. The subject needs a clear line of sight from both the ferry rail and the camera. Collision alerts remain active.
+
+In the viewfinder the ferry, traffic and voyage clock pause while animals such as orcas continue to surface. Drag to reframe the 3:2 crop. Pinch, scroll or tap the zoom factor to adjust magnification. Tap the shutter to save a photo, or use Cancel or Escape to resume without saving. Continue sailing returns to your previous camera angle and zoom. The live close-up uses the normal sailing models. Only the saved photograph gets the extra detail. A flash and paper mount appear when the print opens. Direct taps, reduced motion and docking skip the camera move. Floating logs can be photographed within visibility range and remain collision hazards when sailing resumes.
+
+After docking or finishing Roam Around, choose **Share voyage**. Tap any thumbnail from this journey or pick the ferry view. The landscape postcard includes the track, destination and voyage statistics. Save the 1800 × 1080 JPEG or use Share on supported devices. The postcard is created locally.
+
+The four island landings have village streets and shops. Tsawwassen has a five-berth terminal, a market, parking and a divided causeway road. These layouts are illustrative. The geographic shoreline data is unchanged.
+
+A feeding frenzy brings dolphins, baitfish and diving birds together. Tap its label to photograph the whole scene. Orcas and whales can breach. Look north during Starry Night for the aurora and check the wake for bioluminescence. During Stormy Day or shortly after switching from storm to sunset, look away from the sun for a rainbow.
+
+The procedural models in [regions.js](dist/regions.js) load before [game.js](dist/game.js). The scenery and wildlife schedules are fictional. They leave the chart polygons and terrain data unchanged.
 
 ## Optional geographic data rebuild
 
