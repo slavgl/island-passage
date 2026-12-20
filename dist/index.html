@@ -130,17 +130,16 @@ header h1{font:700 28px/1.25 Georgia,serif;font-variant:small-caps;letter-spacin
 header small{display:block;font:700 9px system-ui;letter-spacing:2.2px;color:#b3e5df;text-transform:uppercase}
 aside{justify-items:center}
 .tools{display:flex;gap:8px}
-#forecast,#cam,#settings{position:relative;display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;pointer-events:auto;background:#082f43ed;color:#fff9e8;border:1px solid #ffffff54;box-shadow:0 3px 9px #032c4933}
+#forecast,#settings{position:relative;display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;pointer-events:auto;background:#082f43ed;color:#fff9e8;border:1px solid #ffffff54;box-shadow:0 3px 9px #032c4933}
 .tools svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#forecast:active,#cam:active,#settings:active{background:#23586a}
-#cam:not(:has(svg)){width:auto;border-radius:14px;padding:6px}
+#forecast:active,#settings:active{background:#23586a}
 @media(max-width:700px),(max-height:540px){
  header{left:13px;top:13px;gap:7px;padding:0}
  header svg{width:49px}
  header h1{font-size:21px}
  header small{font-size:7px;letter-spacing:1.55px}
  main:before{background:radial-gradient(ellipse 350px 158px at 0 0,#031d30fa 4%,#05253bcc 52%,transparent 100%)}
- #forecast,#cam,#settings{width:44px;height:44px}
+ #forecast,#settings{width:44px;height:44px}
 }
 @media(max-width:375px){header svg{width:41px}header h1{font-size:18px}header small{letter-spacing:1px}}
 @media(max-height:450px){main:before{display:none}}
@@ -231,7 +230,7 @@ body:has(#departures[open]) main>:not(header){visibility:hidden}
 #weatherMenu h2{margin:0}
 #chart{border:3px double #e7cf99;background:#144657}
 #map{border-radius:1px;background:#144657;border:1px solid #b0b898}
-#forecast,#cam,#settings{border-color:#d3b881;color:#ffebbd;background:#092f3bd9}
+#forecast,#settings{border-color:#d3b881;color:#ffebbd;background:#092f3bd9}
 #voyage{border-radius:3px;border-color:#dbc79762;background:#06253599}
 #lever{background:#071f2cc4;border:1px solid #d2c39788;border-radius:4px;box-shadow:inset 0 0 0 3px #081f2c70,0 3px 8px #00182e40}
 
@@ -513,8 +512,6 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 <button id=forecast aria-label="Choose a scene">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a4 4 0 0 1-.3-8 5.6 5.6 0 0 1 10.6 1.2A3.5 3.5 0 1 1 18 19Z"/><path d="M12 7a4 4 0 1 1 7 5M16 1v1.6M22 4l-1 1M10 3l1 1M21.7 9H23"/></svg>
 </button>
-<button id=cam aria-label="Change view" title="Change view (C)">
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><path d="M8 13a4 4 0 0 1 7-2l1 1m0-3v3h-3m3 2a4 4 0 0 1-7 2l-1-1m0 3v-3h3"/></svg></button>
 <button id=settings aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
 </div></aside>
 <div id=msg>Slide to FWD · Turn the wheel to steer</div>

@@ -197,10 +197,10 @@ function sandstone([a,b,name]){
   const pool=new T.Mesh(new T.CircleGeometry(4.55,20),new T.MeshPhongMaterial({color:0x368383,specular:0xd6efdc,shininess:68,envMap:null}))
   pool.rotation.x=-PI/2;pool.position.set(x,1.12,z);pool.scale.x=1.64;pools.add(pool)
  }
- scene.animate=()=>{
+ scene.animate=(time=t)=>{
   pools.visible=scene.distance<800
-  pools.position.y=.53+.95*cos(t*.012+tidePhase*1.5)
-  for(let j=1;j<pools.children.length;j+=2)pools.children[j].rotation.x=-PI/2+.016*sin(t*2+j)
+  pools.position.y=.53+.95*cos(time*.012+tidePhase*1.5)
+  for(let j=1;j<pools.children.length;j+=2)pools.children[j].rotation.x=-PI/2+.016*sin(time*2+j)
  }
 }
 
@@ -458,11 +458,10 @@ function feedingSchool(){
   new T.MeshBasicMaterial({color:0xdafafa,transparent:true,depthWrite:false,side:T.DoubleSide}),fish.count)
  fish.frustumCulled=foam.frustumCulled=false
  body.add(fish,foam);body.visible=false;S.add(body)
- function animate(){
-  const age=t-this.start
-  body.visible=age>=0&&age<14
+ function animate(age=t-this.start,framing=false){
+  body.visible=framing||age>=0&&age<14
   if(!body.visible)return
-  const fade=smooth(0,2,age)*smooth(0,2,14-age)
+  const fade=smooth(0,2,age)*(framing?1:smooth(0,2,14-age))
   foam.material.opacity=.64*fade
   for(let i=0;i<fish.count;i++){
    const f=(age*(.87+.33*sin(i))+i*.618)%1
