@@ -1230,11 +1230,11 @@ const pass=[...north,[-320,-5360],[-270,-6280],[270,-7000],[920,-6890],[1680,-65
 // normal yields, manoeuvring, harbour speed limits and securing lines.
 // traffic is the expected difference between clear and traffic test runs.
 const sailings=[
- {name:'Fulford Harbour',schedule:{relaxed:210,standard:165,challenging:140,traffic:84},island:'Salt Spring Island',points:[...outbound,[-5480,6450],[-6230,5440],[-7010,4510],[-7320,3910]]},
- {name:'Otter Bay',schedule:{relaxed:225,standard:175,challenging:150,traffic:57},island:'Pender Island',points:[...islands,[1480,720],[2250,330],[2960,330]]},
- {name:'Village Bay',schedule:{relaxed:300,standard:230,challenging:200,traffic:71},island:'Mayne Island',points:[...north,[365,-4250],[610,-5010],[1680,-4960]]},
- {name:'Sturdies Bay',schedule:{relaxed:405,standard:315,challenging:275,traffic:71},island:'Galiano Island',points:[...pass,[3780,-8520],[3750,-9040],[2710,-8530]]},
- {name:'Tsawwassen',schedule:{relaxed:510,standard:405,challenging:350,traffic:86},island:'Strait of Georgia',fast:true,points:[...pass,[4170,-9930],[7950,-14100],[12300,-18600],[14900,-21400],[15970,-22940]]}
+ {name:'Fulford Harbour',schedule:{standard:165,challenging:140,traffic:84},island:'Salt Spring Island',points:[...outbound,[-5480,6450],[-6230,5440],[-7010,4510],[-7320,3910]]},
+ {name:'Otter Bay',schedule:{standard:175,challenging:150,traffic:57},island:'Pender Island',points:[...islands,[1480,720],[2250,330],[2960,330]]},
+ {name:'Village Bay',schedule:{standard:230,challenging:200,traffic:71},island:'Mayne Island',points:[...north,[365,-4250],[610,-5010],[1680,-4960]]},
+ {name:'Sturdies Bay',schedule:{standard:315,challenging:275,traffic:71},island:'Galiano Island',points:[...pass,[3780,-8520],[3750,-9040],[2710,-8530]]},
+ {name:'Tsawwassen',schedule:{standard:405,challenging:350,traffic:86},island:'Strait of Georgia',fast:true,points:[...pass,[4170,-9930],[7950,-14100],[12300,-18600],[14900,-21400],[15970,-22940]]}
 ]
 const rad=PI/180
 const course=([a,b],[u,v])=>Math.atan2(u-a,b-v)
@@ -1314,7 +1314,8 @@ function selectedLevel(){
 function showTimetable(){
  let level=selectedLevel()
  $('options').querySelectorAll('em small').forEach((stamp,i)=>{
-  stamp.textContent='Target '+shortClock(sailings[i].schedule[level])
+  stamp.hidden=level==='relaxed'
+  stamp.textContent=stamp.hidden?'':'Target '+shortClock(sailings[i].schedule[level])
  })
 }
 $('difficulty').onchange=showTimetable
@@ -1385,7 +1386,8 @@ function shortClock(s){
 function scoredSeconds(l){return Math.floor(l.elapsed)-Math.floor(l.credit)}
 function showSchedule(){
  let l=logbook,el=$('schedule')
- el.hidden=l.practice||secured
+ el.hidden=l.practice||secured||!l.budget
+ if(el.hidden){el.textContent='';return}
  let label=shortClock(scoredSeconds(l))+' / '+shortClock(l.budget)
  if(el.textContent!==label)el.textContent=label
 }
@@ -1397,18 +1399,19 @@ function row(list,name,note,value,style=''){
  list.append(dt,dd)
 }
 function captainReport(offset,error){
- let l=logbook,scores=$('scores'),late=max(0,scoredSeconds(l)-l.budget)
+ let l=logbook,scores=$('scores'),late=l.budget?max(0,scoredSeconds(l)-l.budget):0
  let safety=max(0,100-contacts*35-l.closeCalls*8)
  let precision=max(0,100-abs(offset)*1.45-abs(error)*2-max(0,(l.entry||0)-1)*7)
- let onTime=max(0,100-150*late/l.budget)
- let grade=Math.round(l.practice?precision:(safety*.5+precision*.35+onTime*.15))
+ let onTime=l.budget?max(0,100-150*late/l.budget):0
+ let sailingScore=safety*.5+precision*.35
+ let grade=Math.round(l.practice?precision:l.budget?sailingScore+onTime*.15:sailingScore/.85)
  $('stamp').textContent=grade+' / 100'
  $('success').querySelector('h2').textContent=sailing.name
  $('success').querySelector('p').textContent=l.practice?'Docking practice · Lines secured':'From Swartz Bay · '+clockText(l.elapsed)
  scores.replaceChildren()
  if(!l.practice){
   row(scores,'Safety',contacts+' wildlife contacts · '+l.closeCalls+' close calls',safety)
-  row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),Math.round(onTime))
+  if(l.budget)row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),Math.round(onTime))
  }
  row(scores,'Docking',abs(offset).toFixed(1)+' m off centre · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry',Math.round(precision))
  $('notes').textContent=l.practice?'Practice scores count docking only.':l.sightings.size+(l.sightings.size===1?' sighting · ':' sightings · ')+l.photos.length+(l.photos.length===1?' photo':' photos')+(l.requests?' · '+l.helped+' of '+l.requests+' calls answered':'')
