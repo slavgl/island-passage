@@ -1690,18 +1690,194 @@ function buildTideShelf(){
 if(R){buildShore();buildTideShelf()}
 let boat=new T.Group();S.add(boat)
 const white=0xfff8df,navy=0x123651,green=0x008578,red=0xe84930
-function box(x,y,z,w,h,d,c,parent=boat){
- let m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color:c}))
- m.position.set(x,y,z);parent.add(m);return m}
-// Tapered ends, open vehicle deck and paired wheelhouses.
-function deck(y,h,w,d,cut,color,offset=0){
- let a=w/2,b=d/2,shape=new T.Shape()
- shape.moveTo(-a+cut,-b)
- for(let [u,v] of [[a-cut,-b],[a,-b+cut*2],[a,b-cut*2],[a-cut,b],[-a+cut,b],[-a,b-cut*2],[-a,-b+cut*2]])shape.lineTo(u,v)
- shape.closePath()
- let m=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false}),new T.MeshLambertMaterial({color}))
- m.rotation.x=-PI/2;m.position.set(0,y,offset);boat.add(m)
+const deckGuests=[]
+const {box,deck,roundPart,car,longLoad,passenger}=ferryKit(boat,deckGuests)
+function ferryKit(boat,deckGuests=[]){
+ function box(x,y,z,w,h,d,c,parent=boat){
+  let m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color:c}))
+  m.position.set(x,y,z);parent.add(m);return m}
+ function deck(y,h,w,d,cut,color,offset=0){
+  let a=w/2,b=d/2,shape=new T.Shape()
+  shape.moveTo(-a+cut,-b)
+  for(let [u,v] of [[a-cut,-b],[a,-b+cut*2],[a,b-cut*2],[a-cut,b],[-a+cut,b],[-a,b-cut*2],[-a,-b+cut*2]])shape.lineTo(u,v)
+  shape.closePath()
+  let m=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false}),new T.MeshLambertMaterial({color}))
+  m.rotation.x=-PI/2;m.position.set(0,y,offset);boat.add(m)
+ }
+ function roundPart(x,y,z,r,h,color,axis='y'){
+  let m=new T.Mesh(new T.CylinderGeometry(r,r,h,12),new T.MeshLambertMaterial({color}))
+  if(axis==='x')m.rotation.z=PI/2
+  if(axis==='z')m.rotation.x=PI/2
+  m.position.set(x,y,z);boat.add(m)
+ }
+ function car(x,z,paint,tall){
+  let y=15.15,h=tall?3.7:3,roof=tall?8.2:6.5
+  box(x,y+.03,z,6.9,.08,13.9,0x27353b)
+  for(let j of [-4.15,4.15])roundPart(x,y+1,j+z,1.02,6.25,rubber,'x')
+  box(x,y+1.85,z,6.14,2.13,13.1,paint)
+  box(x,y+h-.32,z,6.08,.81,12.7,paint)
+  // Taper the cabin and rake both windscreens.
+  let cabin=new T.BoxGeometry(5.65,2.04,roof+1.65)
+  let coords=cabin.attributes.position
+  for(let i=0;i<coords.count;i++){
+   if(coords.getY(i)<0)continue
+   let rear=coords.getZ(i)>0
+   coords.setX(i,coords.getX(i)*.89)
+   coords.setZ(i,coords.getZ(i)+(rear?(tall?-.56:-1.62):1.91))
+  }
+  cabin.computeVertexNormals()
+  let windows=new T.Mesh(cabin,new T.MeshLambertMaterial({color:0x203b50}))
+  windows.position.set(x,y+h+.91,z+.6);boat.add(windows)
+  box(x,y+h+2,z+(tall?1.26:.76),5.21,.37,roof-(tall?.68:1.73),paint)
+  for(let s of [-1,1]){
+   box(x+s*2.69,y+h+.9,z+.9,.36,2.05,.44,rubber)
+   box(x+s*2.32,y+2.1,z+6.61,1.27,.9,.27,0xe42115)
+   box(x+s*2.32,y+2.1,z-6.61,1.27,.74,.27,0xfff4c6)
+   box(x+s*3.08,y+h+.22,z-2,.8,.54,.82,paint)
+  }
+  if(tall){
+   for(let u of [-2.12,2.12])box(x+u,y+h+2.39,z+1.28,.23,.32,6.58,rubber)
+   for(let v of [-.82,3.36])box(x,y+h+2.52,z+v,4.43,.22,.24,steel)
+  }else if(paint===0x2364a1||paint===0x414e59){
+   box(x,y+h+2.21,z+.7,3.84,.085,3.05,0x213643)
+  }
+  box(x,y+1.45,z+6.61,1.74,.65,.22,white)
+  box(x,y+.94,z+6.61,5.8,.48,.24,rubber)
+ }
+ function longLoad(x,z,kind){
+  const rv=kind==='rv',trailer=kind==='boat',paint=rv?0xf4e8cc:0xc3452c
+  function part(y,d,w,h,l,c,u=0){box(x+u,15.15+y,z+d,w,h,l,c)}
+  for(let d of trailer?[4,7]:rv?[-8,7]:[-9,5,8])roundPart(x,16.25,z+d,1.1,6.94,rubber,'x')
+  part(1.4,1,5.9,.7,22,steel)
+  if(trailer){
+   // The tow vehicle occupies the next car space forward.
+   part(1.35,-12.6,.45,.42,5.4,steel)
+   const hull=new T.BoxGeometry(6,2.5,19),v=hull.attributes.position
+   for(let i=0;i<v.count;i++){
+    const bow=v.getZ(i)<0,keel=v.getY(i)<0
+    v.setX(i,v.getX(i)*(bow?.18:1)*(keel?.62:1))
+    if(bow&&keel)v.setZ(i,-6)
+   }
+   hull.computeVertexNormals()
+   const skiff=new T.Mesh(hull,new T.MeshLambertMaterial({color:pearl}))
+   skiff.position.set(x,18.25,z+1.9);boat.add(skiff)
+   part(4.4,4.2,5.05,.18,13.6,0x7896a0)
+   part(5.15,1,3.6,1.6,2.3,navy)
+   part(6.6,.3,3.8,1.35,.35,0x83bbcd)
+   part(4,12.3,1.7,4,1.9,rubber)
+   for(let side of [-1,1]){
+    part(4.72,6,.28,.78,11,white,side*2.53)
+    part(5,6.6,1.6,1.35,1.4,0xc87140,side*1.1)
+   }
+  }else{
+   part(3.1,-9,6.5,3.9,6.5,paint)
+   part(6,-9,6.3,2.35,6.1,glass)
+   part(7.4,-9,6.6,.62,6.6,paint)
+   part(5.43,3,6.62,7.6,17.9,rv?paint:0x809399)
+   part(9.36,3,6.8,.34,18.2,pearl)
+   if(rv){
+    part(9.94,1,3.4,.82,4,white)
+    part(6.48,12,4.7,2.45,.24,glass)
+    roundPart(x,18.48,z+12.33,1.46,.88,rubber,'z')
+    for(let side of [-1,1]){
+     for(let d of [-2,5,9])part(6.7,d,.22,2.33,3.35,glass,side*3.32)
+     part(4.4,3,.19,.7,17.8,0x298787,side*3.32)
+    }
+   }else{
+    for(let d=-5;d<=11;d+=2)part(5.5,d,6.82,7.3,.23,0xaebabc)
+    for(let side of [-1,1])part(5.6,12.04,.2,6.9,.24,steel,side*1.47)
+   }
+  }
+  for(let side of [-1,1])part(2,12.09,1,.58,.36,red,side*2.49)
+ }
+ function passenger(x,z,heading,h,coat,skin,hair,pose,allWeather=false){
+  deckGuests.push({x,z,height:h,allWeather})
+  const scale=h/6,first=boat.children.length
+  // Stance tags distinguish left and right upper arms (±1), forearms
+  // (±2), head (3), camera (4), and legs (±5) in the shared hull batch.
+  const trim=pose===1?0xffdc93:pose===2?0x93d4cc:0xd3dce3
+  const pants=pose===2?0x354556:0x202c3c,shoe=0x1d2025
+  function oval(x,y,z,w,height,d,color,joint=0){
+   const geo=new T.SphereGeometry(1,8,6)
+   geo.scale(w*.5,height*.5,d*.5)
+   const part=new T.Mesh(geo,new T.MeshLambertMaterial({color}))
+   part.position.set(x,y,z);part.userData.arm=joint;boat.add(part)
+   return part
+  }
+  function panel(joint,...args){box(...args).userData.arm=joint}
+  for(const s of [-1,1]){
+   panel(s*5,s*.31,1.4,s*.12,.5,2.42,.57,pants)
+   oval(s*.31,.22,s*.12+.14,.61,.47,1.1,shoe,s*5)
+   panel(s*5,s*.31,.09,s*.12+.14,.54,.13,.96,trim)
+   oval(s*.84,3.81,0,.62,1.49,.7,coat,s)
+   oval(s*.84,2.84,0,.53,1.27,.59,coat,s*2)
+   panel(s*2,s*.84,2.43,0,.43,.18,.49,trim)
+   oval(s*.84,2.16,0,.42,.58,.43,skin,s*2)
+   oval(s*.68,2.17,.14,.2,.33,.23,skin,s*2)
+  }
+  // Waterproof jacket, storm flap, zipped pockets and a raised collar.
+  oval(0,3.48,0,1.78,2.63,1.27,coat)
+  box(0,3.12,0,1.38,1.43,.96,coat)
+  box(0,2.47,0,1.42,.16,1,navy)
+  box(0,3.45,.625,.052,1.96,.046,navy)
+  box(0,4.2,.667,.105,.22,.043,trim)
+  for(const s of [-1,1])box(.48*s,2.93,.53,.07,.55,.066,navy).rotation.z=s*.39
+  oval(0,4.39,-.05,1.46,.58,1.18,pose===2?trim:coat)
+  if(pose===0){
+   oval(0,3.5,-.68,1.4,2.06,.79,0x283c46)
+   box(0,3.14,-1.02,.93,.55,.18,0x516875)
+   for(const s of [-1,1])box(.53*s,3.88,.45,.15,1.14,.16,0x25313d)
+  }
+  // Eyes, nose, swept hair, knit caps, visors and glasses turn together.
+  oval(0,5.13,.045,1.09,1.34,1.06,skin,3)
+  oval(0,5.39,-.1,1.18,1.06,1.11,hair,3)
+  oval(0,5.04,.558,.19,.24,.21,skin,3)
+  for(let s of [-1,1]){
+   oval(.52*s,5.1,.01,.185,.3,.2,skin,3)
+   oval(.214*s,5.19,.531,.111,.145,.073,0x332420,3)
+   panel(3,.202*s,5.22,.569,.035,.037,.016,pearl)
+   panel(3,.096*s,4.876,.528,.122,.043,.045,0x894239)
+   boat.children.at(-1).rotation.z=s*.39
+   panel(3,.214*s,5.31,.513,.208,.05,.049,hair)
+   if(pose===0)oval(.222*s,5.18,.551,.43,.31,.113,0x152735,3)
+  }
+  panel(3,0,4.851,.531,.115,.043,.043,0x894239)
+  if(pose===0)panel(3,0,5.22,.565,.22,.077,.06,shoe)
+  if(pose===2){
+   oval(0,5.1,-.4,1.13,1.33,.64,hair,3)
+   oval(0,4.71,-.73,.65,1.22,.52,hair,3).rotation.x=.31
+  }
+  if(pose===1){
+   oval(0,5.62,-.02,1.25,.86,1.18,navy,3)
+   panel(3,0,5.51,.62,1.13,.108,.69,navy)
+   panel(3,0,5.71,.56,.28,.18,.04,trim)
+  }else if(x===-10||x===10){
+   oval(0,5.64,0,1.26,1.18,1.22,0x993c35,3)
+   roundPart(0,5.57,0,.65,.28,0xbf5040);boat.children.at(-1).userData.arm=3
+  }
+  if(pose!==2){
+   panel(4,0,5.09,1.06,1.25,.74,.46,0x17212d)
+   roundPart(0,5.08,1.44,.32,.49,0x283846,'z');boat.children.at(-1).userData.arm=4
+   roundPart(0,5.08,1.7,.235,.04,0x447791,'z');boat.children.at(-1).userData.arm=4
+  }
+  if(!allWeather){
+   rainCanopy(boat,[0xd74e3a,0x118e93,0xf4b538,0x254f82,0x8b5481][Math.round(abs(x+z))%5])
+   panel(7,-.84,5.62,1.24,.083,5.23,.083,navy)
+   oval(-.84,8.19,1.24,.2,.31,.2,navy,7)
+  }
+  for(let part of boat.children.slice(first)){
+   // Negative scale marks passengers without camera equipment.
+   part.userData.person=[x,z,heading,pose===2?-scale:scale]
+   // Reserve the upper stance range for sheltered or rain-equipped guests.
+   if(allWeather)part.userData.arm=(part.userData.arm||0)+16
+   part.scale.setScalar(scale)
+   part.position.multiplyScalar(scale).applyAxisAngle(new V(0,1,0),heading).add(new V(x,41,z))
+   part.rotateOnWorldAxis(new V(0,1,0),heading)
+  }
+ }
+ return {box,deck,roundPart,car,longLoad,passenger}
 }
+// Tapered ends, open vehicle deck and paired wheelhouses.
 const glass=0x113145,blue=0x075892,steel=0x74949d
 // Shorter aft overhang leaves the loading lanes visible from chase view.
 const pearl=0xf3f7fa,rail=0xdce8ec,yellow=0xf4bc39,rubber=0x19252e
@@ -1714,12 +1890,6 @@ deck(26,3.7,58,172,8,pearl,-12)
 deck(29.7,9.3,50,148,6,pearl,-12)
 deck(39,2,54,158,6,pearl,-12)
 deck(41,6,34,78,4,pearl,-10)
-function roundPart(x,y,z,r,h,color,axis='y'){
- let m=new T.Mesh(new T.CylinderGeometry(r,r,h,12),new T.MeshLambertMaterial({color}))
- if(axis==='x')m.rotation.z=PI/2
- if(axis==='z')m.rotation.x=PI/2
- m.position.set(x,y,z);boat.add(m)
-}
 for(let s of [-1,1]){
  box(s*29.4,11,0,1.5,1.5,171,blue)
  box(s*28.5,17.4,0,1.4,5,168,pearl)
@@ -1828,88 +1998,8 @@ for(let s of [-1,1]){
  for(let j of [-14,14])box(j,12,s*112.6,2.3,6,1.6,rubber)
 }
 // Four lanes of passenger vehicles, scaled to the ferry's deck clearance.
-function car(x,z,paint,tall){
- let y=15.15,h=tall?3.7:3,roof=tall?8.2:6.5
- box(x,y+.03,z,6.9,.08,13.9,0x27353b)
- for(let j of [-4.15,4.15])roundPart(x,y+1,j+z,1.02,6.25,rubber,'x')
- box(x,y+1.85,z,6.14,2.13,13.1,paint)
- box(x,y+h-.32,z,6.08,.81,12.7,paint)
- // Taper the cabin and rake both windscreens.
- let cabin=new T.BoxGeometry(5.65,2.04,roof+1.65)
- let coords=cabin.attributes.position
- for(let i=0;i<coords.count;i++){
-  if(coords.getY(i)<0)continue
-  let rear=coords.getZ(i)>0
-  coords.setX(i,coords.getX(i)*.89)
-  coords.setZ(i,coords.getZ(i)+(rear?(tall?-.56:-1.62):1.91))
- }
- cabin.computeVertexNormals()
- let windows=new T.Mesh(cabin,new T.MeshLambertMaterial({color:0x203b50}))
- windows.position.set(x,y+h+.91,z+.6);boat.add(windows)
- box(x,y+h+2,z+(tall?1.26:.76),5.21,.37,roof-(tall?.68:1.73),paint)
- for(let s of [-1,1]){
-  box(x+s*2.69,y+h+.9,z+.9,.36,2.05,.44,rubber)
-  box(x+s*2.32,y+2.1,z+6.61,1.27,.9,.27,0xe42115)
-  box(x+s*2.32,y+2.1,z-6.61,1.27,.74,.27,0xfff4c6)
-  box(x+s*3.08,y+h+.22,z-2,.8,.54,.82,paint)
- }
- if(tall){
-  for(let u of [-2.12,2.12])box(x+u,y+h+2.39,z+1.28,.23,.32,6.58,rubber)
-  for(let v of [-.82,3.36])box(x,y+h+2.52,z+v,4.43,.22,.24,steel)
- }else if(paint===0x2364a1||paint===0x414e59){
-  box(x,y+h+2.21,z+.7,3.84,.085,3.05,0x213643)
- }
- box(x,y+1.45,z+6.61,1.74,.65,.22,white)
- box(x,y+.94,z+6.61,5.8,.48,.24,rubber)
-}
 const cars=[0xb72228,0xdde5ea,0x2364a1,0x414e59,0x83969c,0xcc822a,0x1e4241,0xf6f7f5]
 // A long load replaces two car spaces. Keep roof equipment below y=26.
-function longLoad(x,z,kind){
- const rv=kind==='rv',trailer=kind==='boat',paint=rv?0xf4e8cc:0xc3452c
- function part(y,d,w,h,l,c,u=0){box(x+u,15.15+y,z+d,w,h,l,c)}
- for(let d of trailer?[4,7]:rv?[-8,7]:[-9,5,8])roundPart(x,16.25,z+d,1.1,6.94,rubber,'x')
- part(1.4,1,5.9,.7,22,steel)
- if(trailer){
-  // The tow vehicle occupies the next car space forward.
-  part(1.35,-12.6,.45,.42,5.4,steel)
-  const hull=new T.BoxGeometry(6,2.5,19),v=hull.attributes.position
-  for(let i=0;i<v.count;i++){
-   const bow=v.getZ(i)<0,keel=v.getY(i)<0
-   v.setX(i,v.getX(i)*(bow?.18:1)*(keel?.62:1))
-   if(bow&&keel)v.setZ(i,-6)
-  }
-  hull.computeVertexNormals()
-  const skiff=new T.Mesh(hull,new T.MeshLambertMaterial({color:pearl}))
-  skiff.position.set(x,18.25,z+1.9);boat.add(skiff)
-  part(4.4,4.2,5.05,.18,13.6,0x7896a0)
-  part(5.15,1,3.6,1.6,2.3,navy)
-  part(6.6,.3,3.8,1.35,.35,0x83bbcd)
-  part(4,12.3,1.7,4,1.9,rubber)
-  for(let side of [-1,1]){
-   part(4.72,6,.28,.78,11,white,side*2.53)
-   part(5,6.6,1.6,1.35,1.4,0xc87140,side*1.1)
-  }
- }else{
-  part(3.1,-9,6.5,3.9,6.5,paint)
-  part(6,-9,6.3,2.35,6.1,glass)
-  part(7.4,-9,6.6,.62,6.6,paint)
-  part(5.43,3,6.62,7.6,17.9,rv?paint:0x809399)
-  part(9.36,3,6.8,.34,18.2,pearl)
-  if(rv){
-   part(9.94,1,3.4,.82,4,white)
-   part(6.48,12,4.7,2.45,.24,glass)
-   roundPart(x,18.48,z+12.33,1.46,.88,rubber,'z')
-   for(let side of [-1,1]){
-    for(let d of [-2,5,9])part(6.7,d,.22,2.33,3.35,glass,side*3.32)
-    part(4.4,3,.19,.7,17.8,0x298787,side*3.32)
-   }
-  }else{
-   for(let d=-5;d<=11;d+=2)part(5.5,d,6.82,7.3,.23,0xaebabc)
-   for(let side of [-1,1])part(5.6,12.04,.2,6.9,.24,steel,side*1.47)
-  }
- }
- for(let side of [-1,1])part(2,12.09,1,.58,.36,red,side*2.49)
-}
 const manifest=[{0:'rv',8:'truck'},{0:'boat'},{4:'rv'},{0:'truck',10:'rv'}]
 for(let lane=0;lane<4;lane++)for(let row=0;row<13;row++){
  const i=row*4+lane,load=manifest[lane][row],u=lane*8-12
@@ -1928,90 +2018,9 @@ for(let j=-2;j<=2;j++)for(let i=-3;i<=3;i++){
 }
 // Small groups on the open promenade. Keep the rails clear and bake
 // each pose into the existing ferry batch, including the sister ships.
-const deckGuests=[]
-function passenger(x,z,heading,h,coat,skin,hair,pose,allWeather=false){
- deckGuests.push({x,z,height:h,allWeather})
- const scale=h/6,first=boat.children.length
- // Stance tags distinguish left and right upper arms (±1), forearms
- // (±2), head (3), camera (4), and legs (±5) in the shared hull batch.
- const trim=pose===1?0xffdc93:pose===2?0x93d4cc:0xd3dce3
- const pants=pose===2?0x354556:0x202c3c,shoe=0x1d2025
- function oval(x,y,z,w,height,d,color,joint=0){
-  const geo=new T.SphereGeometry(1,8,6)
-  geo.scale(w*.5,height*.5,d*.5)
-  const part=new T.Mesh(geo,new T.MeshLambertMaterial({color}))
-  part.position.set(x,y,z);part.userData.arm=joint;boat.add(part)
-  return part
- }
- function panel(joint,...args){box(...args).userData.arm=joint}
- for(const s of [-1,1]){
-  panel(s*5,s*.31,1.4,s*.12,.5,2.42,.57,pants)
-  oval(s*.31,.22,s*.12+.14,.61,.47,1.1,shoe,s*5)
-  panel(s*5,s*.31,.09,s*.12+.14,.54,.13,.96,trim)
-  oval(s*.84,3.81,0,.62,1.49,.7,coat,s)
-  oval(s*.84,2.84,0,.53,1.27,.59,coat,s*2)
-  panel(s*2,s*.84,2.43,0,.43,.18,.49,trim)
-  oval(s*.84,2.16,0,.42,.58,.43,skin,s*2)
-  oval(s*.68,2.17,.14,.2,.33,.23,skin,s*2)
- }
- // Waterproof jacket, storm flap, zipped pockets and a raised collar.
- oval(0,3.48,0,1.78,2.63,1.27,coat)
- box(0,3.12,0,1.38,1.43,.96,coat)
- box(0,2.47,0,1.42,.16,1,navy)
- box(0,3.45,.625,.052,1.96,.046,navy)
- box(0,4.2,.667,.105,.22,.043,trim)
- for(const s of [-1,1])box(.48*s,2.93,.53,.07,.55,.066,navy).rotation.z=s*.39
- oval(0,4.39,-.05,1.46,.58,1.18,pose===2?trim:coat)
- if(pose===0){
-  oval(0,3.5,-.68,1.4,2.06,.79,0x283c46)
-  box(0,3.14,-1.02,.93,.55,.18,0x516875)
-  for(const s of [-1,1])box(.53*s,3.88,.45,.15,1.14,.16,0x25313d)
- }
- // Eyes, nose, swept hair, knit caps, visors and glasses turn together.
- oval(0,5.13,.045,1.09,1.34,1.06,skin,3)
- oval(0,5.39,-.1,1.18,1.06,1.11,hair,3)
- oval(0,5.04,.558,.19,.24,.21,skin,3)
- for(let s of [-1,1]){
-  oval(.52*s,5.1,.01,.185,.3,.2,skin,3)
-  oval(.214*s,5.19,.531,.111,.145,.073,0x332420,3)
-  panel(3,.202*s,5.22,.569,.035,.037,.016,pearl)
-  panel(3,.096*s,4.876,.528,.122,.043,.045,0x894239)
-  boat.children.at(-1).rotation.z=s*.39
-  panel(3,.214*s,5.31,.513,.208,.05,.049,hair)
-  if(pose===0)oval(.222*s,5.18,.551,.43,.31,.113,0x152735,3)
- }
- panel(3,0,4.851,.531,.115,.043,.043,0x894239)
- if(pose===0)panel(3,0,5.22,.565,.22,.077,.06,shoe)
- if(pose===2){
-  oval(0,5.1,-.4,1.13,1.33,.64,hair,3)
-  oval(0,4.71,-.73,.65,1.22,.52,hair,3).rotation.x=.31
- }
- if(pose===1){
-  oval(0,5.62,-.02,1.25,.86,1.18,navy,3)
-  panel(3,0,5.51,.62,1.13,.108,.69,navy)
-  panel(3,0,5.71,.56,.28,.18,.04,trim)
- }else if(x===-10||x===10){
-  oval(0,5.64,0,1.26,1.18,1.22,0x993c35,3)
-  roundPart(0,5.57,0,.65,.28,0xbf5040);boat.children.at(-1).userData.arm=3
- }
- if(pose!==2){
-  panel(4,0,5.09,1.06,1.25,.74,.46,0x17212d)
-  roundPart(0,5.08,1.44,.32,.49,0x283846,'z');boat.children.at(-1).userData.arm=4
-  roundPart(0,5.08,1.7,.235,.04,0x447791,'z');boat.children.at(-1).userData.arm=4
- }
- for(let part of boat.children.slice(first)){
-  // Negative scale marks passengers without camera equipment.
-  part.userData.person=[x,z,heading,pose===2?-scale:scale]
-  // Reserve the upper stance range for sheltered or rain-equipped guests.
-  if(allWeather)part.userData.arm=(part.userData.arm||0)+16
-  part.scale.setScalar(scale)
-  part.position.multiplyScalar(scale).applyAxisAngle(new V(0,1,0),heading).add(new V(x,41,z))
-  part.rotateOnWorldAxis(new V(0,1,0),heading)
- }
-}
 passenger(-13,64,.64,6.4,0xe5552e,0xb57951,0x271e21,1,true)
 passenger(-10,63,-.96,6,0x14727c,0xffcd98,0x783c22,2)
-passenger(-2,60,1.43,6.3,0x334359,0x995b40,0x221f22,0)
+passenger(-2,60,1.43,6.3,0x334359,0x995b40,0x221f22,0,true)
 passenger(1,61,-1.4,5.9,0xe1bc8e,0xc58e60,0x432723,2)
 passenger(10,64,.08,6.5,0xf7ae34,0xf3bf92,0x972d28,0,true)
 passenger(13,64,.32,4.6,0x469cca,0xffd3a2,0x573325,1)
@@ -2026,7 +2035,7 @@ passenger(7,-83,2.52,6.12,0xd2402b,0xeab38a,0x5b3022,1,true)
 passenger(10.4,-82.7,-2.17,5.8,0x54704b,0x995638,0x281c18,2)
 // Small groups along both side rails, clear of the lifeboat cradles.
 // The inner walkway beside each wheelhouse stays covered in rain.
-passenger(-24,-19,-1.23,5.95,0xe69927,0x96633e,0x211919,2)
+passenger(-24,-19,-1.23,5.95,0xe69927,0x96633e,0x211919,2,true)
 passenger(-22.1,-64,-1.73,6.4,0xbc392e,0xf8c48d,0x352627,1,true)
 passenger(-22.2,38,-1.36,6.25,0x147675,0xad7356,0x1f1d20,0,true)
 passenger(-23.7,42,-2.14,5.85,0xdd8e3b,0xeab38a,0x5a3020,2)
@@ -2035,36 +2044,40 @@ passenger(23.7,-55,1.1,5.8,0xd05138,0xaf714d,0x241d1a,2)
 passenger(22.2,44,1.39,6.25,0xf2ac28,0xc78865,0x261c15,1,true)
 ferryDetails()
 // Batch the rigid ferry parts into a single draw call.
-let hull=[],normals=[],paint=[],people=[],stance=[],hullIndices=[]
-for(let part of boat.children){
- part.updateMatrix()
- // Keep indexed vertices shared, especially on sleeves and faces.
- const g=part.geometry.clone(),base=hull.length/3
- for(let i=0;i<(g.index?.count??g.attributes.position.count);i++)hullIndices.push(base+(g.index?g.index.getX(i):i))
- g.applyMatrix4(part.matrix)
- hull.push(...g.attributes.position.array);normals.push(...g.attributes.normal.array)
- let person=part.userData.person||[0,0,0,0]
- for(let i=0;i<g.attributes.position.count;i++){
-  paint.push(...part.material.color.toArray())
-  people.push(...person);stance.push(part.userData.arm||0)
+function batchFerry(boat,player=false){
+ const hull=[],normals=[],paint=[],people=[],stance=[],lamps=[],hullIndices=[]
+ for(let part of boat.children){
+  part.updateMatrix()
+  // Keep indexed vertices shared, especially on sleeves and faces.
+  const g=part.geometry.clone(),base=hull.length/3
+  for(let i=0;i<(g.index?.count??g.attributes.position.count);i++)hullIndices.push(base+(g.index?g.index.getX(i):i))
+  g.applyMatrix4(part.matrix)
+  hull.push(...g.attributes.position.array);normals.push(...g.attributes.normal.array)
+  let person=part.userData.person||[0,0,0,0]
+  for(let i=0;i<g.attributes.position.count;i++){
+   paint.push(part.material.color.r,part.material.color.g,part.material.color.b);lamps.push(part.userData.lamp||0)
+   people.push(...person);stance.push(part.userData.arm||0)
+  }
  }
+ boat.clear()
+ let vessel=new T.BufferGeometry().setIndex(hullIndices)
+ for(let [key,data] of [['position',hull],['normal',normals],['color',paint]])vessel.setAttribute(key,new T.Float32BufferAttribute(data,3))
+ // Classify saloon and wheelhouse glass separately. The rigid batch and all sister vessels
+ // share a material so changes in visibility affect the whole fleet.
+ const saloon=new Float32Array(lamps),glassColor=new T.Color(glass)
+ if(player)for(let i=0;i<saloon.length;i++){
+  let j=3*i
+  if(paint[j]!==glassColor.r||paint[j+1]!==glassColor.g||paint[j+2]!==glassColor.b)continue
+  const h=hull[j+1]
+  if(h>31&&h<38)saloon[i]=1
+  else if(h>48&&h<56)saloon[i]=2
+ }
+ vessel.setAttribute('saloon',new T.BufferAttribute(saloon,1))
+ vessel.setAttribute('person',new T.Float32BufferAttribute(people,4))
+ vessel.setAttribute('stance',new T.Float32BufferAttribute(stance,1))
+ return vessel
 }
-boat.clear()
-let vessel=new T.BufferGeometry().setIndex(hullIndices)
-for(let [key,data] of [['position',hull],['normal',normals],['color',paint]])vessel.setAttribute(key,new T.Float32BufferAttribute(data,3))
-// Classify saloon and wheelhouse glass separately. The rigid batch and all sister vessels
-// share a material so changes in visibility affect the whole fleet.
-const saloon=new Float32Array(hull.length/3),glassColor=new T.Color(glass)
-for(let i=0;i<saloon.length;i++){
- let j=3*i
- if(paint[j]!==glassColor.r||paint[j+1]!==glassColor.g||paint[j+2]!==glassColor.b)continue
- const h=hull[j+1]
- if(h>31&&h<38)saloon[i]=1
- else if(h>48&&h<56)saloon[i]=2
-}
-vessel.setAttribute('saloon',new T.BufferAttribute(saloon,1))
-vessel.setAttribute('person',new T.Float32BufferAttribute(people,4))
-vessel.setAttribute('stance',new T.Float32BufferAttribute(stance,1))
+const vessel=batchFerry(boat,true)
 const reaction={value:new V()},gesture={value:new T.Vector4()}
 const greeting={value:new T.Vector3()}
 // The walker pauses to chat, strolls along the clear aft deck and
@@ -2131,26 +2144,25 @@ const passengerVertex=`
   float seed=person.x*1.31+person.y*.56;
   float clock=weatherTime*(.97+.13*sin(seed))+seed;
   float phase=clock*5.8;
-  float shelter=(1.-allWeather)*smoothstep(.1+.013*abs(person.x),.96,reaction.z);
-  float walking=sin(shelter*3.14159);
-  float available=(1.-shelter)*own;
+  float rain=(1.-allWeather)*smoothstep(.06+.14*(1.+sin(seed)),.89,reaction.z);
+  float available=own;
   float brace=gesture.x*available;
   float greet=gesture.y*available*(1.-step(.5,distance(person.xy,greeting.xy)));
   float look=abs(reaction.y)*available*(1.-greet)*(1.-brace);
   float passing=max(reaction.x*smoothstep(-.1,.7,sin(.91*clock)),stroll.w*(1.-step(.85,abs(person.w))));
   // Sister ships acknowledge the player independently of the player crew.
-  float reply=(1.-own)*(1.-smoothstep(450.,1100.,separation))*(1.-shelter)
+  float reply=(1.-own)*(1.-smoothstep(450.,1100.,separation))*(1.-.33*rain)
               *smoothstep(.18,.86,sin(clock*1.17+2.4));
   float wave=max(reply,max(greet,passing*available*(1.-look))*(1.-brace));
   float cameraOwner=step(0.,person.w);
-  float photo=look*cameraOwner*smoothstep(-.82,-.16,sin(clock*.85));
-  float idle=(1.-max(wave,max(look,brace)))*(1.-shelter);
+  float photo=(1.-rain)*look*cameraOwner*smoothstep(-.82,-.16,sin(clock*.85));
+  float idle=(1.-max(wave,max(look,brace)))*(1.-.33*rain);
   // The two people by the centre doors face the view between conversations.
   float apart=smoothstep(.1,4.5,-stroll.x)*(1.-step(.1,abs(person.x-1.)));
   float chat=idle*smoothstep(.1,.82,sin(clock*.94))*(1.-apart);
   float side=sign(limb),joint=abs(limb);
   float walker=1.-step(.01,abs(person.x+2.));
-  float stride=sin(11.*weatherTime+seed)*walking+walker*stroll.z*(1.-shelter);
+  float stride=walker*stroll.z;
   float nod=.07*sin(clock*2.3)+.13*chat*sin(clock*4.4);
   if(joint==1.||joint==2.){
    float hand=step(0.,side);
@@ -2160,6 +2172,9 @@ const passengerVertex=`
    float fore=.16+talk*(1.36+.35*sin(clock*3.1))+.12*sin(clock*1.5);
    upper=mix(mix(mix(upper,.54,brace),1.08,photo),1.96,hello);
    fore=mix(mix(mix(fore,1.64,brace),1.91,photo),1.03,hello);
+   float grip=(1.-hand)*smoothstep(0.,.42,rain);
+   upper=mix(upper,.2,grip);
+   fore=mix(fore,1.4,grip);
    if(joint==2.){
     local.yz=rotateDeck(-fore)*(local.yz-vec2(3.23,0.))+vec2(3.23,0.);
     local.xy=rotateDeck(hello*.46*sin(phase))*(local.xy-vec2(.84,3.23))+vec2(.84,3.23);
@@ -2176,6 +2191,18 @@ const passengerVertex=`
   }else if(joint==5.){
    local.yz=rotateDeck(side*.44*stride)*(local.yz-vec2(2.53,0.))+vec2(2.53,0.);
   }
+  if(joint>=6.){
+   vec3 handle=vec3(-.84,3.46,1.24);
+   local-=handle;
+   float open=smoothstep(.35,1.,rain);
+   if(joint==6.){
+    float span=length(local.xz);
+    local.xz*=mix(.08,1.,open);
+    local.y-=span*.53*(1.-open);
+   }
+   local.xz+=vec2(.13,-.21)*local.y;
+   local=handle+local*smoothstep(.08,.48,rain);
+  }
   if(joint!=5.){
    float weight=smoothstep(2.4,4.3,local.y);
    local.x+=.14*sin(clock*1.16)*weight;
@@ -2188,9 +2215,8 @@ const passengerVertex=`
   heading=mix(heading,sign(reaction.y)*1.57,look);
   heading=mix(heading,greeting.z,greet);
   local.xz=rotateDeck(-heading)*local.xz;
-  vec2 indoors=abs(person.x)<19.?vec2(person.x,person.y>0.?49.:-74.):vec2(sign(person.x)*13.,person.y);
   local.y+=abs(stride)*.18;
-  return local*abs(person.w)+vec3(mix(person.x+walker*stroll.x,indoors.x,shelter),41.,mix(person.y,indoors.y,shelter));
+  return local*abs(person.w)+vec3(person.x+walker*stroll.x,41.,person.y);
  }
 `
 const shipPaint=new T.MeshLambertMaterial({vertexColors:true})
@@ -2315,6 +2341,7 @@ if(R){
  let plate=new T.Mesh(new T.PlaneGeometry(27,3.45),new T.MeshBasicMaterial({map:ink,transparent:true,depthWrite:false}))
  plate.position.set(0,45.8,53.12);boat.add(plate)
 }
+const retriever=R?deckRetriever(boat):null
 // A moving ribbon follows the hull and recent track. Its cross-section
 // separates bow waves from prop wash, then widens and dissipates.
 const wakeSegments=144,wakeCols=25,wakeGeometry=new T.BufferGeometry()
@@ -2739,6 +2766,8 @@ function visibleFromFerry(aim){
 const subjectHeights={Ferry:32,Sailboat:28,Kayak:5,Motorboat:9,Superyacht:18,'Fishing boat':15,'Vintage schooner':39,'Tug and log boom':16,Swimmers:2}
 function subjectHeight(actor,p){
  if(actor.eye!==undefined)return p.y+actor.eye
+ if(actor===patrolShip)return p.y+32
+ if(actor.kind==='Ferry')return p.y+actor.body.userData.ferry.bridgeY*.55
  if(actor.big!==undefined)return p.y+(actor.big?19:11)
  if(actor===flight)return p.y
  if(actor===timber)return 3
@@ -2843,11 +2872,17 @@ const obstacles=[]
 function obstacle(point,axis,width,depth){
  obstacles.push({point,axis,w:width/2,h:depth/2})
 }
-for(let {point:[x,z],axis,occupied,number} of terminals){
+for(const berth of terminals){
+ let {point:[x,z],axis,occupied,number}=berth
  let length=number?336:196
  let centre=124+length/2
  obstacle([x-sin(axis)*centre,z+cos(axis)*centre],axis,94,length)
- if(occupied)obstacle([x,z],axis,64,228)
+ if(occupied){
+  const main=berth.name==='TSAWWASSEN'
+  berth.model=main?(number===1?'spirit':'salish'):(number===2?'classic':'spirit')
+  const spec=ferryTypes[berth.model],offset=112-spec.length
+  obstacle([x-sin(axis)*offset,z+cos(axis)*offset],axis,spec.width*2+2,spec.length*2+2)
+ }
  if(number)for(let side of [-53,53])for(let j of [88,22,-48])obstacle([x+side*cos(axis)-j*sin(axis),z+side*sin(axis)+j*cos(axis)],axis,8,8)
 }
 obstacle(quayPoint(0,705),mainland.angle,950,600)
@@ -2891,7 +2926,7 @@ function hitsPier(X,Z,A){
  return false
 }
 const mooredFerries=[],pierLights=[]
-function terminal({point:[a,b],axis,name,number,occupied},index){
+function terminal({point:[a,b],axis,name,number,occupied,model},index){
  let dock=new T.Group();dock.position.set(a,0,b);dock.rotation.y=-axis;S.add(dock);pierLights.push({dock,number})
  if(!number)landingVillage(dock,index-1)
  // Fixed ramp hardware shares one vertex-colour mesh per berth.
@@ -2913,8 +2948,10 @@ function terminal({point:[a,b],axis,name,number,occupied},index){
    }
   }
   if(occupied){
-   let moored=boat.clone();mooredFerries.push(moored)
-   moored.position.set(0,0,0);moored.rotation.set(0,0,0);dock.add(moored)
+   const moored=buildFerry(model,model==='spirit'?(name==='TSAWWASSEN'?'Spirit of Sechelt':'Spirit of Saanich'):
+    model==='classic'?'Queen of Piers':'Salish Mist')
+   mooredFerries.push(moored)
+   moored.position.set(0,0,112-ferryTypes[model].length);moored.rotation.set(0,0,0);dock.add(moored)
   }
  }
  // Keep the full vehicle lane open from the ferry to the apron.
@@ -2963,6 +3000,12 @@ function terminal({point:[a,b],axis,name,number,occupied},index){
  sign.rotation.y=PI;sign.position.set(u,35,188);dock.add(sign)
 }
 if(R)terminals.forEach(terminal)
+// Docked ships are children of a rotated berth. Photo selection needs
+// their world position without changing the local transform of the hull.
+const dockedSubjects=mooredFerries.map(body=>({
+ body,kind:'Ferry',anchor:{visible:true,position:body.getWorldPosition(new V())},
+ length:body.userData.ferry.length
+}))
 // Group the repeated markings and vehicles by geometry. The whole site
 // uses only a few instanced draws even with a full sailing's worth of cars.
 function ferryPort(main=false){
@@ -3807,12 +3850,13 @@ function whaleBreath(){
     // Keep the jet upright while the whale pitches. Mist loses forward
     // momentum gradually; rain-sized drops follow a ballistic arc.
     vec3 source=(modelMatrix*vec4(0.,3.93,-6.,1.)).xyz;
-    vec3 center=source+vec3(flow.y*width,height,flow.z*width);
+    float sizeRatio=length(modelMatrix[0].xyz)/2.35;
+    vec3 center=source+sizeRatio*vec3(flow.y*width,height,flow.z*width);
     center.xz+=drift*a*a/(1.+a)*mix(1.,.23,drop);
     vec4 eye=viewMatrix*vec4(center,1.);
     depth=length(eye.xyz);
     float size=mix((.77+shape.z*1.82)*(1.+a*3.75),.075+shape.z*.24,drop);
-    eye.xy+=position.xy*size*vec2(1.,mix(1.31,1.7,drop));
+    eye.xy+=position.xy*size*sizeRatio*vec2(1.,mix(1.31,1.7,drop));
     st=uv*2.-1.;
     noiseUV=shape.zw+st*.027+vec2(.006,-.01)*a;
     alpha=smoothstep(0.,.046,a)*(1.-smoothstep(.18,1.,f))*mix(.145,.66,drop);
@@ -3888,7 +3932,7 @@ function framePod(dt){
  if(mode===0&&!customView()&&C.aspect<.85&&leg<goal&&!highlight?.danger&&pod.length){
   let p=pod[Math.floor(pod.length/2)],dx=p.body.position.x-x,dz=p.body.position.z-z
   let forward=dx*sin(yaw)-dz*cos(yaw),across=dx*cos(yaw)+dz*sin(yaw)
-  if(forward>110&&!p.dove&&t-p.start<11&&abs(across)<450)
+  if(forward>110&&!p.dove&&t-p.start<(p.running?runSeconds-2:11)&&abs(across)<450)
    target=max(-98,min(67,-across*.54-15))*smooth(110,320,forward)
  }
  wildlifeShoulder+=(target-wildlifeShoulder)*(1-Math.exp(-dt*(target?1.7:.95)))
@@ -4015,7 +4059,7 @@ function waterline(entry,object,kind,angle,phase){
  }
  if(!entry.wash){
   entry.wash=surfaceWash({value:-1})
-  const span=kind==='whale' ? 1 : kind==='orca' ? .66 : kind==='dolphin' ? .48 : kind==='Sea otter' ? .32 : .4
+  const span=kind==='whale' ? (entry.calf?.58:1) : kind==='orca' ? .66 : kind==='dolphin' ? .48 : kind==='Sea otter' ? .32 : .4
   entry.wash.scale.set(span,1,span)
   S.add(entry.wash)
  }
@@ -4028,9 +4072,98 @@ function waterline(entry,object,kind,angle,phase){
  wash.rotation.y=angle+(otter?PI/2:0)
  wash.material.uniforms.strength.value=strength
 }
+// A hunt stays inside a 100 m radius. Use the same path for the helm,
+ // collision forecast and live photo, including the tangent on each dive.
+function huntPose(entry,age){
+ const angle=entry.orbit+.52*age,cycle=1.24*age+entry.orbit
+ const dip=(.5+.5*cos(cycle))**3
+ const radius=entry.radius-19*dip,dr=35.34*(.5+.5*cos(cycle))**2*sin(cycle)
+ const sn=sin(angle),cs=cos(angle)
+ return {x:entry.u+radius*sn,z:entry.v+radius*cs,
+  heading:Math.atan2(dr*sn+.52*radius*cs,.52*radius*sn-dr*cs),
+  y:-1.8+1.75*sin(cycle)-14*dip,pitch:.34*sin(cycle),bank:.14+.17*dip}
+}
+// A run is a fixed pass across the bow. Test every shoreline segment
+// against the full formation corridor once, before creating any meshes.
+const runSeconds=31
+function clearRun(u,v,vx,vz){
+ const dx=vx*runSeconds,dz=vz*runSeconds,length=Math.hypot(dx,dz)
+ const sn=dx/length,cs=dz/length,margin=115
+ if(dry(u,v)||dry(u+dx,v+dz))return false
+ const left=min(u,u+dx)-margin,right=max(u,u+dx)+margin
+ const top=min(v,v+dz)-margin,bottom=max(v,v+dz)+margin
+ for(let k=0;k<coast.length;k++){
+  const [l,a,r,b]=bounds[k]
+  if(l>right||r<left||a>bottom||b<top)continue
+  const poly=coast[k]
+  let last=poly.at(-1),x0=last[0]-u,z0=last[1]-v
+  let along=x0*sn+z0*cs,across=x0*cs-z0*sn
+  for(const pt of poly){
+   const x1=pt[0]-u,z1=pt[1]-v,d=x1*sn+z1*cs,w=x1*cs-z1*sn
+   if(max(along,d)>=-margin&&min(along,d)<=length+margin&&
+      max(across,w)>=-margin&&min(across,w)<=margin)return false
+   along=d;across=w
+  }
+ }
+ for(const {point:[a,b],w,h} of obstacles){
+  const f=max(0,min(length,(a-u)*sn+(b-v)*cs))
+  if(Math.hypot(a-u-sn*f,b-v-cs*f)<margin+Math.hypot(w,h))return false
+ }
+ for(const ship of traffic){
+  for(let s=0;s<=runSeconds;s+=.75){
+   const p=courseAt(ship,ship.waiting?0:s)
+   if(Math.hypot(p.x-u-vx*s,p.z-v-vz*s)<ship.length+180)return false
+  }
+ }
+ return true
+}
+function startOrcaRun(){
+ if(speed<10)return false
+ const side=Math.random()<.5?1:-1,sn=sin(yaw),cs=cos(yaw)
+ for(let i=0;i<6;i++){
+  const sign=i%2?side:-side,span=430-55*Math.floor(i/2)
+  const ahead=920+Math.random()*170
+  const u=x+ahead*sn-sign*span*cs,v=z-ahead*cs-sign*span*sn
+  const forward=min(147,speed*metresPerKnotSecond-12),across=sign*2*span/runSeconds
+  const vx=sn*forward+cs*across,vz=-cs*forward+sn*across
+  if(!clearRun(u,v,vx,vz))continue
+  const heading=Math.atan2(vx,-vz),count=Math.random()<.5?4:5
+  for(let j=0;j<count;j++){
+   const offset=sign*(j-(count-1)*.5)*34,lag=abs(offset)*.82+rand()*12
+   const body=animal('orca',j!==Math.floor(count/2))
+   pod.push({body,kind:'orca',running:true,heading,start:t,orbit:2*PI*j/count,
+    u:u+offset*cos(heading)-lag*sin(heading),v:v+offset*sin(heading)+lag*cos(heading),
+    vx,vz,length:24,width:9,splash:breachSpray('orca')})
+  }
+  rememberSpot('orca',u+vx*15,v+vz*15)
+  return true
+ }
+ return false
+}
+function rememberSpot(kind,u,v){
+ if(!plan||plan.spots.length>=24)return
+ plan.spots.push([kind,Math.round(u),Math.round(v)])
+ rememberPassage()
+}
+// Stagger the rolls so dorsal fins remain visible throughout the pass.
+function runStroke(entry,age){
+ const phase=age*2.18+entry.orbit
+ const body=entry.body
+ body.position.y=-3.7+5.1*sin(phase)
+ body.rotation.set(.32*cos(phase),-entry.heading,.09*sin(phase-.6),'YXZ')
+ swimStroke(entry,phase,age,false)
+ return (phase+2*PI-2.33)%(2*PI)/2.18
+}
 function surface(kind,crossing=false){
- let dolphins=kind==='dolphin',count=kind==='whale'?1:dolphins?3+Math.floor(Math.random()*3):2
- let firstSide=Math.random()<.5?-1:1
+ const dolphins=kind==='dolphin',whale=kind==='whale'
+ const roll=Math.random()
+ // Large groups and calves never form a scheduled obstacle.
+ const pair=whale&&!crossing&&roll<.43
+ const hunt=kind==='orca'&&!crossing&&!!frenzy&&Math.random()<.42
+ let count=whale?(pair?2:1):dolphins?(roll<.32?8+Math.floor(Math.random()*5):3+Math.floor(Math.random()*3)):
+  crossing?2:roll<.34?5+Math.floor(Math.random()*3):roll<.63||hunt?4:2
+ const large=count>4,margin=hunt?238:large?212:pair||count===4?183:dolphins?174:136
+ const firstSide=Math.random()<.5?-1:1
  for(let n=0;n<18;n++){
   // Most pods travel parallel to the ferry, outside its projected lane.
   // Only an intentional crossing should call for an evasive manoeuvre.
@@ -4039,7 +4172,7 @@ function surface(kind,crossing=false){
   let forward=max(0,speed)
   let d=crossing?max(510+forward*33,forward*forward*1.04+forward*23):(n<10?610+forward*48:520+forward*30)+Math.random()*160
   // Keep the group in portrait chase view while leaving a clear lane.
-  let offset=crossing?0:side*((dolphins?181:144)+rand()*32)
+  let offset=crossing?0:side*(margin+10+rand()*108)
   let u=x+sin(a)*d+cos(a)*offset,v=z-cos(a)*d+sin(a)*offset
   let heading=crossing?a+side*PI/2:a
   if(!crossing){
@@ -4051,30 +4184,53 @@ function surface(kind,crossing=false){
     for(let j of [-240,0,320]){
      let px=u+j*sin(a)-ax,pz=v-j*cos(a)-az
      let f=max(0,min(1,(dx*px+dz*pz)/(dx*dx+dz*dz||1)))
-     if(Math.hypot(px-f*dx,pz-f*dz)<(dolphins?174:136))conflict=true
+     if(Math.hypot(px-f*dx,pz-f*dz)<margin)conflict=true
     }
    }
    if(conflict)continue
   }
   let clear=true
-  for(let j=-320;j<=340&&clear;j+=24)for(let k of [-100,0,100]){
+  for(let j=hunt?-108:-360;j<=(hunt?108:408)&&clear;j+=24)for(let k of [-100,-50,0,50,100]){
    let px=u+j*sin(heading)+k*cos(heading),pz=v-j*cos(heading)+k*sin(heading)
    if(dry(px,pz)||hitsPier(px,pz,heading))clear=false
   }
   if(!clear||traffic.some(s=>Math.hypot(s.body.position.x-u,s.body.position.z-v)<(dolphins?200:330)))continue
-  const feeding=dolphins&&!crossing&&frenzy&&(frenzy.start===-Infinity||Math.random()<.38)
+  // Prefer a fresh stretch of water, but retain the last few safe
+  // placements in narrow channels where the choices are limited.
+  if(n<13&&recent.some(p=>p.spots.some(([k,a,b])=>k===kind&&(a-u)**2+(b-v)**2<720**2)))continue
+  if(n>=13&&t<pacing.due+4&&recent[0]?.spots.some(([k,a,b])=>k===kind&&(a-u)**2+(b-v)**2<560**2))continue
+  rememberSpot(kind,u,v)
+  const feeding=hunt||dolphins&&!crossing&&frenzy&&(frenzy.start===-Infinity||Math.random()<.38)
   if(feeding){
    frenzy.start=t;frenzy.body.position.set(u,0,v)
   }
+  const columns=large?Math.ceil(count/Math.ceil(count/(dolphins?4:3))):count
   for(let i=0;i<count;i++){
-   let body=animal(kind,i>0),index=i-(count-1)/2,offset=index*(dolphins?20:34)
-   let along=dolphins?-side*index*24:0
-   let length=kind==='whale'?42:kind==='orca'?24:23
-   let pace=dolphins?34:40
-   pod.push({body,kind,heading,start:t+i*(dolphins?.29:kind==='orca'?.11:.5),u:u+offset*cos(heading)+along*sin(heading),v:v+offset*sin(heading)-along*cos(heading),
+   const body=animal(kind,i>0),calf=pair&&i===1
+   const row=Math.floor(i/columns),width=min(columns,count-row*columns)
+   const index=i%columns-(width-1)/2
+   const pace=dolphins?34:40
+   // Offset rows along the direction of travel. Compensate for staggered
+   // surfacing so a late swimmer stays alongside its neighbours.
+   const delay=hunt?0:pair?i*.82:large?i*.37%1.57:i*(dolphins?.29:.11)
+   let across=index*(dolphins?25:36),along=dolphins?-side*index*20:0
+   if(large){
+    across+=(row%2?6:-6)
+    along=((Math.ceil(count/columns)-1)*.5-row)*72-side*index*12+rand()*8
+   }
+   if(pair){
+    across=(calf?-1:1)*side*23
+    along=calf?-18:18
+    if(calf)body.scale.multiplyScalar(.58)
+   }
+   if(hunt)across=along=0
+   along+=pace*delay
+   const length=whale?(calf?24:42):kind==='orca'?24:23
+   pod.push({body,kind,heading,start:t+delay,u:u+across*cos(heading)+along*sin(heading),v:v+across*sin(heading)-along*cos(heading),
     vx:pace*sin(heading),vz:-pace*cos(heading),length,width:length*.36,
-    feeding,lead:i===0,breach:!crossing&&!dolphins&&i===0&&Math.random()<.7,
-    splash:dolphins||(!crossing&&i===0)?breachSpray(kind):null})
+    feeding,pair,calf,circling:hunt,orbit:2*PI*i/count,radius:62+9*(i%2),lead:i===0,
+    breach:!hunt&&!crossing&&!dolphins&&i===0&&Math.random()<.7,
+    splash:dolphins||(!hunt&&!crossing&&i===0)?breachSpray(kind):null})
   }
   return true
  }
@@ -4307,17 +4463,18 @@ function shoreWatch(){
 }
 // Circuits around Moresby and Prevost. Sample by distance once so the
 // collision forecast and wake follow the same continuous, steady course.
-function ferryLane(cruise,points){
+function ferryLane(cruise,points,model='island'){
  const curve=new T.CatmullRomCurve3(points.map(([u,v])=>new V(u,0,v)),true)
  curve.arcLengthDivisions=points.length*120
  const length=curve.getLength(),count=Math.ceil(length/12)
  const path=curve.getSpacedPoints(count)
+ path.waypoints=points
  for(let i=0;i<count;i++){
   const a=path[(i+count-1)%count],b=path[i+1]
   path[i].heading=Math.atan2(b.x-a.x,a.z-b.z)
  }
  path[count]=path[0]
- return ['Ferry',path[0].x,path[0].z,0,cruise,0,length,path]
+ return ['Ferry',path[0].x,path[0].z,0,cruise,0,length,path,model]
 }
 function ferryCourse(ship,seconds){
  const {path,cruise,end,q}=ship
@@ -4346,8 +4503,12 @@ const lanes=[
  ['Fishing boat',-240,3820,0,40,-1200,1250],
  ['Superyacht',730,-1100,PI,84,-1120,1300],
  ferryLane(69,[[-1500,-280],[-270,-990],[255,-2270],[350,-3520],[-480,-4430],
-  [-1990,-5460],[-3620,-6340],[-4520,-6000],[-4870,-4590],[-4300,-2890],[-3010,-1270]]),
- ['Motorboat',-880,-4410,0,61,-860,1820]
+  [-1990,-5460],[-3620,-6340],[-4520,-6000],[-4870,-4590],[-4300,-2890],[-3010,-1270]],'salish'),
+ ferryLane(108,[[5800,-12700],[7400,-15500],[10200,-18300],[13000,-19800],
+  [13700,-19000],[11400,-16000],[9000,-13800],[7100,-12300]],'spirit'),
+ ['Motorboat',-880,-4410,0,61,-860,1820],
+ ferryLane(73,[[-1650,5420],[-710,4690],[-75,3500],[900,2040],[1760,1950],[1520,3180],
+  [560,4540],[-820,5480]],'classic')
 ]
 // Integrate a four-second linear deceleration into the distance sampler.
 // Collision forecasts and visible traffic use the same stopping point.
@@ -4886,19 +5047,27 @@ function craftWake(kind,tug,length,width){
  wake.add(spray)
  return wake
 }
-function createCraft([kind,u,v,bearing,cruise,start,end,path]){
+function createCraft([kind,u,v,bearing,cruise,start,end,path,model]){
  let ferry=kind==='Ferry',yacht=kind==='Superyacht',fishing=kind==='Fishing boat'
  const tug=kind==='Tug and log boom',schooner=kind==='Vintage schooner'
- let body=tug?tugAndBoom():schooner?tallShip():ferry?boat.clone():kind==='Kayak'?kayak():yacht||fishing?coastalVessel(yacht):smallCraft(kind==='Sailboat')
+ const patrol=kind==='Navy frigate'
+ let body=patrol?patrolFrigate():tug?tugAndBoom():schooner?tallShip():ferry?buildFerry(model):kind==='Kayak'?kayak():yacht||fishing?coastalVessel(yacht):smallCraft(kind==='Sailboat')
  if(fishing)fishingGear(body)
- let length=tug?167:schooner?85:ferry?112:yacht?82:fishing?41:kind==='Kayak'?18:30
- let width=tug?25:schooner?16:ferry?31:yacht?16:fishing?13:kind==='Kayak'?4:10
+ let length=patrol?118:tug?167:schooner?85:ferry?ferryTypes[model].length:yacht?82:fishing?41:kind==='Kayak'?18:30
+ let width=patrol?18:tug?25:schooner?16:ferry?ferryTypes[model].width:yacht?16:fishing?13:kind==='Kayak'?4:10
  S.add(body)
  const wake=craftWake(kind,tug,length,width)
  S.add(wake)
  return {kind,body,path,swimmers:yacht?swimParty():null,wake,u,v,bearing,cruise,start,end,started:false,pace:0,q:start,heading:0,length,width}
 }
 const traffic=R?lanes.map(createCraft):[]
+// The patrol follows an inner circuit in the Strait, independent of the
+// passenger ferry. Only insert it into the active traffic on selected trips.
+const patrolLane=ferryLane(124,[[7290,-13700],[8450,-15600],[10300,-17400],[11800,-18300],
+ [12250,-17950],[11200,-16400],[9440,-14800],[8050,-13520]],'patrol')
+patrolLane[0]='Navy frigate'
+const patrolShip=R?createCraft(patrolLane):null
+if(patrolShip)patrolShip.body.visible=patrolShip.wake.visible=false
 // Roaming craft keep the same straight-course prediction as scheduled boats.
 // Only recycle a hull when it is well outside photo and collision range.
 const spareCraft=[]
@@ -5016,7 +5185,11 @@ function navigationLights(){
  function ship(body,ferry=true,w=0,h=0){
   if(!body.visible)return
   body.updateWorldMatrix(true,false)
-  if(ferry){
+  if(body.userData.ferry){
+   const {wing,bridgeY,bridgeZ,mastY}=body.userData.ferry
+   lamp(body,-wing,bridgeY,bridgeZ,red);lamp(body,wing,bridgeY,bridgeZ,green)
+   lamp(body,0,mastY,bridgeZ,white);lamp(body,0,bridgeY,-bridgeZ,white)
+  }else if(ferry){
    lamp(body,-23,56,-79,red);lamp(body,23,56,-79,green)
    lamp(body,0,57,55,white);lamp(body,0,80,-56,white)
   }else{
@@ -5031,7 +5204,11 @@ function navigationLights(){
   for(let body of mooredFerries)ship(body)
   for(let s of traffic)if(s.kind!=='Kayak'){
    if(!s.body.visible)continue
-   if(s.kind==='Vintage schooner'){
+   if(s===patrolShip){
+    s.body.updateWorldMatrix(true,false)
+    lamp(s.body,-15,40,-47,red);lamp(s.body,15,40,-47,green)
+    lamp(s.body,0,81,-33,white);lamp(s.body,0,14,109,warm)
+   }else if(s.kind==='Vintage schooner'){
     s.body.updateWorldMatrix(true,false)
     lamp(s.body,-13,10,-22,red);lamp(s.body,13,10,-22,green)
     lamp(s.body,0,14,48,warm)
@@ -5057,14 +5234,16 @@ function navigationLights(){
   geometry.setDrawRange(0,n);pos.needsUpdate=tint.needsUpdate=true
  }
 }
+const fleetModels=[...mooredFerries,...traffic.filter(s=>s.kind==='Ferry').map(s=>s.body)]
 const lightShips=R?navigationLights():null
 // World-space exhaust. Keep each puff's emission point and momentum so
 // an old plume doesn't swivel with the ferry when the helm turns.
 function makeExhaust(){
- const sources=[{body:boat},...mooredFerries.map(body=>({body})),...traffic.filter(s=>s.kind==='Ferry')]
+ const sources=[{body:boat},...mooredFerries.map(body=>({body})),...traffic.filter(s=>s.kind==='Ferry'),patrolShip]
  const stacks=[]
- for(let source of sources)for(let side of [-1,1])for(let z of [-4,4]){
-  stacks.push({source,outlet:new V(side*12,68,z),tip:new V(),last:new V(),velocity:new V(),
+ const playerOutlets=[[-12,68,-4],[-12,68,4],[12,68,-4],[12,68,4]]
+ for(let source of sources)for(let outlet of source===patrolShip?[[-3,41,5],[3,41,5]]:source.body.userData.ferry?.outlets||playerOutlets){
+  stacks.push({source,outlet:new V(...outlet),tip:new V(),last:new V(),velocity:new V(),
    load:0,pulse:0,phase:stacks.length*2.39,
    trail:Array.from({length:32},()=>({point:new V(),velocity:new V(),age:2}))})
  }
@@ -5216,9 +5395,60 @@ function shuffled(items){
  return deck
 }
 const smallBoats=['Sailboat','Motorboat','Fishing boat']
-let lastChannelBoat
+// Only the last three departure plans per sailing live on this device.
+const passageHistory=new Map()
+let passageKey='',recent=[],plan
+function beginPassage(){
+ passageKey='island-passage.encounters.1.'+sailings.indexOf(sailing)+(inbound?'r':'f')
+ recent=passageHistory.get(passageKey)
+ if(!recent){
+  try{recent=JSON.parse(localStorage.getItem(passageKey))}catch{}
+  if(!Array.isArray(recent))recent=[]
+  recent=recent.filter(p=>p&&Array.isArray(p.spots)&&p.spots.every(Array.isArray)).slice(0,3)
+ }
+ plan={spots:[]}
+}
+function rememberPassage(){
+ if(!plan||logbook.practice||!logbook.usedThrottle)return
+ const history=[plan,...recent.slice(0,2)]
+ passageHistory.set(passageKey,history)
+ try{localStorage.setItem(passageKey,JSON.stringify(history))}catch{}
+}
+// Reduce the odds of familiar choices without creating a fixed rotation.
+function varied(key,choices){
+ const weights=choices.map(v=>{
+  const age=recent.findIndex(p=>p[key]===v)
+  return age<0?1:[choices.length===2?.22:0,.38,.72][age]
+ })
+ let draw=Math.random()*weights.reduce((a,b)=>a+b,0)
+ const i=weights.findIndex(w=>(draw-=w)<0)
+ return plan[key]=choices[i<0?0:i]
+}
+function scheduleFerry(lane,i){
+ const [,,v,,pace,,,path]=lane
+ // These offsets were checked against blocked() along both full circuits.
+ const scale=['island','salish'].includes(lane[8])?varied('track'+i,[.88,.94,1,1.05]):1
+ const reverse=varied('reverse'+i,[true,false])
+ const [cx,cz]=v>0?[-2250,8250]:[-2300,-3300]
+ const points=path.waypoints.map(([x,z])=>[cx+(x-cx)*scale,cz+(z-cz)*scale])
+ // Change the meeting time by shifting the ferry along its loop. It is
+ // already moving when encountered and never needs a mid-channel turn.
+ // Start both directions at the same waypoint so a sector means
+ // the same part of the channel regardless of travel direction.
+ const track=ferryLane(pace,reverse?[points[0],...points.slice(1).reverse()]:points)
+ const sector=varied('sector'+i,[0,1,2,3,4,5,6,7])
+ const start=(sector+.1+.8*Math.random())/8
+ track[5]=track[6]*(reverse?1-start:start)
+ return track
+}
 function arrangeTraffic(){
  resetLocalBoats()
+ if(patrolShip){
+  if(lanes.at(-1)===patrolLane){lanes.pop();traffic.pop()}
+  patrolShip.body.visible=patrolShip.wake.visible=false
+  plan.patrol=(!mission||sailing.fast===true)&&Math.random()<(recent[0]?.patrol?.23:.58)
+  if(plan.patrol){lanes.push(patrolLane);traffic.push(patrolShip)}
+ }
  // Only exchange hulls on lanes checked for the largest small craft.
  // Swap complete actors so the wake, collision dimensions and horn follow.
  const pools=[[],[]]
@@ -5229,21 +5459,22 @@ function arrangeTraffic(){
  for(let pool of pools){
   let order=shuffled(pool)
   if(pool===pools[1]&&order.length){
-   if(order[0].kind===lastChannelBoat){
-    let j=order.findIndex(ship=>ship.kind!==lastChannelBoat)
+   if(order[0].kind===recent[0]?.channelBoat){
+    let j=order.findIndex(ship=>ship.kind!==recent[0].channelBoat)
     if(j>0)[order[0],order[j]]=[order[j],order[0]]
    }
-   lastChannelBoat=order[0].kind
+   plan.channelBoat=order[0].kind
   }
   order.forEach((ship,i)=>assignments.set(ship,lanes[traffic.indexOf(pool[i])]))
  }
  for(let [i,ship] of traffic.entries()){
   let lane=assignments.get(ship)??lanes[i]
+  if(lane[7])lane=scheduleFerry(lane,i)
   let [,u,v,bearing,pace,start,end]=lane
   let cruise=min(ship.kind==='Sailboat'?36:Infinity,pace)*(.94+.12*Math.random())
-  let q=start+Math.random()*min(320,(end-start)*.16)
+  let q=lane[7]?start:start+Math.random()*min(830,(end-start)*.42)
   if(ship.swimmers)q=(v>0?-160:480)+Math.random()*110
-  Object.assign(ship,{u,v,bearing,cruise,start:q,q,end,started:false,pace:0,waiting:false})
+  Object.assign(ship,{u,v,bearing,path:lane[7],cruise,start:q,q,end,started:false,pace:0,waiting:false})
  }
 }
 let contacts=0,incidentUntil=0,highlight=null
@@ -5382,7 +5613,11 @@ function closestPass(ship,dx,dz,A){
  for(let i=1;i<=28&&closest>0;i++){
   let heading=ship.heading
   let seconds=i*.25,px=dx-ownX*seconds,pz=dz-ownZ*seconds
-  if(ship.q===undefined){
+  if(ship.circling){
+   const pose=huntPose(ship,t-ship.start+seconds)
+   px+=pose.x-ship.body.position.x;pz+=pose.z-ship.body.position.z
+   heading=pose.heading
+  }else if(ship.q===undefined){
    px+=ship.vx*seconds;pz+=ship.vz*seconds
   }else if(!ship.waiting){
    let future=courseAt(ship,seconds)
@@ -5995,7 +6230,7 @@ function visitBanks(){
 function arrangeWildlife(){
  prepareBanks()
  let fulford=sailing===sailings[0]
- let laterBears=fulford&&Math.random()<.42
+ let laterBears=fulford&&varied('bears',[true,false])
  bears[0].skipped=laterBears
  alternateBear.skipped=!laterBears
  // The first two routes share the departure channel. Keep a single
@@ -6003,12 +6238,18 @@ function arrangeWildlife(){
  activeLegend=!mission?legends[Math.floor(Math.random()*legends.length)]:fulford&&(laterBears||Math.random()<.35)?legends[1]:legends[sailings.indexOf(sailing)]
  const pups=Math.random()<.48
  for(const actor of coastScenes)if(actor.family)actor.family(actor.local?Math.random()<.33:actor.origin.z>9500?pups:!pups)
- let sites=shuffled([[-4187,10758],[-4540,10038],[-4356,10506]])
+ const banks=[[-4187,10758],[-4540,10038],[-4356,10506]]
+ const first=varied('bank',[0,1,2])
+ const sites=[banks[first],banks[(first+1)%3]]
+ // Rocky edges facing Active Pass with a clear sightline from the route.
+ const passBanks=[[1396,-6897],[7,-7240],[754,-7309],[2643,-7265],[2036,-6153]]
+ const passSite=passBanks[varied('passBank',[0,1,2,3,4])]
  for(let scene of coastScenes){
   const {body,origin,kind,depth,perch}=scene
   if(scene.local)continue
-  if((kind==='Sea otter'||perch)&&origin.z>9500){
-   let {u,v,angle}=shoreAnchor(sites.pop())
+  if(kind==='Sea otter'||perch&&origin.z>9500){
+   const site=origin.z>9500?sites.shift():passSite
+   let {u,v,angle}=shoreAnchor(site)
    scene.angle=body.rotation.y=angle
    origin.set(u+depth*sin(angle),0,v+depth*cos(angle))
    body.position.copy(origin)
@@ -6018,7 +6259,8 @@ function arrangeWildlife(){
    // Keep the entire surfacing pair clear of the bank and piers.
    body.position.copy(origin)
    for(let i=0;i<8;i++){
-    let u=origin.x+Math.random()*240-120,v=origin.z+Math.random()*460-230
+    const span=origin.z>0?540:360
+    let u=origin.x+(Math.random()-.5)*360,v=origin.z+(Math.random()-.5)*2*span
     if(hitsPier(u,v,0)||[-45,0,45].some(a=>[-45,0,45].some(b=>dry(u+a,v+b))))continue
     body.position.set(u,0,v)
     break
@@ -6101,10 +6343,14 @@ function showLookout(){
     if(abs(screen.x)<.96&&abs(screen.y)<.93&&abs(screen.z)<1)
      cues.push({ship:flight,d:hullToPoint(pos.x-x,pos.z-z,yaw)})
    }
+   for(const ship of dockedSubjects){
+    const p=ship.anchor.position,d=hullToPoint(p.x-x,p.z-z,yaw)
+    if(d<1100&&(p.x-x)*sin(yaw)-(p.z-z)*cos(yaw)>0)cues.push({ship,d})
+   }
    for(let ship of traffic){
-    if(!['Fishing boat','Superyacht','Vintage schooner','Tug and log boom'].includes(ship.kind)||!ship.body.visible)continue
+    if(!['Fishing boat','Superyacht','Vintage schooner','Tug and log boom','Ferry','Navy frigate'].includes(ship.kind)||!ship.body.visible)continue
     let dx=ship.body.position.x-x,dz=ship.body.position.z-z,d=hullToPoint(dx,dz,yaw)
-    if(d<1240&&dx*sin(yaw)-dz*cos(yaw)>0){
+    if(d<(ship===patrolShip||ship.kind==='Ferry'?1940:1240)&&dx*sin(yaw)-dz*cos(yaw)>0){
      cues.push({ship,d})
      if(ship.swimmers?.body.visible&&d<780)cues.push({ship:ship.swimmers,d})
     }
@@ -6129,9 +6375,12 @@ function placeLookout(lookout,{ship,danger=false,d},occupied){
  let label=ship.kind[0].toUpperCase()+ship.kind.slice(1)
  if(ship===timber)label='Floating log'
  if(ship.kind==='Kayak')label='Kayakers'
+ if(ship.kind==='Ferry'&&!danger)label=ship.body.name
+ if(ship===patrolShip&&!danger)label='Navy frigate'
  if(danger&&ship.swimmers?.body.visible)label='Yacht & swimmers'
  if(ship.kind==='dolphin')label='Dolphins'
  if(ship.kind==='orca')label='Pod of orcas'
+ if(ship.pair)label='Whale & calf'
  let off=p.z>1||abs(p.x)>.92
  let side=off?(p.x*(p.z>1?-1:1)>0?' →':' ←'):''
  lookout.textContent=label+' · '+distanceText(d)+side
@@ -6169,11 +6418,18 @@ function applyDifficulty(){
 }
 // Only optional encounters are paced. Traffic, alerts and collisions always run.
 let previousLead
+// Each trio still contains all three species. Favour dolphins in the
+// sheltered south, orcas in the passes and whales in the open strait.
+function localSpecies(p){
+ if(!p.remaining.length)p.remaining=shuffled(['whale','dolphin','orca'])
+ const preferred=z< -9000?'whale':z<6000?'orca':'dolphin'
+ const last=p.lastSpecies||recent[0]?.spots[0]?.[0]||previousLead
+ let options=p.remaining.filter(k=>k!==last)
+ if(!options.length)options=p.remaining
+ return options.includes(preferred)&&Math.random()<.46?preferred:options[0]
+}
 function freshPace(){
- const animals=shuffled(['whale','dolphin','orca'])
- // Avoid repeating the opener on successive sailings in this session.
- if(animals[0]===previousLead)animals.push(animals.shift())
- return {animals,patrolAfter:t+44+Math.random()*26,due:t+10+Math.random()*5,check:t,rest:0,flights:0,flightAfter:t+1.6+Math.random()*3,challengeAfter:t+difficulty.crossing*.55,last:'',nextAnimal:0,occupied:false}
+ return {remaining:[],patrolAfter:t+44+Math.random()*26,due:t+8+Math.random()*12,check:t,rest:0,flights:0,flightAfter:t+1.6+Math.random()*3,challengeAfter:t+difficulty.crossing*.55,last:'',nextAnimal:0,occupied:false}
 }
 let pacing=freshPace()
 function scheduleEncounter(){
@@ -6230,19 +6486,28 @@ function scheduleEncounter(){
  if(!quiet&&t<p.due+2)return
  // If the player has been busy, resume with scenery rather than a hazard.
  let late=t-p.due>6,storm=weather.rainfall.value>.5
- let kind=p.animals[p.nextAnimal%p.animals.length]
+ p.pending??=localSpecies(p)
+ const kind=p.pending
  let crossing=quiet&&!late&&!storm&&kind!=='dolphin'&&t>=p.challengeAfter&&(speed<24||difficulty===difficultyLevels.challenging)&&(!mission||z>0||x>4200)
  if(quiet&&p.last==='animal'&&p.nextAnimal>=2+2*logbook.events&&startIncident()){
   p.last='incident';p.occupied=true;p.due=t+difficulty.interval+5;return
  }
- if(surface(kind,crossing)){
+ const running=kind==='orca'&&!crossing&&!p.triedRun&&Math.random()<.4&&startOrcaRun()
+ if(kind==='orca')p.triedRun=true
+ if(running||surface(kind,crossing)){
+  p.triedRun=false
   if(!p.nextAnimal)previousLead=kind
+  p.remaining.splice(p.remaining.indexOf(kind),1)
+  p.lastSpecies=kind;p.pending=null
   p.last='animal';p.nextAnimal++
   if(crossing)p.challengeAfter=t+difficulty.crossing
  }else return
  p.occupied=true
- // Sightings last about 14 seconds. Leave a clear gap before the next one.
- p.due=t+(short?max(18,difficulty.interval-4):difficulty.interval)+Math.random()*3+(storm?3:0)
+ // Leave a clear gap after longer passes too.
+ const lull=!short&&p.nextAnimal>=2&&!p.lull&&Math.random()<.24
+ p.lull=lull
+ p.due=t+(short?max(18,difficulty.interval-4):difficulty.interval)+Math.random()*6+(storm?3:0)+(lull?10:0)
+ if(running)p.due=max(p.due,t+runSeconds+difficulty.recovery)
 }
 function updateLife(dt){
  updateCoastScenes()
@@ -6279,17 +6544,49 @@ function updateLife(dt){
  pod=pod.filter(entry=>{
   let {body,kind,heading,start,u,v,vx,vz}=entry
   let age=t-start
-  if(age>14){
+  if(age>(entry.running?runSeconds:14)){
    if(entry.splash)disposeSpray(entry.splash)
    if(entry.wash)disposeSpray(entry.wash)
    S.remove(body);body.traverse(m=>{if(m.material)m.material.dispose();if(m.geometry&&m.geometry!==sphere)m.geometry.dispose()})
    return false
+  }
+  if(entry.running){
+   body.position.set(u+vx*age,0,v+vz*age)
+   const elapsed=runStroke(entry,age)
+   const rise=smooth(0,1.1,age)*smooth(0,1.6,runSeconds-age)
+   const dive=entry.diveAt===undefined?0:smooth(0,1.6,t-entry.diveAt)
+   body.position.y-=33*(1-rise)+60*dive
+   if(dive>=1)entry.dove=true
+   body.visible=!entry.dove
+   const ripple=entry.splash
+   ripple.visible=elapsed<.98&&age>elapsed+1&&age-elapsed<runSeconds-1.6&&!entry.dove&&!dive
+   if(ripple.visible){
+    ripple.position.set(body.position.x-vx*elapsed,.44,body.position.z-vz*elapsed)
+    ripple.scale.set(.4,.22,.49);ripple.rotation.y=-heading
+    ripple.material.uniforms.age.value=elapsed/.98
+   }
+   return true
   }
   let phase=age*PI/14
   let rise=smooth(0,1.1,age)*(1-smooth(11,14,age))
   let leap=age*2*PI/2.25
   let height=kind==='dolphin'?18*(1-cos(leap))-7:kind==='orca'?-3+2.7*sin(phase*5):-2+2*sin(phase*4)
   body.position.set(u+vx*(age-6),height-33*(1-rise),v+vz*(age-6))
+  if(entry.circling){
+   const pose=huntPose(entry,age)
+   entry.heading=pose.heading
+   body.position.set(pose.x,pose.y-33*(1-rise),pose.z)
+   body.rotation.set(pose.pitch,-pose.heading,pose.bank,'YXZ')
+   if(entry.diveAt!==undefined){
+    const dive=smooth(0,1.6,t-entry.diveAt)
+    body.position.y-=dive*60
+    if(dive>=1)entry.dove=true
+   }
+   body.visible=age>=0&&!entry.dove
+   swimStroke(entry,age*1.54+entry.orbit,age,false)
+   return true
+  }
+  if(entry.calf)body.position.y*=.58
   if(entry.feeding){
    const draw=.19*smooth(1,6,age)*smooth(0,5,12-age)
    const lateral=(u-frenzy.body.position.x)*cos(heading)+(v-frenzy.body.position.z)*sin(heading)
@@ -6305,7 +6602,7 @@ function updateLife(dt){
   body.position.y+=arc*(kind==='whale'?31:19)-fluke*8
   const slap=kind==='orca'&&entry.lead&&entry.diveAt===undefined?max(0,1-((age-9.25)/.82)**2)**2:0
   if(kind==='orca'&&entry.diveAt===undefined){
-   const spy=!entry.breach?max(0,1-((age-5)/1.78)**2)**2:0
+   const spy=!entry.breach&&(pod.length<=2||entry.orbit<2)?max(0,1-((age-5)/1.78)**2)**2:0
    body.position.y+=spy*4-2*slap
    entry.spy=spy
   }
@@ -6435,11 +6732,11 @@ function restart(approach=false){
  for(let marker of markers)marker.dipAt=undefined
  collision=null;if(impactSpray)impactSpray.visible=false
  answerShip=null;hornAt=-10
- arrangeTraffic()
+ if(!approach){beginPassage();arrangeTraffic()}
  exhaust?.reset()
  seed=1+Math.floor(Math.random()*2147483646)
  for(let b of birds){b.a=undefined;b.retry=0;b.body.visible=false}
- if(R)arrangeWildlife()
+ if(R&&!approach)arrangeWildlife()
  wildlifeShoulder=0
  for(let scene of coastScenes)scene.diveStart=undefined
  if(flight){flight.body.visible=false;flight.side=Math.random()<.5?-1:1}
@@ -6449,7 +6746,7 @@ function restart(approach=false){
  logbook=newTrip(approach?logbook:null);reaction.value.set(0,0,weather.rainfall.value)
  glimpse=null
  for(let animal of [...bears,...legends]){animal.seen=false;animal.body.visible=false;animal.body.position.copy(animal.origin)}
- releaseControls();setThrottle(0);reset(approach);showSchedule();for(let entry of pod)entry.start=t-20
+ releaseControls();setThrottle(0);reset(approach);showSchedule();for(let entry of pod)entry.start=t-runSeconds-1
  contacts=incidentUntil=0;highlight=null
  if(R)moveTraffic(0)
  if(!$('panel').hidden)toggle()
@@ -6611,12 +6908,12 @@ function makeSound(ctx){
  }
  const coast=makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gull,mixFlight})
  // A single distant air horn, only in response to the player.
- function ferryReply(d,pan){
-  const gain=.27/(1+(d/1350)**2),rate=.46,hold=1.22
+ function ferryReply(d,pan,pitch=1){
+  const gain=.27/(1+(d/1350)**2),rate=.46*pitch,hold=1.22
   // Reinforce the low register on small speakers and during sample decode.
   call(0,pan,[1,.72,.48,.24,.12,.08],gain*(clips.chime ? .54 : 1),[
    [0,0,106],[.09,.72,110],[.18,1,111],[hold,.88,111],
-   [hold+.19,.22,109],[hold+.58,0,108]])
+   [hold+.19,.22,109],[hold+.58,0,108]].map(([at,g,hz])=>[at,g,hz*pitch]))
   if(!clips.chime)return
   const src=ctx.createBufferSource(),amp=ctx.createGain(),stereo=ctx.createStereoPanner()
   const filter=ctx.createBiquadFilter()
@@ -6685,7 +6982,7 @@ function makeSound(ctx){
    let [d,pan]=position(answerShip.berth||answerShip.body)
    let gain=.2/(1+(d/1000)**2)
    if(d<2450){
-    if(answerShip.kind==='Ferry')ferryReply(d,pan)
+    if(answerShip.kind==='Ferry'||answerShip===patrolShip)ferryReply(d,pan,answerShip===patrolShip?.91:answerShip.body.userData.ferry?.pitch)
     else{
      let hz=answerShip.kind==='Sailboat'?383:answerShip.kind==='Superyacht'?174:answerShip.kind==='Fishing boat'?235:295
      for(let delay of [0,.46])call(delay,pan,[1,.7,.32,.08],gain*.53,
@@ -6730,7 +7027,7 @@ function makeSound(ctx){
     if(animal.splash?.visible&&animal.splash.material.uniforms.age.value<.2&&cycle!==animal.soundCycle){
      animal.soundCycle=cycle
      const [range,bearing]=position(animal.body)
-     coast.splash('dolphin',bearing,.78/(1+(range/780)**2))
+     coast.splash('dolphin',bearing,.78*Math.sqrt(min(1,4/pod.length))/(1+(range/780)**2))
     }
     continue
    }
@@ -6738,7 +7035,7 @@ function makeSound(ctx){
    if(animal.breathCycle===animal.soundCycle)continue
    animal.soundCycle=animal.breathCycle
    const [d,pan]=position(animal.body)
-   play('blow',.39/(1+(d/970)**2),pan,1.05+.08*Math.random())
+   play('blow',(animal.calf?.19:.39)/(1+(d/970)**2),pan,(animal.calf?1.27:1.05)+.08*Math.random())
   }
  }
  function strike(metal,strength){
@@ -6820,7 +7117,7 @@ function horn(){
    nearest=d;priority=rank;answerShip=ship
   }
   for(const ship of traffic){
-   if(ship.kind==='Ferry')consider(ship,0,1900)
+   if(ship.kind==='Ferry'||ship===patrolShip)consider(ship,0,1900)
    else if(ship.kind!=='Kayak')consider(ship,2,1450)
   }
   for(const body of mooredFerries)consider({kind:'Ferry',body,berth:body.parent},1,1450)
@@ -6928,6 +7225,7 @@ function setThrottle(value){
  // first use of the throttle, never passive drift or a docking retry.
  if(throttle&&!opening&&!logbook.usedThrottle){
   logbook.usedThrottle=true
+  rememberPassage()
   voyageEvent(logbook.practice?'docking-retry':'voyage-start')
  }
  const pct=Math.round(throttle*100)
@@ -7488,7 +7786,11 @@ function subjects(){
   let p=s.body.position
   let y=subjectHeight(s,p)
   if(s.swimmers?.body.visible)add(s.swimmers,'Swimmers',s.swimmers.body.position,2,15)
-  add(s,name,p,y,s.kind==='Sailboat'?36:s.kind==='Superyacht'?62:s.kind==='Fishing boat'?36:s.kind==='Vintage schooner'?48:s.kind==='Tug and log boom'?99:s.length)
+  add(s,s===patrolShip?'Frigate · '+s.body.name:s.kind==='Ferry'?s.body.name:s.pair?'Whale & calf':name,p,y,s.kind==='Sailboat'?36:s.kind==='Superyacht'?62:s.kind==='Fishing boat'?36:s.kind==='Vintage schooner'?48:s.kind==='Tug and log boom'?99:s.length)
+ }
+ for(const ship of dockedSubjects){
+  const p=ship.anchor.position
+  if(Math.hypot(p.x-x,p.z-z)<1800)add(ship,ship.body.name,p,subjectHeight(ship,p),ship.length)
  }
  if(frenzy?.body.visible)add(frenzy,frenzy.kind,frenzy.body.position,18,65)
  for(let s of coastScenes)if(s.body.visible&&s.distance<1600)add(s,s.kind,s.body.position,s.body.position.y+s.eye,s.r)
@@ -7851,15 +8153,8 @@ function dressSubject({actor,name},restore,updates){
    }
    add(0,0,-4.81,.26,.26,.36,0xb6bdc2)
   })
- }else if(name==='Ferry'){
-  const fittings=shipyard()
-  for(const side of [-1,1])for(const z of [-104,84]){
-   const x=side*25
-   for(const h of [17.6,19])fittings.tube([x,h,z],[x,h,z+19],.14,rail)
-   for(let j=0;j<=4;j++)fittings.tube([x,15,z+19*j/4],[x,19,z+19*j/4],.17,rail)
-  }
-  const rails=fittings.mesh()
-  attach(body,rails);restore.push(()=>{rails.geometry.dispose();rails.material.dispose()})
+ }else if(actor.kind==='Ferry'){
+  portraitFerry(body,restore)
  }
 }
 let shutterBusy=false,photoOrbit=null
@@ -8046,14 +8341,35 @@ function subjectMotion(shot){
   for(const [i,entry] of pod.entries()){
    if(!entry.body.visible||entry.dove)continue
    const dolphin=entry.kind==='dolphin',whale=entry.kind==='whale'
-   const leap=whale||entry.kind==='orca'&&i===0
+   const leap=whale&&!entry.calf||entry.kind==='orca'&&i===0
    const phase=s=>s%(whale?13:10)
    const flex=entry.body.userData.flex,original=flex.clone()
    shot.restore.push(()=>flex.copy(original))
+   if(entry.running){
+    const age=t-entry.start,visible=entry.splash.visible
+    entry.splash.visible=false
+    shot.restore.push(()=>entry.splash.visible=visible)
+    watch(entry.body,(body,p,r,s,mix)=>{
+     runStroke(entry,age+s)
+     body.position.y=p.y+(body.position.y-p.y)*mix
+     flex.lerp(original,1-mix)
+    })
+    burst(entry.body,s=>((age+s)*2.18+entry.orbit+2*PI-2.33)%(2*PI)/2.18,.4,.22,.98)
+    continue
+   }
+   if(entry.circling){
+    watch(entry.body,(body,p,r,s,mix)=>{
+     const age=t-entry.start+s,pose=huntPose(entry,age)
+     body.position.set(pose.x,p.y+(pose.y-p.y)*mix,pose.z)
+     body.rotation.set(pose.pitch,-pose.heading,pose.bank,'YXZ')
+     swimStroke(entry,age*1.54+entry.orbit,age,false)
+    })
+    continue
+   }
    if(whale){
     const mist=entry.body.userData.blow,u=mist.material.uniforms.age
     const visible=mist.visible,age=u.value
-    poses.push(s=>{u.value=(phase(s)+5)%13;mist.visible=u.value<2.92})
+    poses.push(s=>{u.value=(phase(s)+(entry.calf?3.8:5))%13;mist.visible=u.value<2.92})
     shot.restore.push(()=>{mist.visible=visible;u.value=age})
    }
    watch(entry.body,(body,p,r,seconds,mix)=>{
@@ -8061,7 +8377,7 @@ function subjectMotion(shot){
     swimStroke(entry,a-PI/2,phase(seconds),leap)
     flex.lerp(original,1-mix)
     const rise=.5+.5*sin(a)
-    const h=dolphin?-3+21*rise*rise:whale?-4+6*rise:-5+6*rise
+    const h=dolphin?-3+21*rise*rise:whale?(entry.calf?.58:1)*(-4+6*rise):-5+6*rise
     body.position.y=p.y+(h-p.y)*mix
     body.rotation.x=r.x+(cos(a)*(dolphin?.68:.2)-r.x)*mix
     body.rotation.z=r.z+(.09*sin(a*.8)-r.z)*mix
@@ -8279,18 +8595,25 @@ function photoFrame(item){
   aim.y=site.kind==='Harbour seals'?5.2:10.6
   radius=site.heads.length===3?18:site.heads.length===4?21:23
  }
+ if(item.actor.kind==='Ferry'||item.actor===patrolShip){
+  const spec=item.actor.body.userData.ferry
+  aim.y=(spec?.mastY||81)*.46
+  radius=max(aim.y+5,r*.69)
+ }
  if(item.actor.kind==='Lighthouse'){aim.y=(item.actor.body.position.y+85)*.5;radius=max(r,aim.y*1.19)}
  if(item.actor.kind==='whale'){aim.y=14;radius=max(45,r)}
- if(item.actor.kind==='dolphin'||item.actor.kind==='orca'){
+ if(item.actor.circling||item.actor===frenzy&&pod.some(a=>a.circling)){
+  aim.copy(frenzy.body.position);aim.y=11;radius=68
+ }else if(item.actor.pair||item.actor.kind==='dolphin'||item.actor.kind==='orca'){
   const group=pod.filter(a=>a.body.visible&&!a.dove&&a.body.position.y> -9&&inSight(a))
   if(group.length>1){
    aim.set(0,0,0)
    for(let a of group)aim.add(a.body.position)
-   aim.divideScalar(group.length);aim.y=max(7,aim.y)
+   aim.divideScalar(group.length);aim.y=item.actor.pair?12:max(7,aim.y)
    let bearing=Math.atan2(aim.x-x,z-aim.z)
    for(let a of group){
     let delta=a.body.position.clone().sub(aim)
-    radius=max(radius,(abs(delta.x*cos(bearing)+delta.z*sin(bearing))+21)/1.65,abs(delta.y)+13)
+    radius=max(radius,(abs(delta.x*cos(bearing)+delta.z*sin(bearing))+21)/1.65,abs(delta.y)+(item.actor.pair?22:13))
    }
   }
  }
@@ -8313,13 +8636,13 @@ function createPhotoLens({item,frame,restore,sprays}){
  ambient.intensity=max(1.86-.61*weather.night.value,strength*1.17)
  // Depth textures measure distance along the optical axis. Keep the whole
  // animated subject (including companions) in front of the blur transition.
- const actor=item.actor,group=actor===frenzy||pod.includes(actor)&&actor.kind!=='whale'
+ const actor=item.actor,group=actor===frenzy||pod.includes(actor)
  // The photo target uses alpha 0 for water and 1 for solid scenery.
  // Composite translucent subject details toward half alpha, retaining
  // their normal RGB blend. Smoke and rotor discs have no depth of their own.
  const overlays=new Set()
  const root=actor.photoGroup||actor.body||actor.mesh
- root?.traverse(o=>{
+ function protectOverlay(o){
   const m=o.material
   if(!m?.transparent||m.depthWrite||overlays.has(m)||m.premultipliedAlpha||
      (m.blending!==T.NormalBlending&&m.blending!==T.AdditiveBlending))return
@@ -8333,7 +8656,9 @@ function createPhotoLens({item,frame,restore,sprays}){
   m.blendDstAlpha=T.OneMinusSrcAlphaFactor
   m.blendAlpha=.5
   m.blending=T.CustomBlending
- })
+ }
+ root?.traverse(protectOverlay)
+ if(group)for(const member of pod)if(member.body!==root)member.body.traverse(protectOverlay)
  const bounds=new T.Box3(),viewModel=new T.Matrix4()
  let farEdge
  function includeMesh(mesh){
@@ -8484,6 +8809,7 @@ function takePhoto(item,frame){
  }
  if(species.includes(name))record(name)
  if(name==='Fishing bear')record('Black bears')
+ if(name==='Whale & calf')record('Whale')
  let itemData={id:Date.now(),src,name,place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
  logbook.photos.unshift(itemData)
  voyageEvent('photo-taken',{subject:name})
@@ -8503,7 +8829,6 @@ viewport.onclick=e=>{
  if(boat.visible){
   let tapped=null,nearest=min(best,21)
   for(const guest of deckGuests){
-   if(!guest.allWeather&&reaction.value.z>=.45)continue
    // Test along the body so the face is tappable even when zoomed in.
    const u=guest.x+(guest===walker?stroll.value.x:0)
    for(const fraction of [.26,.48,.69,.89]){
@@ -8569,7 +8894,7 @@ function renderScene(dt=0,shooting=false,target=null,rainDt=dt){
   if(ship.body.userData.scanner)ship.body.userData.scanner.rotation.y=clock*1.75
  }
  const waterTime=weather.weatherTime.value
- for(const entry of pod)waterline(entry,entry.body,entry.kind,-entry.heading,waterTime)
+ for(const entry of pod)waterline(entry,entry.body,entry.kind,entry.body.rotation.y,waterTime)
  for(const scene of coastScenes){
   const body=scene.body
   if(scene.paws)waterline(scene,body,scene.kind,body.rotation.y,waterTime)
@@ -8714,15 +9039,25 @@ function renderScene(dt=0,shooting=false,target=null,rainDt=dt){
   weather.rainTravel.value.x+=dropVelocity.x*rainDt
   weather.rainTravel.value.y+=min(-.42,dropVelocity.y)*rainDt
  }
+ // Only submit individual vehicles and animated people at distances
+ // where they resolve. Telephoto shots always get the complete ship.
+ for(const body of fleetModels){
+  if(!body.visible)continue
+  const pos=body.parent===S?body.position:body.parent.position
+  const close=photoOrbit?.item.actor.body===body||C.position.distanceToSquared(pos)<2400**2
+  for(const part of body.children)if(part.name==='Promenade'||part.name.startsWith('Vehicle deck'))part.visible=close
+ }
+ if(boat.visible)retriever(dt,weather.rainfall.value,stroll.value.w)
  flyEnsign(boat,speed,dt)
  for(const ferry of mooredFerries)flyEnsign(ferry,0,dt)
- for(const ship of traffic)if(ship.kind==='Ferry'&&ship.body.visible)flyEnsign(ship.body,ship.pace/metresPerKnotSecond,dt)
+ for(const ship of traffic)if((ship.kind==='Ferry'||ship===patrolShip)&&ship.body.visible)flyEnsign(ship.body,ship.pace/metresPerKnotSecond,dt)
  bronze.uniforms.wash.value=min(1,abs(speed)/17)
  screws[0].rotation.z+=dt*(power*6+speed*.063)
  screws[1].rotation.z=-screws[0].rotation.z
  for(const ferry of mooredFerries){
   const berth=ferry.parent
-  rideSea(ferry,-berth.rotation.y,79,23,seaUniforms.seaTime.value,.58,0,berth.position)
+  const spec=ferry.userData.ferry
+  rideSea(ferry,-berth.rotation.y,spec.length*.7,spec.width*.74,seaUniforms.seaTime.value,.58,0,berth.position)
   ferry.rotation.y=0
  }
  placeFloaters()
