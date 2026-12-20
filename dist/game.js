@@ -1226,7 +1226,7 @@ const outbound=[swartz,channel,[-4120,9770]]
 const islands=[...outbound,[-3540,7460],[-2520,5900],[-240,3820],[720,1780]]
 const north=[...islands,[730,-1100],[630,-3060]]
 const pass=[...north,[-320,-5360],[-270,-6280],[270,-7000],[920,-6890],[1680,-6520],[2570,-6410],[2970,-7160],[3090,-7860]]
-// Timetable seconds in the accelerated game. The three targets include
+// Timetable seconds in the accelerated game. The timed targets include
 // normal yields, manoeuvring, harbour speed limits and securing lines.
 // traffic is the expected difference between clear and traffic test runs.
 const sailings=[
@@ -1271,11 +1271,17 @@ function menuOpen(){return opening|| $('print').open||routeScreen.open||weatherS
 function chooseTrip(trip){
  opening=false;harbour.classList.remove("harbour")
  applyDifficulty()
- sailing=trip;route=trip.points;goal=route.length-1;arrival=course(route[goal-1],route[goal])
+ sailing=trip;route=trip.points;mission=trip!==roam
+ goal=mission?route.length-1:Infinity
+ $('bearing').style.display=mission?'':'none'
+ $('retry').textContent=mission?'Retry approach':'Finish voyage'
+ if(mission)arrival=course(route[goal-1],route[goal])
  $('destination').textContent=trip.name.toUpperCase()
  $('success').querySelector('h2').textContent='Welcome to '+trip.name+'!'
- berth.position.set(route[goal][0],1.1,route[goal][1]);berth.rotation.y=-arrival
- markers.forEach(({buoy},i)=>{
+ if(mission){
+  berth.position.set(route[goal][0],1.1,route[goal][1]);berth.rotation.y=-arrival
+ }
+ if(mission)markers.forEach(({buoy},i)=>{
   if(i+1<goal)buoy.position.set(route[i+1][0],0,route[i+1][1])
  })
  routeScreen.close()
@@ -1290,20 +1296,23 @@ $('routes').onclick=()=>showMenu(routeScreen)
 $('forecast').onclick=()=>showMenu(weatherScreen)
 $('backTrip').onclick=()=>routeScreen.close()
 $('backWeather').onclick=()=>weatherScreen.close()
+const roam={name:'Roam Around',island:'No checkpoints',points:[swartz],fast:true}
+const choices=[roam,...sailings]
 let selectedTrip=sailing
 function selectDestination(trip){
  selectedTrip=trip
  for(let [i,button] of [...$('options').children].entries()){
-  let active=sailings[i]===trip
+  let active=choices[i]===trip
   button.setAttribute('aria-pressed',String(active))
  }
 }
 $('startJourney').onclick=()=>chooseTrip(selectedTrip)
-for(let trip of sailings){
+for(let trip of choices){
  let km=trip.points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)/1000
  let row=document.createElement('button')
  row.innerHTML='<span>'+trip.name+'<small>'+trip.island+'</small></span><em>'+km.toFixed(1)+' km<small></small></em>'
- row.dataset.port=sailings.indexOf(trip)+1
+ if(trip===roam)row.querySelector('em').textContent='Untimed'
+ row.dataset.port=trip===roam?'∞':sailings.indexOf(trip)+1
  row.onclick=()=>selectDestination(trip)
  $('options').append(row)
 }
@@ -1313,9 +1322,11 @@ function selectedLevel(){
 }
 function showTimetable(){
  let level=selectedLevel()
- $('options').querySelectorAll('em small').forEach((stamp,i)=>{
+ $('options').querySelectorAll('button').forEach((button,i)=>{
+  const stamp=button.querySelector('em small')
+  if(!stamp)return
   stamp.hidden=level==='relaxed'
-  stamp.textContent=stamp.hidden?'':'Target '+shortClock(sailings[i].schedule[level])
+  stamp.textContent=stamp.hidden?'':'Target '+shortClock(choices[i].schedule[level])
  })
 }
 $('difficulty').onchange=showTimetable
@@ -1350,16 +1361,16 @@ reset()
 // The crossing clock advances only while the player has control.
 const species=['Gull','Bald eagle','Sea lions','Black bears','Dolphins','Pod of orcas','Whale','Bigfoot','Harbour porpoises','Sea otter','Belted kingfisher']
 function newTrip(previous=null){
- let budget=sailing.schedule[selectedLevel()]
+ let budget=sailing.schedule?.[selectedLevel()]
  // A docking retry starts a fresh scoring attempt within the same journey.
- return {practice:!!previous,budget,delay:0,credit:0,started:false,closeCalls:0,close:false,
+ return {metres:0,path:[swartz],practice:!!previous,budget,delay:0,credit:0,started:false,closeCalls:0,close:false,
   photos:previous?.photos??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
 let logbook=newTrip()
 showSchedule()
 function trackTrip(dt){
- if(!mission||secured||failed)return
+ if(secured||failed)return
  let l=logbook
  if(throttle||abs(speed)>.1)l.started=true
  if(!l.started||!dt)return
@@ -1368,6 +1379,11 @@ function trackTrip(dt){
  if(near&&!l.close)l.closeCalls++
  l.close=near
  if(highlight?.danger)l.yieldUntil=t+12
+ if(!mission){
+  const [u,v]=l.path.at(-1)
+  if(Math.hypot(x-u,z-v)>90)l.path.push([x,z])
+  return
+ }
  // Only slowdowns count. A warning at full steam earns no time.
  if((highlight?.danger||incident||t<l.yieldUntil)&&(!throttle||abs(speed)<5)){
   l.delay+=dt
@@ -1829,7 +1845,13 @@ function showPointer(){
 }
 function guidance(dt){
  berth.visible=mission
- if(!mission)return
+ if(!mission){
+  if(tick%12===0||intro===1){
+   $('phase').textContent=(logbook.metres/1000).toFixed(1)+' km sailed'
+   $('orders').textContent=logbook.sightings.size+' spotted · '+logbook.photos.length+' photos'
+  }
+  return
+ }
  let {gap,offset,distance}=berthFrame(x,z)
  let [u,v]=route[leg],remaining=Math.hypot(u-x,v-z)
  if(leg<goal&&remaining<=difficulty.radius){
@@ -2539,7 +2561,7 @@ function shoreWatch(){
  glimpse=null
  for(let animal of [...bears,...legends]){
   let {body,big}=animal
-  if(animal.skipped||big&&(!mission||animal!==activeLegend)){body.visible=false;continue}
+  if(animal.skipped||big&&animal!==activeLegend){body.visible=false;continue}
   let dx=body.position.x-x,dz=body.position.z-z,d=Math.hypot(dx,dz)
   let ahead=dx*sin(yaw)-dz*cos(yaw)
   body.visible=d<2600&&(!big||!animal.seen||t<animal.until)
@@ -3143,14 +3165,14 @@ const timber=R?hazard('Log',figure(add=>{
 const hazards=R?[trouble,timber]:[]
 function startIncident(){
  let l=logbook
- if(!mission||l.practice||!l.started||l.events>=3||leg===goal||glimpse)return false
+ if(l.practice||!l.started||mission&&l.events>=3||leg===goal||glimpse)return false
  if(l.sequence===undefined)l.sequence=Math.floor(Math.random()*3)
  let type=(l.sequence+l.events)%3
  if(type===2&&(sceneKey==='night'||weather.rainfall.value>.3||weather.mistLevel.value>.5))type=0
  if(difficulty===difficultyLevels.relaxed)type=0
  let ship=type===0?trouble:type===1?timber:null
  let range=max(1080,speed*60)
- if(berthFrame(x,z).distance<range+1600)return false
+ if(mission&&berthFrame(x,z).distance<range+1600)return false
  if(ship){
   if(ship.body.visible)return false
   let side=Math.random()<.5?-1:1,placed=false
@@ -3607,7 +3629,7 @@ function arrangeWildlife(){
  alternateBear.skipped=!laterBears
  // The first two routes share the departure channel. Keep a single
  // Bigfoot sighting and separate the ledge from the bear family.
- activeLegend=fulford&&(laterBears||Math.random()<.35)?legends[1]:legends[sailings.indexOf(sailing)]
+ activeLegend=!mission?legends[Math.floor(Math.random()*legends.length)]:fulford&&(laterBears||Math.random()<.35)?legends[1]:legends[sailings.indexOf(sailing)]
  let sites=shuffled([[-4187,10758],[-4540,10038],[-4356,10506]])
  for(let scene of coastScenes){
   const {body,origin,kind,depth,perch}=scene
@@ -3786,7 +3808,7 @@ function scheduleEncounter(){
  // departure and a later pass, then leave longer gaps on extended trips.
  let short=sailing===sailings[0]
  // Photo subjects can share the view. Only hazards need a quiet interval.
- let due=p.flights===0||leg>=3&&p.nextAnimal>0&&(p.flights===1||!short)
+ let due=p.flights===0||(!mission||leg>=3)&&p.nextAnimal>0&&(p.flights===1||!short)
  if(due&&t>=p.flightAfter&&speed>2&&!busy&&!danger&&!incident&&!flight.body.visible){
   flyBy(true)
   if(flight.body.visible){
@@ -3993,11 +4015,26 @@ function restart(approach=false){
  if(!$('panel').hidden)toggle()
  if(pause)freeze()
  syncSound()
- tell(approach?'Line up with the mint berth':'Swartz Bay · Enter the buoy ring')
+ tell(!mission?'Explore freely · Finish from the map':approach?'Line up with the mint berth':'Swartz Bay · Enter the buoy ring')
  chart()
 }
 $('reset').onclick=()=>restart()
-$('practice').onclick=$('retry').onclick=()=>restart(true)
+$('practice').onclick=()=>restart(true)
+$('retry').onclick=()=>{
+ if(mission){restart(true);return}
+ toggle()
+ secured=true;speed=power=turn=0;setThrottle(0);syncSound()
+ const l=logbook,scores=$('scores')
+ $('stamp').textContent='LOGGED'
+ $('success').querySelector('h2').textContent='Roam Around'
+ $('success').querySelector('p').textContent='From Swartz Bay · '+clockText(l.elapsed)
+ scores.replaceChildren()
+ row(scores,'Distance sailed','',(l.metres/1000).toFixed(1)+' km')
+ row(scores,'Sightings','',l.sightings.size)
+ row(scores,'Photos','',l.photos.length)
+ $('notes').textContent='Open the journal to revisit your sightings and save photos.'
+ $('success').hidden=false;$('msg').hidden=true;$('incident').hidden=true
+}
 $('sailAgain').onclick=()=>restart()
 
 $('changeTrip').onclick=$('again').onclick=()=>showMenu(routeScreen)
@@ -4446,7 +4483,7 @@ function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  failed=true;keys={};power=turn=rudder=0;highlight=null
  if(!swimming&&!muted)sound?.strike(!!ship||reason==='Pier collision',strength)
  $('impact').textContent=ship?({Kayak:'Kayak collision',Log:'Struck a floating log'}[ship.kind]||ship.kind+' collision'):reason
- $('lostRoute').textContent='Swartz Bay → '+sailing.name
+ $('lostRoute').textContent=mission?'Swartz Bay → '+sailing.name:'Roam Around · Swartz Bay'
  $('lostTime').textContent=clockText(logbook.elapsed)
  $('lostSpeed').textContent=abs(speed).toFixed(1)+(swimming?' kn at entry':' kn at impact')
  $('lesson').textContent=swimming||ship?.kind==='Superyacht'?'Give anchored yachts extra room. Watch for swimmers alongside and steer around the whole group.':
@@ -4539,7 +4576,7 @@ function animateImpact(dt){
 }
 function chart(big=false){
  let c=$(big?'map':'chart'),g=c.getContext('2d'),n=c.width,tripChart=mission&&big
- let midX=-2500,midZ= -500,span=58000
+ let midX=2600,midZ= -500,span=58000
  if(tripChart){
   let east=route.map(p=>p[0]).concat(x),south=route.map(p=>p[1]).concat(z)
   midX=(min(...east)+max(...east))/2;midZ=(min(...south)+max(...south))/2
@@ -4583,6 +4620,11 @@ function chart(big=false){
    }
   }
   g.restore()
+ }
+ if(!mission&&big){
+  g.beginPath()
+  for(let [a,b] of logbook.path)g.lineTo(a,b)
+  g.lineTo(x,z);g.strokeStyle='#ffdf9f';g.lineWidth=3/k;g.stroke()
  }
  if(mission&&!secured){
   let [a,b]=route[leg]
@@ -4690,7 +4732,7 @@ function frame(now){
  steer*=.68+.32*steer*steer
  let gas=secured?0:throttle
  let rangeToDock=mission?berthFrame(x,z).distance:Infinity
- let strait=mission&&sailing.fast?smooth(10500,12800,-z)*smooth(2400,4800,rangeToDock):0
+ let strait=sailing.fast?smooth(10500,12800,-z)*smooth(2400,4800,rangeToDock):0
  let cruise=22+14*strait
  let narrow=mission&&z< -3150&&z> -10100
  let limit=rangeToDock<165?2.5:rangeToDock<700?6:narrow?11:cruise
@@ -4735,7 +4777,7 @@ function frame(now){
   let pier=hitsPier(X,Z,yaw)
   if(!pier||abs(speed)>1){gameOver(pier?'Pier collision':'Ran aground',X,Z,yaw);return}
   speed=power=0
- }else{x=X;z=Z}
+ }else{if(!mission)logbook.metres+=Math.hypot(X-x,Z-z);x=X;z=Z}
  if(failed)return
  trackTrip(dt)
  guidance(dt)

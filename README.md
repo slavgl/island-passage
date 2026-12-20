@@ -2,6 +2,12 @@
 
 A Southern Gulf Islands ferry simulator. Choose a sailing from Swartz Bay. Travel is accelerated 18×. For play only.
 
+[Play Island Passage](https://slavgl.github.io/island-passage/)
+
+Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track and select **Finish voyage** to view your distance, sightings and journal. Traffic, currents and collisions still apply.
+
+On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
+
 ## Play locally
 
 Open dist/index.html directly in Chrome or Edge. The game uses local scripts with no network requests or build step. For a localhost session, run one of these commands from the project root and open http://127.0.0.1:8000/
