@@ -10,6 +10,14 @@ Choose a port and tap the arrows between **From** and **To** to reverse a schedu
 
 On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
 
+## Gameplay analytics
+
+The GitHub Pages game uses Umami Cloud. Local copies skip the tracker. Blocking it leaves the game playable. The cloud dashboard counts page views separately from gameplay.
+
+Use the total **voyage-start** event count for plays. One sailing counts once, on the first forward or reverse throttle input. The event includes the route, direction, scene and difficulty. Replays count as new sailings. Docking retries have their own **docking-retry** event and carry a practice flag.
+
+The game also reports successful docking, completed roaming, collisions, wildlife contact, first sightings per species per voyage, photo subjects and successful handoffs to the device share sheet. It sends no photos, postcard images or voyage tracks to Umami. The tracker excludes URL queries and fragments. Counts can miss players who block analytics.
+
 ## Play locally
 
 Open dist/index.html directly in Chrome or Edge. The game uses local scripts with no network requests or build step. For a localhost session, run one of these commands from the project root and open http://127.0.0.1:8000/

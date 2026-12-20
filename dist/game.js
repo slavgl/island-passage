@@ -1956,11 +1956,18 @@ function newTrip(previous=null){
  // A docking retry starts a fresh scoring attempt within the same journey.
  const path=previous?previous.path.slice():[route[0]]
  if(previous)path.push([...route[goal-1],true])
- return {metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,closeCalls:0,close:false,
+ return {metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,close:false,
   photos:previous?.photos??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
 let activeLevel=selectedLevel(),logbook=newTrip()
+function voyageEvent(name,details={}){
+ if(opening)return
+ trackPassage(name,{
+  route:sailing.name,direction:mission?(inbound?'inbound':'outbound'):'roam',
+  scene:sceneKey,difficulty:activeLevel,practice:logbook.practice,...details
+ })
+}
 showSchedule()
 function trackTrip(dt){
  if(secured||failed)return
@@ -2028,6 +2035,7 @@ function record(name){
  let l=logbook
  if(l.sightings.has(name))return
  l.sightings.set(name,l.elapsed)
+ voyageEvent('wildlife-sighted',{species:name})
 }
 // Index the actual island tops and vertical cliff faces once. A line of
 // sight only visits local cells, including terrain below the camera.
@@ -2622,6 +2630,7 @@ function guidance(dt){
     prompt='Keep power at zero'
     if(holdTime>=1.5&&!secured){
      secured=true;speed=power=turn=0;releaseControls();setThrottle(0)
+     voyageEvent('docked',{seconds:Math.round(logbook.elapsed)})
      captainReport(offset,error)
      $('success').hidden=false;$('msg').hidden=true
     }
@@ -4386,6 +4395,7 @@ function checkTraffic(X,Z,A){
    if(!wildlife){gameOver('Collision with a '+ship.kind.toLowerCase(),X,Z,A,ship);return true}
    if(t>=incidentUntil){
     contacts++;incidentUntil=t+3
+    voyageEvent('wildlife-contact',{species:ship.kind})
     tell('Wildlife contact · Give more room',3)
    }
    if(wildlife)ship.dove=true
@@ -5348,6 +5358,7 @@ function restart(approach=false){
 $('practice').onclick=()=>restart(true)
 $('finishRoam').onclick=()=>{
  if(mission)return
+ if(logbook.usedThrottle)voyageEvent('roam-finish',{seconds:Math.round(logbook.elapsed)})
  settingsScreen.close()
  secured=true;speed=power=turn=0;setThrottle(0);syncSound()
  const l=logbook,scores=$('scores')
@@ -5605,7 +5616,10 @@ function makeSound(ctx){
 }
 function syncSound(){
  if(!audio)return
- let quiet=muted||graphicsLost||(!opening&&menuOpen()&&!settingsScreen.open)||document.hidden||pause||(failed&&!collision)||secured
+ // A fresh print pauses navigation only. A photo reopened from the
+ // journal inherits the journal's audio state.
+ const quietMenu=routeScreen.open||weatherScreen.open||$('journal').open||$('postcard').open
+ const quiet=muted||graphicsLost||(!opening&&quietMenu)||document.hidden||pause||(failed&&!collision)||secured
  if(quiet&&audio.state==='running')audio.suspend().catch(()=>{})
  if(!quiet&&audio.state!=='running')audio.resume().catch(()=>{})
 }
@@ -5747,6 +5761,12 @@ function updateInstruments(applied,distance){
 }
 function setThrottle(value){
  throttle=max(-.45,min(1,value))
+ // The scoring clock can also start from motion. Count only a player's
+ // first use of the throttle, never passive drift or a docking retry.
+ if(throttle&&!opening&&!logbook.usedThrottle){
+  logbook.usedThrottle=true
+  voyageEvent(logbook.practice?'docking-retry':'voyage-start')
+ }
  const pct=Math.round(throttle*100)
  $('handle').style.top=(60-throttle*(throttle<0?40/.45:60))+'%'
  lever.setAttribute('aria-valuenow',String(pct))
@@ -5835,6 +5855,7 @@ function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  collision={age:0,fore,side,cx,cz,strength,drops,ship,velocity:speed,
   other:ship?.body.position.clone(),attitude:boat.rotation.clone()}
  failed=true;keys={};power=turn=rudder=0;highlight=null
+ voyageEvent('collision',{cause:ship?.kind||reason,seconds:Math.round(logbook.elapsed)})
  if(!swimming&&!muted)sound?.strike(!!ship||reason==='Pier collision',strength)
  $('impact').textContent=ship?({Kayak:'Kayak collision',Log:'Struck a floating log'}[ship.kind]||ship.kind+' collision'):reason
  $('lostRoute').textContent=mission?originName()+' → '+destinationName():'Roam Around · Swartz Bay'
@@ -7085,6 +7106,7 @@ function takePhoto(item,frame){
  if(species.includes(name))record(name)
  let itemData={id:Date.now(),src,name,place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
  logbook.photos.unshift(itemData)
+ voyageEvent('photo-taken',{subject:name})
  showPrint(itemData,true)
  return itemData
 }

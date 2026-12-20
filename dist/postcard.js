@@ -132,6 +132,7 @@
   if(!file)return
   try{
    await navigator.share({files:[file],title:'Island Passage',text:'My Island Passage voyage · '+link})
+   voyageEvent('postcard-shared')
   }catch(error){
    if(error.name!=='AbortError')status.textContent='Sharing is unavailable. Save the postcard to share it from your photos.'
   }
