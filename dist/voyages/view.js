@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id)
 const labels={sunset:'Serene Sunset',night:'Starry Night',fog:'Foggy Morning',morning:'Foggy Morning',storm:'Stormy Day',
  relaxed:'Relaxed',standard:'Standard',challenging:'Challenging',inbound:'To Swartz Bay',outbound:'From Swartz Bay',roam:'Roaming'}
 const display=v=>Object.hasOwn(labels,v)?labels[v]:v||'Unknown'
-const title={'voyage-start':'Departed','voyage-exit':'Restarted from the menu','voyage-hidden':'Page hidden',
+const title={'voyage-rewind':'Rewound after collision','voyage-start':'Departed','voyage-exit':'Restarted from the menu','voyage-hidden':'Page hidden',
  'voyage-resumed':'Returned to sailing','voyage-progress':'Under way','checkpoint-reached':'Cleared buoy',
  'docking-attempt':'Entered docking zone','docking-retry':'Retried docking',docked:'Docked',collision:'Collision',
  'roam-finish':'Finished roaming','photo-mode':'Viewfinder','photo-taken':'Saved photo',

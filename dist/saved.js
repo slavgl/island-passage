@@ -1,0 +1,193 @@
+const voyageShelf=(()=>{
+ const list=$('savedList'),rows=$('savedRows'),info=$('savedInfo'),button=$('savedButton')
+ const hint='Last 5 trips in this browser'
+ const unavailable='Could not save on this device. Download any photos you want to keep.'
+ let db,selected,loading=0
+ // Small records are updated regularly. Each full-resolution image is written once.
+ function connect(){
+  if(db)return db
+  return db=new Promise((resolve,reject)=>{
+   const request=indexedDB.open('island-passage-voyages',1)
+   request.onupgradeneeded=()=>{
+    request.result.createObjectStore('trips',{keyPath:'id'})
+    request.result.createObjectStore('photos')
+   }
+   request.onerror=()=>reject(request.error)
+   request.onsuccess=()=>resolve(request.result)
+  })
+ }
+ const range=id=>IDBKeyRange.bound([id,0],[id,Infinity])
+ const byDate=(a,b)=>b.time-a.time
+ async function readAll(){
+  const store=await connect()
+  return new Promise((resolve,reject)=>{
+   const q=store.transaction('trips').objectStore('trips').getAll()
+   q.onsuccess=()=>resolve(q.result.sort(byDate))
+   q.onerror=()=>reject(q.error)
+  })
+ }
+ function status(l,text){
+  l.saveStatus=text
+  if(l!==logbook)return
+  if($('journal').open&&!selected)$('logHint').textContent=text
+  if(text===unavailable){
+   if(failed)$('lostStatus').textContent=text
+   else if(secured)$('notes').textContent=text
+   else if(!l.warned){l.warned=true;tell('Storage unavailable · Download photos',4)}
+  }
+ }
+ // Keep a rolling window in simulation time. Never copy photos into the ring.
+ function sample(){
+  const l=logbook,h=l.history??=[]
+  if(!h.length||l.elapsed-h.at(-1).elapsed>=.25){
+   const {elapsed,metres,closeCalls,delay,credit,entry,events,helped,requests,pass}=l
+   h.push({x,z,yaw,leg,contacts,tidePhase,nightTime,elapsed,metres,closeCalls,delay,credit,entry,
+    events,helped,requests,pass:pass&&{...pass},length:l.path.length,
+    traffic:traffic.map(ship=>[ship,ship.q,ship.started,ship.u,ship.v])})
+   while(h.length>1&&h[1].elapsed<=elapsed-15)h.shift()
+  }
+  if(l.elapsed>=l.saveAt)save()
+ }
+ function rewind(){
+  const l=logbook,r=l.history?.[0]
+  if(!r)return
+  const seconds=l.elapsed-r.elapsed
+  restart(false,true)
+  logbook=l
+  for(const [ship,q,started,u,v] of r.traffic){
+   if(ship.u===u&&ship.v===v){ship.q=q;ship.started=started}
+  }
+  const {elapsed,metres,closeCalls,delay,credit,entry,events,helped,requests,pass}=r
+  Object.assign(l,{elapsed,metres,closeCalls,delay,credit,entry,events,helped,requests,pass,
+   started:false,history:[],ferry:null,card:null,saveAt:elapsed+10})
+  l.path.length=r.length
+  Object.assign(l.voyage,{finished:false,hidden:false,cleared:r.leg-1,approaching:false,nextProgress:elapsed+60})
+  restore(r)
+  voyageEvent('voyage-rewind',{duration:Math.round(seconds)})
+  sample();save()
+ }
+ function restore(r){
+  ;({x,z,yaw,leg,contacts,tidePhase,nightTime}=r)
+  intro=0;helmHintTime=orbitHintTime=0
+  logbook.waitingForPower=true
+  if(R){
+   boat.position.set(x,0,z);rideSea(boat,yaw,79,23,t,0)
+   moveTraffic(0)
+   for(const ship of traffic){
+    ship.resumeClear=overlapShip(x,z,yaw,ship)
+   }
+   moveTraffic(0)
+  }
+  updateInstruments(0,mission?berthFrame(x,z).distance:Infinity)
+  guidance(0);if(R)updateBuoys()
+  showSchedule();chart();renderScene()
+ }
+ function save(){
+  const l=logbook
+  if(opening||!l.usedThrottle&&!l.photos.length&&!secured&&!failed)return
+  l.saveAt=l.elapsed+10
+  const time=Date.now(),id=l.saveId??=time
+  const state=secured?mission?'Docked':'Finished':'In progress'
+  const destination=mission?destinationName():'Roam Around',origin=originName()
+  const weather=document.querySelector('#weatherMenu [data-scene="'+sceneKey+'"]').textContent.trim()
+  const {elapsed,metres,practice,docking,sightings,departure}=l
+  const record={id,time,state,mission,origin,destination,weather,departure,scene:sceneKey,level:activeLevel,
+   label:mission?origin+' → '+destination:destination,route:sailing.name,inbound,
+   date:new Date(time).toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}),
+   path:[...l.path,[x,z]],elapsed,metres,practice,docking,sightings,photoCount:l.photos.length}
+  // Save the final ferry portrait after the current physics step has finished.
+  const final=secured
+  if(!l.saveStatus)status(l,'Saving voyage…')
+  queueMicrotask(()=>{
+   if(R&&l===logbook&&(final||!l.ferry&&!l.photos.length&&!photoOrbit)){
+    try{l.ferry=voyageCards.viewFromSea()}catch{}
+   }
+   record.ferry=l.ferry
+   l.card={...record,photos:l.photos}
+   write(l,record).catch(()=>status(l,unavailable))
+  })
+ }
+ async function write(l,record){
+  const store=await connect()
+  const tx=store.transaction(['trips','photos'],'readwrite')
+  const trips=tx.objectStore('trips'),photos=tx.objectStore('photos')
+  const {id,photoCount}=record
+  tx.onabort=()=>status(l,unavailable)
+  tx.oncomplete=()=>{
+   l.written=photoCount
+   status(l,'Saved in this browser · Last five voyages')
+   button.hidden=false
+  }
+  trips.put(record)
+  for(let n=l.written||0;n<photoCount;n++)photos.put(l.photos[l.photos.length-1-n],[id,n])
+  const count=trips.count()
+  count.onsuccess=()=>{
+   if(count.result<=5)return
+   const q=trips.getAll()
+   q.onsuccess=()=>{
+    for(const old of q.result.sort(byDate).slice(5)){
+     trips.delete(old.id);photos.delete(range(old.id))
+    }
+   }
+  }
+ }
+ async function open(record){
+  const token=++loading
+  try{
+   const store=await connect()
+   const photos=await new Promise((resolve,reject)=>{
+    const q=store.transaction('photos').objectStore('photos').getAll(range(record.id))
+    q.onsuccess=()=>resolve(q.result.reverse())
+    q.onerror=()=>reject(q.error)
+   })
+   if(token!==loading||!opening)return
+   if(!list.open)return
+   selected={...record,photos}
+   $('savedCard').disabled=!photos.length&&!record.ferry
+   showJournal(selected)
+   $('journal').scrollTop=0
+  }catch{
+   info.textContent='Could not open this voyage. Try again.'
+  }
+ }
+ function launch(book){
+  const trip=choices.find(item=>item.name===book.route)
+  if(!trip)return
+  $('journal').close();list.close()
+  pendingInbound=book.inbound;selectDestination(trip)
+  document.querySelector('input[name=difficulty][value="'+book.level+'"]').checked=true
+  selectSceneTile(routeScreen,book.departure)
+  showTimetable();chooseTrip(trip)
+  transitionAge=transitionSeconds;changeWeather(0)
+ }
+ $('rewind').onclick=rewind
+ button.onclick=async()=>{
+  rows.replaceChildren();info.textContent='Loading voyages…';showMenu(list)
+  try{
+   for(const book of await readAll()){
+    const row=document.createElement('button'),detail=document.createElement('span')
+    const date=new Date(book.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+    detail.textContent=date+' · '+book.photoCount+(book.photoCount===1?' photo':' photos')
+    row.append(book.label,detail);row.onclick=()=>open(book);rows.append(row)
+   }
+   info.textContent=hint
+  }catch{info.textContent='Past voyages unavailable.'}
+ }
+ $('closeSaved').onclick=()=>list.close()
+ list.onclose=()=>{loading++;rows.replaceChildren();syncSound()}
+ $('journal').addEventListener('close',()=>{
+  selected=null;$('album').replaceChildren()
+  $('exposure').removeAttribute('src');$('downloadShot').removeAttribute('href')
+ })
+ $('savedReplay').onclick=()=>launch(selected)
+ $('savedCard').onclick=()=>voyageCards.open(selected)
+ $('makeCard').onclick=()=>voyageCards.open(logbook.card)
+ $('lostJournal').onclick=()=>showJournal()
+ const away=()=>{if(!opening&&!failed&&!secured&&!logbook.waitingForPower)save()}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)away()})
+ window.addEventListener('pagehide',away)
+ readAll().then(items=>{
+  button.hidden=!items.length
+ }).catch(()=>{})
+ return {save,sample}
+})()

@@ -1,7 +1,7 @@
 // Umami Cloud exports event properties separately from the event headers.
 // Discard everything except Island Passage measurements during import.
 const VoyageData=(()=>{
- const names=new Set(['voyage-start','voyage-exit','voyage-hidden','voyage-resumed','voyage-progress',
+ const names=new Set(['voyage-start','voyage-rewind','voyage-exit','voyage-hidden','voyage-resumed','voyage-progress',
   'checkpoint-reached','docking-attempt','docking-retry','docked','collision','roam-finish',
   'photo-mode','photo-taken','wildlife-contact','wildlife-sighted','postcard-shared'])
  const fields=['voyageId','sequence','direction','route','difficulty','scene','seconds','checkpoint','checkpoints',
@@ -123,7 +123,7 @@ const VoyageData=(()=>{
    if(session&&!sessions.has(session))sessions.set(session,sessions.size+1)
    let outcome='Recent'
    for(const e of rows){
-    if(e.name==='docking-retry')outcome='Recent'
+    if(e.name==='docking-retry'||e.name==='voyage-rewind')outcome='Recent'
     if(e.name==='collision')outcome='Collision'
     if(e.name==='voyage-exit')outcome='Restarted'
     if(e.name==='docked')outcome='Docked'

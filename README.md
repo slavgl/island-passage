@@ -82,15 +82,25 @@ At each destination the simulator limits engine power to a 6-knot target within 
 
 The terminals, berth positions, steering cues, limits and docking tolerances are game approximations. The shoreline profile, beach locations and vegetation are procedural. The original GSHHS coastline polygons still determine land collisions.
 
-## Crossing report and wildlife journal
+## Past Voyages
+
+After the first save, **Past Voyages** appears below New Game. The latest five voyages, photos and route tracks stay in IndexedDB in this browser. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
+
+Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
+
+After a collision, **Rewind 15s** restores the earlier position, clock and navigation progress while keeping photos and sightings. Rewind is available on the collision screen during the current sailing. If you leave, the journal keeps your photos and sightings. Docking or finishing Roam Around updates the entry.
+
+## Crossing report and Photo Journal
 
 Tap a passenger on the open deck and they turn to wave at you. Passengers gather at the bow, stern and both side rails. They chat, watch or photograph wildlife and brace during close calls. When it rains, some passengers open umbrellas while others wear rain gear. A golden retriever trots across the aft sundeck, sniffs the planks and slows down on wet days. People on passing ferries wave back.
 
-The arrival ticket scores safety (50%), docking (35%) and punctuality (15%). The board shows a fixed target for each route and difficulty in minutes and seconds of gameplay. Targets scale the underway portion of timed crossings for 30% slower map travel, keeping the normal traffic allowance fixed and rounding to five seconds. The clock starts at first power. The sailing display shows scored time and target. Slow or neutral waits during warnings, their recovery window and incidents earn credit only beyond the route’s normal traffic allowance. The report shows total time and any excused seconds. Docking uses lateral offset, heading error and speed entering the stop zone. Retry approach scores only the landing.
+The arrival ticket scores each category out of 10. A close call costs 0.5 points for passing within 40 m of traffic or wildlife above 5 knots. One encounter lasts until five seconds clear of the 80 m buffer. Wildlife contact costs 3.5 points and replaces a close call in the same encounter. Full docking marks allow up to 1 m lateral error, 1° heading error and 3 knots at stop-zone entry. These are game thresholds.
+
+The arrival ticket weights safety (50%), docking (35%) and punctuality (15%). The board shows a fixed target for each route and difficulty in minutes and seconds of gameplay. Targets scale the underway portion of timed crossings for 30% slower map travel, keeping the normal traffic allowance fixed and rounding to five seconds. The clock starts at first power. The sailing display shows scored time and target. Slow or neutral waits during warnings, their recovery window and incidents earn credit only beyond the route’s normal traffic allowance. The report shows total time and any excused seconds. Docking uses lateral offset, heading error and speed entering the stop zone. Retry approach scores only the landing.
 
 Tap a visible animal, boat, seaplane or wildlife or traffic label to take a photograph from the ferry. The 1500 × 1000 photo flashes once after the preview opens. Reopening it from the journal skips the flash. Reduced motion skips the flash. The voyage pauses during capture and preview. Download photos as JPEGs before restarting or reloading.
 
-Choose Journal on the voyage report after docking or finishing Roam Around. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Restarting the full voyage or starting another sailing clears the journal. Play again opens the sailing selector. A Bigfoot sighting is possible once per scheduled route.
+Choose Journal on the voyage report after docking or finishing Roam Around. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Starting another sailing opens a fresh journal. Play again opens the sailing selector. A Bigfoot sighting is possible once per scheduled route.
 
 Longer crossings can include a disabled sailboat, floating timber or a passing fog bank. Reply to a disabled boat with the horn, give timber room and use the chart in fog. Relaxed sailings only offer the horn request. The scheduler waits for a quiet stretch, so a short trip may have no incident.
 

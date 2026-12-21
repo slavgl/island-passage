@@ -2631,7 +2631,7 @@ function newTrip(previous=null){
  // A docking retry starts a fresh scoring attempt within the same journey.
  const path=previous?previous.path.slice():[route[0]]
  if(previous)path.push([...route[goal-1],true])
- return {voyage:previous?.voyage??newVoyageMetrics(),metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,close:false,
+ return {saveId:previous?.saveId,written:previous?.written,departure:previous?.departure??sceneKey,voyage:previous?.voyage??newVoyageMetrics(),metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,pass:null,
   photos:previous?.photos??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
@@ -2676,9 +2676,6 @@ function trackTrip(dt){
   metrics.nextProgress=l.elapsed+60
   voyageEvent('voyage-progress')
  }
- let near=highlight?.danger&&highlight.d<210
- if(near&&!l.close)l.closeCalls++
- l.close=near
  if(highlight?.danger)l.yieldUntil=t+12
  const [u,v]=l.path.at(-1)
  if(Math.hypot(x-u,z-v)>90)l.path.push([x,z])
@@ -2715,21 +2712,22 @@ function row(list,name,note,value,style=''){
 }
 function captainReport(offset,error){
  let l=logbook,scores=$('scores'),late=l.budget?max(0,scoredSeconds(l)-l.budget):0
- let safety=max(0,100-contacts*35-l.closeCalls*8)
- let precision=max(0,100-abs(offset)*1.45-abs(error)*2-max(0,(l.entry||0)-1)*7)
- let onTime=l.budget?max(0,100-150*late/l.budget):0
+ let safety=max(0,10-contacts*3.5-l.closeCalls*.5)
+ let precision=max(0,10-max(0,abs(offset)-1)*.145-max(0,abs(error)-1)*.2-max(0,(l.entry||0)-3)*.7)
+ let onTime=l.budget?max(0,10-15*late/l.budget):0
  let sailingScore=safety*.5+precision*.35
- let grade=Math.round(l.practice?precision:l.budget?sailingScore+onTime*.15:sailingScore/.85)
- $('stamp').textContent=grade+' / 100'
+ let grade=l.practice?precision:l.budget?sailingScore+onTime*.15:sailingScore/.85
+ const mark=value=>Number(value.toFixed(1))+' / 10'
+ $('stamp').textContent=mark(grade)
  $('success').querySelector('h2').textContent=destinationName()
  $('success').querySelector('p').textContent=l.practice?'Docking practice · Lines secured':'From '+originName()+' · '+clockText(l.elapsed)
  scores.replaceChildren()
  if(!l.practice){
-  row(scores,'Safety',contacts+' wildlife contacts · '+l.closeCalls+' close calls',safety)
-  if(l.budget)row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),Math.round(onTime))
+  row(scores,'Safety',contacts+(contacts===1?' wildlife contact · ':' wildlife contacts · ')+l.closeCalls+(l.closeCalls===1?' close call':' close calls')+(l.closeCalls?' (under 40 m at over 5 kn)':''),mark(safety))
+  if(l.budget)row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),mark(onTime))
  }
- l.docking=Math.round(precision)
- row(scores,'Docking',abs(offset).toFixed(1)+' m off centre · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry',Math.round(precision))
+ l.docking=mark(precision)
+ row(scores,'Docking',abs(offset).toFixed(1)+' m off centre · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry',l.docking)
  $('notes').textContent=l.practice?'Practice scores count docking only.':l.sightings.size+(l.sightings.size===1?' sighting · ':' sightings · ')+l.photos.length+(l.photos.length===1?' photo':' photos')+(l.requests?' · '+l.helped+' of '+l.requests+' calls answered':'')
 }
 function record(name){
@@ -2737,6 +2735,7 @@ function record(name){
  if(l.sightings.has(name))return
  l.sightings.set(name,l.elapsed)
  voyageEvent('wildlife-sighted',{species:name})
+ if(logbook.usedThrottle)logbook.saveAt=min(logbook.saveAt??Infinity,logbook.elapsed+.5)
 }
 // Index the actual island tops and vertical cliff faces once. A line of
 // sight only visits local cells, including terrain below the camera.
@@ -2854,21 +2853,24 @@ const cuts=[
  'M1 22L12 14Q10 10 22 7L17 2L29 4Q35 3 35 8L48 10L34 11Q29 21 18 18Z',
  'M1 10L8 13Q17 6 29 9Q33 4 39 6L43 9L47 10Q47 15 39 15Q31 21 21 18L16 21L17 17L7 16L1 18L4 14Z M35 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M23 12a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0 M18 14a1 1 0 1 0 2 0a1 1 0 1 0-2 0'
 ]
-function showJournal(){
- photoRoll()
+function showJournal(book=logbook){
+ const saved=book!==logbook
+ $('savedActions').hidden=!saved
+ photoRoll(book.photos)
  const list=$('records')
  list.replaceChildren()
- let n=logbook.sightings.size
- $('logSummary').textContent=(inbound?sailing.name+' → Swartz Bay':sailing.name)+' · '+(n===1?'1 sighting':n+' sightings')
- for(let [k,time] of logbook.sightings){
+ let n=book.sightings.size
+ const label=saved?book.label:(inbound?sailing.name+' → Swartz Bay':sailing.name)
+ $('logSummary').textContent=label+' · '+(n===1?'1 sighting':n+' sightings')
+ for(let [k,time] of book.sightings){
   row(list,k,'',shortClock(time),'new')
   let cut=cuts[species.indexOf(k)]
   list.lastChild.previousSibling.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 48 24" aria-hidden="true"><path fill-rule="evenodd" d="'+cut+'"/></svg>')
  }
- $('logHint').textContent='Sightings and photos are kept for this journey only. Download photos before starting another sailing.'
+ $('logHint').textContent=saved?book.date+' · '+book.weather+' · '+clockText(book.elapsed):book.saveStatus
  showMenu($('journal'))
 }
-$('viewLog').onclick=showJournal
+$('viewLog').onclick=()=>showJournal()
 $('closeLog').onclick=()=>$('journal').close()
 function berthFrame(X,Z){
  let a=X-route[goal][0],b=Z-route[goal][1]
@@ -3322,7 +3324,7 @@ function guidance(dt){
   $('msg').classList.add('cleared')
   logbook.voyage.cleared=leg
   voyageEvent('checkpoint-reached')
-  leg++;return guidance(dt)
+  leg++;voyageShelf.save();return guidance(dt)
  }
  let target=route[leg]
  let error=angleDiff(arrival-yaw)/rad
@@ -3376,6 +3378,7 @@ function guidance(dt){
      voyageEvent('docked',{seconds:Math.round(logbook.elapsed)})
      mooringSound()
      captainReport(offset,error)
+     voyageShelf.save()
      $('success').hidden=false;$('msg').hidden=true
     }
    }
@@ -5535,7 +5538,9 @@ function moveTraffic(dt){
   ship.heading=heading
   body.position.set(px,0,pz)
   wake.position.set(px,0,pz);wake.rotation.y=-heading
-  body.visible=Math.hypot(px-x,pz-z)<6200
+  const distance=Math.hypot(px-x,pz-z)
+  if(ship.resumeClear&&distance>650)ship.resumeClear=false
+  body.visible=!ship.resumeClear&&distance<6200
   if(body.visible)floatCraft(ship,t)
   ship.swimmers?.update(ship)
   if(ship.kind==='Kayak'&&body.visible){
@@ -5672,8 +5677,23 @@ function overlapShip(X,Z,A,ship){
  let p=ship.body.position
  return hullGap(p.x-X,p.z-Z,A,ship.heading,ship.width,ship.length)<0
 }
+// Warnings predict future traffic. Score actual clearance, grouping a pod
+// or a resurfacing animal until there have been five clear sailing seconds.
+function scorePass(l,gap,knots,contact=false){
+ if(!l.usedThrottle||l.practice||!mission)return
+ if(l.pass&&l.elapsed-l.pass.last>=5)l.pass=null
+ if(gap>=80)return
+ if(l.pass)l.pass.last=l.elapsed
+ if(contact){
+  if(l.pass?.counted)l.closeCalls--
+  l.pass={last:l.elapsed,counted:false}
+ }else if(!l.pass&&gap<40&&abs(knots)>5){
+  l.closeCalls++
+  l.pass={last:l.elapsed,counted:true}
+ }
+}
 function checkTraffic(X,Z,A){
- let best=Infinity
+ let best=Infinity,clearance=Infinity
  highlight=null
  for(let ship of encounters()){
   if(!ship.body.visible)continue
@@ -5689,6 +5709,7 @@ function checkTraffic(X,Z,A){
     gameOver('Entered swimming area',X,Z,A);return true
    }
   }
+  clearance=min(clearance,gap)
   let d=max(0,gap)
   // Allow roughly half a second of travel for sampling and helm response.
   let margin=max(35,abs(speed)*4.6)
@@ -5701,6 +5722,7 @@ function checkTraffic(X,Z,A){
   }
   if(gap<0){
    if(!wildlife){gameOver('Collision with a '+ship.kind.toLowerCase(),X,Z,A,ship);return true}
+   scorePass(logbook,gap,speed,true)
    if(t>=incidentUntil){
     contacts++;incidentUntil=t+3
     voyageEvent('wildlife-contact',{species:ship.kind})
@@ -5711,6 +5733,7 @@ function checkTraffic(X,Z,A){
    return true
   }
  }
+ scorePass(logbook,clearance,speed)
  return false
 }
 const coastScenes=[]
@@ -6757,7 +6780,8 @@ $('chart').onkeydown=e=>{
   if(!e.repeat)toggle()
  }
 }
-function restart(approach=false){
+function restart(approach=false,rewinding=false){
+ for(const ship of traffic)ship.resumeClear=false
  clearTimeout(dockingTail);dockingTail=0
  sound?.coast.reset()
  centreView(true)
@@ -6769,11 +6793,11 @@ function restart(approach=false){
  for(let marker of markers)marker.dipAt=undefined
  collision=null;if(impactSpray)impactSpray.visible=false
  answerShip=null;hornAt=-10
- if(!approach){beginPassage();arrangeTraffic()}
+ if(!approach&&!rewinding){beginPassage();arrangeTraffic()}
  exhaust?.reset()
  seed=1+Math.floor(Math.random()*2147483646)
  for(let b of birds){b.a=undefined;b.retry=0;b.body.visible=false}
- if(R&&!approach)arrangeWildlife()
+ if(R&&!approach&&!rewinding)arrangeWildlife()
  wildlifeShoulder=0
  for(let scene of coastScenes)scene.diveStart=undefined
  if(flight){flight.body.visible=false;flight.side=Math.random()<.5?-1:1}
@@ -6809,6 +6833,7 @@ $('finishRoam').onclick=()=>{
  row(scores,'Sightings','',l.sightings.size)
  row(scores,'Photos','',l.photos.length)
  $('notes').textContent='Open the journal to revisit your sightings and save photos.'
+ voyageShelf.save()
  $('success').hidden=false;$('msg').hidden=true;$('incident').hidden=true
 }
 $('sailAgain').onclick=()=>restart()
@@ -7258,6 +7283,11 @@ function updateInstruments(applied,distance){
 }
 function setThrottle(value){
  throttle=max(-.45,min(1,value))
+ if(throttle&&logbook.waitingForPower){
+  logbook.waitingForPower=false
+  $('startHint').hidden=true;$('lever').removeAttribute('aria-describedby')
+  if(logbook.voyage.active){voyageEvent('voyage-resumed');voyageShelf.save()}
+ }
  // The scoring clock can also start from motion. Count only a player's
  // first use of the throttle, never passive drift or a docking retry.
  if(throttle&&!opening&&!logbook.usedThrottle){
@@ -7266,6 +7296,7 @@ function setThrottle(value){
   const v=logbook.voyage
   v.active=true;v.finished=false;v.hidden=false;v.approaching=false
   voyageEvent(logbook.practice?'docking-retry':'voyage-start')
+  voyageShelf.sample();voyageShelf.save()
  }
  const pct=Math.round(throttle*100)
  $('handle').style.top=(60-throttle*(throttle<0?40/.45:60))+'%'
@@ -7371,6 +7402,9 @@ function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  $('msg').hidden=true;$('dockTip').hidden=true
  $('lever').classList.remove('ready','braking');setThrottle(0);releaseControls()
  $('practice').hidden=!mission||leg<goal-1
+ $('lostStatus').textContent=''
+ $('rewind').hidden=!logbook.history?.length
+ voyageShelf.save()
 }
 // Save a single frame of the actual recoil, before the spray settles.
 // Aim across the hull from the water side, independent of the helm view.
@@ -7629,7 +7663,7 @@ function frame(now){
  if(collision){animateImpact(dt);return}
  if(opening&&audio?.state==='running'&&!muted)sound.harbourSound()
  if(opening&&R){
-  if(routeScreen.open)return
+  if(routeScreen.open||$('savedList').open)return
   t+=dt
   changeWeather(dt)
   water.material.uniforms.t.value=t
@@ -7649,6 +7683,7 @@ function frame(now){
  let adjustment=(keys.ArrowUp||0)-(keys.ArrowDown||0)
  if(!keys.ArrowUp&&!keys.ArrowDown)brakeHeld=false
  if(adjustment&&!brakeHeld&&!secured&&leverId===null)setThrottle(throttle+adjustment*dt*.58)
+ if(logbook.waitingForPower)return
  // Let the released wheel unwind at a fixed rate. Both the rim and
  // rudder follow the same input, including when the player grabs it again.
  if(wheelId===null){
@@ -7719,6 +7754,7 @@ function frame(now){
  if(failed)return
  trackTrip(dt)
  guidance(dt)
+ if(!secured&&logbook.usedThrottle)voyageShelf.sample()
  // Keep visual motion separate from navigation and collision geometry.
  const underway=smooth(0,6,abs(speed))
  const exposure=R?weather.rainfall.value*(1-intro)*smooth(100,580,rangeToDock):0
@@ -7786,9 +7822,9 @@ boat.add(drive)
 // Photographs use the same world, lighting and reflection camera. Only
 // the viewpoint changes. Photos belong to the active crossing.
 
-function showPrint(item,live){
+function showPrint(item,live,album=logbook.photos){
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
- $('printMark').textContent='FIELD NOTES   /   No. '+String(logbook.photos.length-logbook.photos.indexOf(item)).padStart(2,'0')
+ $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
  $('printName').textContent=item.name
  $('caption').textContent=item.place+' · '+item.scene+' · '+new Date(item.id).toLocaleDateString()
  $('resume').textContent=live?'Continue sailing':'Back to journal'
@@ -7798,17 +7834,16 @@ function showPrint(item,live){
 }
 $('print').onclose=()=>{releaseControls();syncSound()}
 $('resume').onclick=$('closePrint').onclick=()=>$('print').close()
-function photoRoll(){
- let album=logbook.photos
+function photoRoll(album){
  let roll=$('album')
  roll.replaceChildren()
  $('film').open=album.length>0
  $('photoCount').textContent='Photographs · '+album.length
- if(!album.length)roll.textContent='Tap a boat, animal or lookout label while sailing to take a photograph.'
+ if(!album.length)roll.textContent='No photos taken on this voyage.'
  for(let item of album){
   let button=document.createElement('button'),img=new Image()
   img.loading='lazy';img.src=item.src;img.alt=''
-  button.append(img,item.name);button.onclick=()=>showPrint(item,false)
+  button.append(img,item.name);button.onclick=()=>showPrint(item,false,album)
   roll.append(button)
  }
 }
@@ -8859,6 +8894,7 @@ function takePhoto(item,frame){
  let itemData={id:Date.now(),src,name,place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
  logbook.photos.unshift(itemData)
  voyageEvent('photo-taken',{subject:name})
+ voyageShelf.save()
  showPrint(itemData,true)
  return itemData
 }
