@@ -1882,9 +1882,16 @@ function ferryKit(boat,deckGuests=[]){
    box(0,3.14,-1.02,.93,.55,.18,0x516875)
    for(const s of [-1,1])box(.53*s,3.88,.45,.15,1.14,.16,0x25313d)
   }
-  // Eyes, nose, swept hair, knit caps, visors and glasses turn together.
+  // Eyes, nose, swept hair, knit caps, and visors turn together.
   oval(0,5.13,.045,1.09,1.34,1.06,skin,3)
-  oval(0,5.39,-.1,1.18,1.06,1.11,hair,3)
+  const style=deckGuests.length%5
+  const woman=deckGuests.length%2===0
+  const covered=pose===1&&style!==0||abs(x)===10
+  const cut=['swept','bob','crop','bun','curls','pony'][deckGuests.length%6]
+  for(const [u,v,w,a,b,c] of hairShape(cut,covered)){
+   oval(.66*u,5.13+.66*v,.045-.65*w,1.32*a,1.32*b,1.3*c,hair,3)
+  }
+  if(woman)for(const s of [-1,1])oval(.54*s,4.98,.028,.095,.12,.102,0xf6bd67,3)
   oval(0,5.04,.558,.19,.24,.21,skin,3)
   for(let s of [-1,1]){
    oval(.52*s,5.1,.01,.185,.3,.2,skin,3)
@@ -1893,15 +1900,16 @@ function ferryKit(boat,deckGuests=[]){
    panel(3,.096*s,4.876,.528,.122,.043,.045,0x894239)
    boat.children.at(-1).rotation.z=s*.39
    panel(3,.214*s,5.31,.513,.208,.05,.049,hair)
-   if(pose===0)oval(.222*s,5.18,.551,.43,.31,.113,0x152735,3)
   }
   panel(3,0,4.851,.531,.115,.043,.043,0x894239)
-  if(pose===0)panel(3,0,5.22,.565,.22,.077,.06,shoe)
-  if(pose===2){
-   oval(0,5.1,-.4,1.13,1.33,.64,hair,3)
-   oval(0,4.71,-.73,.65,1.22,.52,hair,3).rotation.x=.31
-  }
-  if(pose===1){
+  if(pose===1&&style===1){
+   oval(0,5.7,0,1.24,.83,1.2,0xdab786,3)
+   roundPart(0,5.56,0,.63,.19,navy);boat.children.at(-1).userData.arm=3
+   oval(0,5.47,0,1.94,.15,1.99,0xf4dfb5,3)
+  }else if(pose===1&&style===3){
+   oval(0,5.81,0,1.24,1.04,1.22,0x197873,3)
+   roundPart(0,5.56,0,.65,.26,0x285660);boat.children.at(-1).userData.arm=3
+  }else if(pose===1&&style!==0){
    oval(0,5.62,-.02,1.25,.86,1.18,navy,3)
    panel(3,0,5.51,.62,1.13,.108,.69,navy)
    panel(3,0,5.71,.56,.28,.18,.04,trim)
@@ -1926,7 +1934,9 @@ function ferryKit(boat,deckGuests=[]){
    part.userData.person=[x,z,heading,pose===2?-scale:scale]
    // Reserve the upper stance range for sheltered or rain-equipped guests.
    if(allWeather)part.userData.arm=(part.userData.arm||0)+16
-   part.scale.setScalar(scale)
+   const shoulders=woman?.93:1.025
+   part.scale.set(scale*shoulders,scale,scale)
+   part.position.x*=shoulders
    part.position.multiplyScalar(scale).applyAxisAngle(new V(0,1,0),heading).add(new V(x,41,z))
    part.rotateOnWorldAxis(new V(0,1,0),heading)
   }
@@ -4553,7 +4563,7 @@ function paddleStroke(paddle,clock,i){
 }
 // Standing paddler. The paddle, hands and elbows share the same moving
 // grip positions so the blade stays connected through the recovery.
-function paddleboard(){
+function paddleboard(style=0){
  const body=new T.Group(),{triangle,tube,mesh}=shipyard()
  let last
  for(const [z,w,y] of [[-12,.05,1],[-10,1.46,.52],[-7,2.33,.33],[-2,2.62,.29],[4,2.52,.29],[9,2.05,.37],[11,1.58,.49],[11.1,.04,.5]]){
@@ -4597,9 +4607,21 @@ function paddleboard(){
   add(0,4.21,0,.87,1.04,.93,skin)
   add(0,4.19,.26,.94,1.07,.84,0x3b2826)
   add(0,4.13,-.92,.17,.2,.2,skin)
-  add(0,4.4,-.72,.84,.23,.25,navy)
-  add(0,4.94,0,1,.53,1.04,0xffc646)
-  add(0,4.85,-.85,.98,.09,.75,0xffc646)
+  for(const s of [-1,1]){
+   add(s*.31,4.35,-.86,.094,.11,.09,0x332420)
+   add(s*.31,4.57,-.81,.16,.045,.09,0x3b2826)
+  }
+  if(style===0){
+   add(0,4.94,0,1,.53,1.04,0xffc646)
+   add(0,4.85,-.85,.98,.09,.75,0xffc646)
+  }else if(style===1){
+   add(0,4.93,.03,.95,.57,1,0x633b2a)
+   add(0,5.53,.73,.58,.54,.63,0x633b2a)
+  }else{
+   add(0,5,0,.99,.69,1.01,0xf7dfb4)
+   add(0,4.83,0,1.01,.16,1.03,shirt)
+   add(0,4.74,0,1.48,.11,1.6,0xf7dfb4)
+  }
  })
  torso.position.y=4.68
  const paddle=figure(add=>{
@@ -4694,15 +4716,19 @@ function kayak(){
     add(s*.79,4.87,z+1.31,.22,1.31,.09,rubber)
     add(s*.79,5.45,z+1.4,.26,.33,.11,white)
     add(s*1.19,7.42,z-.25,.25,.42,.26,0xbf8158)
-    add(s*1.15,7.8,z-.26,.14,.14,.96,rubber)
+    add(s*.47,7.65,z-1.47,.14,.16,.12,0x302222)
+    add(s*.47,7.94,z-1.39,.24,.064,.14,0x503728)
    }
    add(0,7.69,z+.56,1.33,1.07,.95,0x503728)
    add(0,7.26,z-1.5,.26,.31,.29,0xd49469)
    add(0,4.01,z,1.96,.22,1.85,rubber)
    add(0,7.43,z-.23,1.32,1.55,1.36,z<0?0xbb805a:0xd49b6a)
-   add(0,7.73,z-1.32,1.19,.33,.37,rubber)
    add(0,8.57,z-.23,1.48,.79,1.5,hat)
-   add(0,8.22,z-1.54,1.24,.14,1.12,hat)
+   if(z<0)add(0,8.22,z-1.54,1.24,.14,1.12,hat)
+   else{
+    add(0,8.45,z-.23,1.51,.26,1.51,0x763d2b)
+    add(0,8.24,z-.23,2.18,.18,2.23,hat)
+   }
   }
   for(const z of [-13,12])add(0,2.51,z,1.4,.26,1.63,rubber)
  }))
@@ -4918,57 +4944,30 @@ function courseAt(ship,seconds=0){
  let d=end-(left<4*cruise?left*left/(8*cruise):left-2*cruise)
  return {x:u+d*cos(bearing),z:v+d*sin(bearing),heading:PI/2+bearing,pace:ship.started?min(cruise,left/4):0}
 }
-// Shared by the live boats and the telephoto camera. Keep crew on the
-// open decks beyond the enclosed cabin, with hands on the rail or tiller.
-function deckCrew(sail,role=''){
- return figure(add=>{
-  function person(x,z,face,coat,vest,skin,cap,base=6){
-   function part(u,y,v,w,h,d,c,roll=0,pitch=0){
-    add(x+face*u,base+y,z+face*v,w,h,d,c,face*roll,face*pitch)
-   }
-   for(let s of [-1,1]){
-    part(s*.67,1.87,s*.29,.53,2,.65,0x273544,s*.09)
-    part(s*.79,.27,s*.29-.32,.57,.35,.93,0x242426)
-    part(s*1.26,4.44,-.36,.45,1.23,.5,coat,s*.14,.45)
-    part(s*1.4,3.65,-1.33,.39,.46,.99,coat)
-    part(s*1.4,3.69,-2.14,.37,.4,.45,skin)
-    part(s*.52,4.47,-.69,.47,1.32,.39,vest)
-    part(s*.52,4.82,-1.03,.24,.37,.08,0xffefd2)
-   }
-   part(0,4.44,0,1.39,1.75,.99,coat)
-   part(0,4.62,.37,1.36,1.49,.82,vest)
-   part(0,3.84,-.18,1.41,.19,1.01,navy)
-   part(0,6.43,-.12,.84,1.07,.86,skin)
-   part(0,6.75,.24,.9,.94,.75,0x3a2821)
-   part(0,6.45,-.92,.83,.23,.16,navy)
-   part(0,7.17,-.13,1,.61,1,cap)
-   part(0,7.05,-.86,.93,.11,.91,cap)
-  }
-  if(role==='dj'){
-   person(0,0,-1,0x252336,0x282336,0xcc875b,0x201927,0)
-   for(let s of [-1,1])add(.91*s,6.58,0,.31,.59,.53,0x65eced)
-   return
-  }
-  if(role==='tug'){
-   person(-12,-102,-1,navy,0xf57520,0xbe8257,0xffbc2e,10)
-   person(13.6,-119,1,0xe4a627,0xff6821,0x955839,white,10)
-   return
-  }
-  if(role==='fishing'){
-   person(-6,6,1,0xe4aa26,0xf47419,0xba7952,navy,8)
-   person(5,30,-1,navy,0xe7661f,0xebac79,0xfbb935,8)
-   return
-  }
-  if(role==='yacht'){
-   person(8,62,-1,white,0x41789b,0x985635,white,11)
-   person(-7,43,-1,white,0xad4739,0xf0af82,navy,21.6)
-   person(10,38,-1,0x28787c,white,0xbd774e,white,21.6)
-   return
-  }
-  person(-3,-10,1,0x29496a,0xef662b,0xb77a50,0xffe4b3)
-  person(3,14,-1,0xe5e3cc,sail?0x167f85:0xe8462e,0xe4aa74,0xb93428)
-  if(sail)person(4,-13,1,0x1b6773,0xffbc37,0x905738,navy)
- })
+// Shared by the live boats and the telephoto camera.
+// Deck coordinates, facing, clothing and activity for each crew member.
+function deckCrew(sail,role='',surface){
+ if(role==='dj')return crewRig([[0,0,0,PI,0x252336,0x282336,0xcc875b,0x201927,'mix']])
+ if(role==='tug')return crewRig([
+  [-12,10,-102,2.56,navy,0xf57520,0xbe8257,0xffbc2e,'watch'],
+  [13.6,10,-119,-.6,0xe4a627,0xff6821,0x955839,white,'strap']
+ ])
+ if(role==='fishing'||role==='crab')return crewRig([
+  [-6,8,6,.92,0xe4aa26,0xf47419,0xba7952,navy,'strap'],
+  role==='crab'?[6,8,32,-1.6,0xf9a433,0xd75b24,0xba825e,navy,'haul']:
+   [5,8,30,-2.67,navy,0xe7661f,0xebac79,0xfbb935,'haul']
+ ],surface)
+ if(role==='yacht')return crewRig([
+  [8,11,62,-2.2,white,0x41789b,0x985635,white,'watch'],
+  [-7,21.6,43,2.16,white,0xad4739,0xf0af82,navy,'strap'],
+  [10,21.6,38,-1.62,0x28787c,white,0xbd774e,white,'watch']
+ ])
+ const people=[
+  [-3,6.2,-10,.55,0x29496a,0xef662b,0xb77a50,0xffe4b3,'watch'],
+  [3,6.2,14,-2.24,0xe5e3cc,sail?0x167f85:0xe8462e,0xe4aa74,0xb93428,'strap']
+ ]
+ if(sail)people.push([4,6.38,-13,-.37,0x1b6773,0xffbc37,0x905738,navy,'cap'])
+ return crewRig(people,surface)
 }
 // Bake the hull, deckhouses and rigging into one vertex-colour mesh.
 // Coordinates are local to the vessel. The bow faces negative Z.
@@ -5118,6 +5117,7 @@ function partyDeck(body){
   const fade=smooth(.45,1,night)
   const clock=audio?.state==='running'&&!muted?audio.currentTime:time
   dance(clock)
+  dj.userData.pose(clock)
   dj.rotation.z=.095*sin(2*PI*clock);dj.rotation.x=.07*cos(4*PI*clock)
   for(const {side,beam,halo,led} of beams){
    const pulse=.5+.5*cos(clock*4*PI+side*.34)
@@ -5129,7 +5129,7 @@ function partyDeck(body){
   }
  }
 }
-function coastalVessel(yacht){
+function coastalVessel(yacht,role='fishing'){
  const body=new T.Group(),{tier,tube,bridge,cap,mesh}=shipyard()
  const L=yacht?81:41,W=yacht?16:12,H=yacht?11:8,steel=0xb6c6cc,teak=0xbb8856,ink=0x132939
  const hull=(y,k,l)=>[[-.86,.89],[-1,.56],[-1,-.38],[-.81,-.66],[-.4,-.9],[0,-1],[.4,-.9],[.81,-.66],[1,-.38],[1,.56],[.86,.89]].map(([x,z])=>[x*k*W,y+max(0,-z-.56)*y*.68,z*L*l])
@@ -5244,7 +5244,7 @@ function coastalVessel(yacht){
  lightWindows(vessel.geometry,vessel.material)
  if(yacht)partyDeck(body)
  else bindLivery(body,vessel,liveries.fishing)
- body.add(vessel,deckCrew(false,yacht?'yacht':'fishing'))
+ body.add(vessel,deckCrew(false,yacht?'yacht':role,deckSurface(last)))
  return body
 }
 function smallCraft(sail,race=-1){
@@ -5347,7 +5347,7 @@ function smallCraft(sail,race=-1){
  const hull=mesh();lightWindows(hull.geometry,hull.material)
  bindLivery(craft,hull,sail?liveries.sail:liveries.motor)
  if(sail)windMotion(hull.material,"mainsail")
- const crew=deckCrew(sail);crew.name='Crew'
+ const crew=deckCrew(sail,'',deckSurface(last))
  craft.add(hull,crew)
  if(!sail){
   const scanner=shipyard()
@@ -5581,7 +5581,8 @@ function createCraft([kind,u,v,bearing,cruise,start,end,path,model]){
  S.add(body)
  const wake=craftWake(kind,tug,length,width)
  S.add(wake)
- return {kind,body,path,racer,station,swimmers:yacht?swimParty():null,wake,u,v,bearing,cruise,start,end,started:false,pace:0,q:start,heading:0,length,width}
+ const crew=body.children.find(child=>child.name==='Crew')
+ return {kind,body,crew,path,racer,station,swimmers:yacht?swimParty():null,wake,u,v,bearing,cruise,start,end,started:false,pace:0,q:start,heading:0,length,width}
 }
 const traffic=R?lanes.map(createCraft):[]
 // The patrol follows an inner circuit in the Strait, independent of the
@@ -9871,8 +9872,16 @@ function renderScene(dt=0,shooting=false,target=null,rainDt=dt){
  if(graphicsLost)return
  if(!R){overhead();if(harbour.hidden)revealHarbour();return}
  let dx=sin(yaw),dz=-cos(yaw)
+ const clock=t+(photoOrbit?.motion||0)
+ function animateCrew(body,crew){
+  if(!crew?.visible)return
+  const distance=body.position.distanceToSquared(boat.position)
+  if(distance>1600**2&&!photoOrbit)return
+  crew.userData.pose(clock,body.rotation.z,body.rotation.x,distance<780**2?clock-hornAt:10)
+ }
+ if(trouble.body.visible)animateCrew(trouble.body,trouble.body.getObjectByName('Crew'))
  for(const ship of traffic)if(ship.body.visible){
-  const clock=t+(photoOrbit?.motion||0)
+  animateCrew(ship.body,ship.crew)
   if(ship.swimmers)ship.body.userData.party(clock)
   ship.body.userData.haul?.(clock)
   if(ship.body.userData.scanner)ship.body.userData.scanner.rotation.y=clock*1.75

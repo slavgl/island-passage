@@ -418,8 +418,8 @@ function tallShip(){
    triangle(edge(j/8),edge((j+1)/8),tip,col)
   }
  }
- const crew=deckCrew(true)
- crew.position.y=1.55
+ const surface=deckSurface(last)
+ const crew=deckCrew(true,'schooner',(x,z,y)=>max(surface(x,z,y),abs(x)<=5&&z< -4&&z> -20?9.5:0))
  const schooner=mesh();windMotion(schooner.material,"gaff")
  bindLivery(group,schooner,liveries.schooner)
  group.add(schooner,crew)

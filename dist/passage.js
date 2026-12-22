@@ -24,7 +24,7 @@ function passageShip(kind){
    tube([x,6,-32],[0,68,0],.11,ink);tube([x,6,24],[0,68,0],.1,ink)
    tube([x,6,-33],[x,6,-38],.18,rail)
    for(let i=-31;i<-13;i+=2)tube([-10,5.8,i],[10,5.8,i],.12,rail)
-   crowd.push([x,6,12*s],[x,6,29])
+   crowd.push([s*12.24,6,12*s],[s*12.24,6,29])
   }
   tier(4.7,1.5,11,-16,34,white);tier(6.2,.16,8,13,33,teak)
   tier(6.2,3,9,-13,13,white,1);tier(9.2,3.7,8,-12,13,glass,1.4)
@@ -81,7 +81,8 @@ function passageShip(kind){
     for(let z=-111;z<138;z+=12){
      tier(82.6,1,2,z,z+7,z%8===1?white:sea,0,s*22)
      tier(83.6,1.5,2,z+5,z+7,sea,.3,s*22)
-     crowd.push([s*28,82.5,z])
+     // Leave open stretches between couples at the promenade rail.
+     if((z+111)%60===12)crowd.push([s*28,82.5,z],[s*28,82.5,z+5])
     }
     for(let y of [36,82.6])lamps.tube([s*31.2,y,-130],[s*31.2,y,148],.61,sea)
    }
@@ -147,20 +148,20 @@ function passageShip(kind){
  const shell=yard.mesh()
  lightWindows(shell.geometry,shell.material)
  body.add(shell)
- if(crowd.length)body.add(figure(add=>crowd.forEach(([x,y,z],i)=>{
+ if(cat)body.add(crewRig(crowd.map(([x,y,z],i)=>[
+  x,y,z,-Math.sign(x)*(i%2?2.24:.8),[orange,ink,sea,white][i],i%2?sea:ink,
+  i%3?0xd29a70:0x965c40,i%2?white:navy,i%2?'strap':'watch'
+ ])))
+ else if(crowd.length)body.add(crewRig(crowd.map(([x,y,z],i)=>{
   const coat=[orange,ink,sea,white][i%4]
-  for(let j of [-1,1]){
-   add(x,y+1.27,z+j*.45,.51,1.38,.38,ink)
-   add(x+.34*Math.sign(x),y+3.67,z+j*.95,.4,1.25,.38,coat,.38*Math.sign(x))
-  }
-  add(x,y+3.72,z,.86,1.53,1,coat)
-  add(x,y+5.8,z,.86,.96,.89,i%3?0xd29a70:0x965c40)
+  return [x,y,z,-Math.sign(x)*(i%2?.69:2.43),coat,coat,i%3?0xd29a70:0x965c40,
+   [white,sea,ink,orange][i%4],i%3?'watch':'cap']
  })))
  return body
 }
 
 function boardGroup(){
- const body=new T.Group(),boards=Array.from({length:3},()=>paddleboard())
+ const body=new T.Group(),boards=Array.from({length:3},(_,i)=>paddleboard(i))
  body.add(...boards)
  body.userData.repaint=()=>{
   boards[2].visible=Math.random()<.53
@@ -432,7 +433,7 @@ function diveCharter(){
 }
 
 function crabber(){
- const boat=coastalVessel(false),kit=shipyard(),ink=0x223333,rope=0xd6ac6a
+ const boat=coastalVessel(false,'crab'),kit=shipyard(),ink=0x223333,rope=0xd6ac6a
  const trap=shipyard()
  for(let i=0;i<16;i++){
   const point=(j,y,r=4)=>[r*sin(j*PI/8),y,r*cos(j*PI/8)]
@@ -456,24 +457,12 @@ function crabber(){
   kit.tube([x,9,36],[x,13,36],1.25,i%2?white:0xff6b23,9)
   kit.tube([x,10,36],[x,11,36],1.32,navy,9)
  }
- const hand=figure(add=>{
-  for(let s of [-1,1]){
-   add(s*.64,1.9,0,.64,2,.7,navy)
-   add(s*1.49,5,1.39,.52,.61,1.94,0xf9a433)
-   add(s*1.49,5,3,.59,.55,.7,0x325858)
-  }
-  add(0,4.8,0,1.58,2.13,1.05,0xf9a433)
-  add(0,7.4,0,1.09,1.17,1.02,0xba825e)
-  add(0,8.16,0,1.2,.7,1.21,navy)
- })
- hand.position.set(6,8.4,32);hand.rotation.order='YXZ';hand.rotation.y=1.6
- boat.add(kit.mesh(),pot,cable,hand)
+ boat.add(kit.mesh(),pot,cable)
  boat.userData.stroke=time=>{
   const phase=time%18,lift=smooth(1,8,phase)-smooth(11,17,phase)
   const h=-6+18*lift
   pot.position.set(20,h,31);pot.rotation.y=.27*sin(time)
   cable.position.set(20,h+5,31);cable.scale.y=23-h
-  hand.rotation.x=.14+.17*lift+.1*sin(time*3)
  }
  return boat
 }
@@ -483,4 +472,203 @@ function raceLane(index,outer){
  const [u,v]=outer?[11100,-17300]:[6700,-12800]
  const offset=(index-1.5)*86
  return ['Sailing regatta',u+offset,v-offset,PI/4,32+index,-1370+index*78,1420]
+}
+
+// Use the same triangle fan as shipyard.cap. Sample once in vessel space
+// so each boot stays on the deck through roll, pitch and weight shifts.
+function deckSurface(ring){
+ return (x,z,base)=>{
+  const [a,h,b]=ring[0]
+  for(let i=2;i<ring.length;i++){
+   const [u,y,v]=ring[i-1],[m,k,n]=ring[i]
+   const det=(u-a)*(n-b)-(v-b)*(m-a)
+   if(abs(det)<1e-7)continue
+   const f=((x-a)*(n-b)-(z-b)*(m-a))/det
+   const g=((u-a)*(z-b)-(v-b)*(x-a))/det
+   if(f>=-1e-6&&g>=-1e-6&&f+g<=1.000001)return h+f*(y-h)+g*(k-h)
+  }
+  return base
+ }
+}
+// Head-local pieces are built once. Negative Z is the face.
+function hairShape(style,covered){
+ const pieces=[],add=(...p)=>pieces.push(p)
+ add(0,.22,.28,.86,.77,.71)
+ if(!covered)add(0,.68,.03,.88,style==='crop'?.37:.51,.87)
+ if(style==='curls'){
+  for(let i=0;i<9;i++){
+   const a=i*2*PI/9
+   if(covered&&cos(a)<-.2)continue
+   add(.71*sin(a),covered?-.12:.65+.16*sin(3*a),.71*cos(a),.39,.39,.39)
+  }
+ }else if(style==='swept'&&!covered){
+  add(-.22,.76,-.49,.69,.36,.47)
+  add(.48,.61,-.43,.39,.31,.43)
+ }else if(style==='bob'){
+  add(0,-.22,.53,1.02,1.02,.6)
+  for(const side of [-1,1])add(side*.79,-.16,.06,.25,.95,.68)
+ }else if(style==='bun'){
+  add(0,covered?.05:.75,.89,.55,.56,.55)
+ }else if(style==='pony'){
+  add(0,.03,.96,.43,.46,.53)
+  add(0,-.69,1.25,.34,.92,.37)
+ }
+ return pieces
+}
+// One instanced mesh per crew. Feet stay in deck space, while the hips,
+// chest and head have separate pivots. Each hand follows its own forearm.
+function crewRig(people,surface=(x,z,y)=>y){
+ const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*56)
+ mesh.name='Crew'
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ const deck=new T.Matrix4(),chest=new T.Matrix4(),head=new T.Matrix4()
+ const matrix=new T.Matrix4(),angles=new T.Euler(),rotation=new T.Quaternion()
+ const centre=new V(),axis=new V(),scale=new V(),up=new V(0,1,0),tint=new T.Color()
+ const hip=new V(),knee=new V(),ankle=new V(),shoulder=new V(),elbow=new V(),wrist=new V()
+ // Pick a wardrobe once, independent of animation and camera changes.
+ const first=Math.floor(Math.random()*4)
+ const glassesSlot=Math.floor(Math.random()*5)
+ const offset=Math.floor(Math.random()*6)
+ const wardrobe=people.map((p,i)=>{
+  const task=p[8]
+  const kind=task==='cap'?4:task==='mix'?3:task==='haul'?1:(first+i)%4
+  // Alternate crew assignments independently of who is working the gear.
+  const woman=(offset+i)%2===0
+  const height=(woman?.94:.99)+.05*sin(mesh.id+3*i)
+  const build=(woman?.89:1)+.058*cos(mesh.id+i*2.53)
+  const style=['pony','crop','bob','swept','bun','curls'][(offset+i)%6]
+  const locks=hairShape(style,kind!==0&&kind!==3)
+  const [x,y,z,facing]=p
+  const feet=[-1,1].map(side=>{
+   const u=side*.77*build,v=side*.31-.19
+   return surface(x+u*cos(facing)+v*sin(facing),z-u*sin(facing)+v*cos(facing),y)
+  })
+  return {feet,kind,locks,woman,height,build,hair:[0x302120,0x63352a,0x302522,0xba8043,0x766456][(mesh.id+i)%5],
+   shades:i%5===glassesSlot}
+ })
+ const sides=[-1,1],seed=mesh.id*1.793
+ let n,initial=true
+ function put(parent,colour){
+  mesh.setMatrixAt(n,matrix.premultiply(parent))
+  if(initial)mesh.setColorAt(n,tint.setHex(colour))
+  n++
+ }
+ function part(parent,x,y,z,w,h,d,colour){
+  matrix.makeScale(w,h,d).setPosition(x,y,z)
+  put(parent,colour)
+ }
+ function limb(parent,a,b,r,colour){
+  axis.subVectors(b,a)
+  const length=axis.length()
+  rotation.setFromUnitVectors(up,axis.multiplyScalar(1/length))
+  matrix.compose(centre.lerpVectors(a,b,.5),rotation,scale.set(r,length*.5+r*.56,r))
+  put(parent,colour)
+ }
+ function pose(time,roll=0,pitch=0,hornAge=10){
+  n=0
+  for(let i=0;i<people.length;i++){
+   const [x,y,z,facing,coat,vest,skin,cap,task]=people[i]
+   const phase=seed+4.71*i,clock=time*(.92+.09*cos(phase))+phase
+   const dj=task==='mix',work=task==='haul'
+   const side=i%2?1:-1
+   const breath=sin(clock*1.78),shift=.15*sin(clock*.87)+.06*sin(clock*.37)
+   const glance=smooth(.35,.88,sin(clock*.69))
+   const greet=task==='watch'&&i===0?smooth(.38,1,hornAge)*(1-smooth(2,2.72,hornAge)):0
+   const check=(1-greet)*smooth(.54,.96,cos(clock*.51))
+   const brim=task==='cap'?smooth(.895,.991,sin(clock*.48)):0
+   const pull=work?.5-.5*cos(2*PI*(time%18)/9):0
+   const lean=.03+.16*check+.21*pull+.023*breath-.5*pitch
+   const {feet,kind,hair,shades,locks,woman,height,build}=wardrobe[i]
+   const floor=(feet[0]+feet[1])*.5
+   deck.makeRotationY(facing).scale(scale.set(build,height,1)).setPosition(x,floor,z)
+   chest.makeRotationFromEuler(angles.set(-lean,.19*side*glance-.1*check,-shift*.21-.55*roll,'YXZ'))
+   chest.setPosition(shift,3.27+.035*breath-.11*pull,0).premultiply(deck)
+   for(const s of sides){
+    hip.set(shift+s*.48,3.33-.09*pull,0)
+    const sole=(feet[s<0?0:1]-floor)/height
+    ankle.set(s*.77,sole+.46,s*.31)
+    knee.lerpVectors(hip,ankle,.49);knee.z-=.19+.43*pull+.1*s*sin(clock*.87)
+    limb(deck,hip,knee,.51,0x263646);limb(deck,knee,ankle,.4,0x263646)
+    part(deck,ankle.x,sole+.37,ankle.z-.19,.48,.33,.84,0x20262b)
+    part(deck,ankle.x,sole+.12,ankle.z-.19,.51,.12,.88,0x131b21)
+   }
+   part(chest,0,1,0,woman?1.14:1.22,1.57,.87,coat)
+   part(chest,0,-.18,0,woman?1.13:1.01,.62,.82,0x263646)
+   part(chest,0,1.18,.33,1.25,1.34,.68,vest)
+   part(chest,0,2.42,0,.49,.62,.49,skin)
+   for(const s of sides){
+    part(chest,s*.55,1.12,-.61,.51,1.23,.42,vest)
+    if(vest!==coat)part(chest,s*.55,1.72,-.97,.27,.105,.07,0xffefd2)
+    shoulder.set(s*1.1,1.86,0)
+    const reach=dj?.54+.13*sin(4*time+s):work?.45*pull:0
+    const strap=task==='strap'&&s===side?.84+.12*sin(clock):s===-side?check:0
+    const wave=s===side?greet:0,adjust=s===side?brim:0
+    const outward=.18+.08*s*shift+.11*strap+1.14*wave
+    const forward=reach+.05*sin(clock*1.27+s)-.09*strap+1.89*adjust
+    elbow.set(s*sin(outward),-cos(outward)*cos(forward),-cos(outward)*sin(forward))
+    elbow.multiplyScalar(1.52).add(shoulder)
+    // Flex toward the jacket strap, or reach down to the mixing desk.
+    const bend=dj?1.43+.1*cos(3*time+s):work?.68+.54*pull:
+      .35+.09*sin(clock*1.36+s)+1.86*strap+2.46*adjust+wave*(2.51+.1*cos(time*9))
+    const inward=.33+.42*strap+.09*sin(clock+s)
+    wrist.set(-s*sin(bend)*sin(inward),-cos(bend),-sin(bend)*cos(inward))
+    if(wave)wrist.x+=wave*s*(.26+.24*sin(hornAge*10))
+    wrist.setLength(1.43).add(elbow)
+    if(adjust){
+     // Bring the hand to the moving brim, bending the elbow outwards.
+     wrist.lerp(centre.set(s*.64,3.55,-1.28),adjust)
+     elbow.lerp(centre.set(s*1.37,2.12,-1.48),adjust)
+    }
+    limb(chest,shoulder,elbow,.42,coat)
+    limb(chest,elbow,wrist,.35,coat)
+    part(chest,elbow.x,elbow.y,elbow.z,.37,.37,.37,coat)
+    part(chest,wrist.x,wrist.y,wrist.z,.31,.39,.34,work?0x29424d:skin)
+   }
+   part(chest,0,.37,-.08,1.26,.16,.99,navy)
+   head.makeRotationFromEuler(angles.set(-.07-.31*check-.19*pull+.058*sin(clock*1.3),
+    side*(.58*glance+.12*sin(clock*.81)),.055*cos(clock*.9)-.25*roll,'YXZ'))
+   head.setPosition(0,3.11,-.06).premultiply(chest)
+   part(head,0,0,0,.82,1,.83,skin)
+   if(!woman&&i%3===0)part(head,0,-.55,-.16,.75,.52,.59,hair)
+   for(const p of locks)part(head,p[0],p[1],p[2],p[3],p[4],p[5],hair)
+   part(head,0,-.08,-.79,.15,.19,.18,skin)
+   const sun=shades?smooth(.42,.86,weather.dusk.value):0
+   const blink=1-.89*smooth(.995,1,cos(clock*1.46+.37*sin(clock*.81)))
+   for(const s of sides){
+    part(head,s*.31,.105,-.757,.093,.096*blink,.067,0x292326)
+    part(head,s*.31,.29,-.722,.16,.044,.056,hair)
+    part(head,s*.81,0,.01,dj?.3:.13,dj?.54:.23,dj?.53:.17,dj?0x65eced:skin)
+    if(shades){
+     // Retract the complete frame into the head as the sunlight fades.
+     part(head,s*.355*sun,.11,-.81*sun,.36,.2,.095,navy)
+     limb(head,shoulder.set(s*.64*sun,.14,-.76*sun),elbow.set(s*.82*sun,.16,0),.057,navy)
+    }
+   }
+   if(shades)part(head,0,.12,-.86*sun,.24,.047,.05,navy)
+   part(head,0,-.45,-.73,.17,woman?.055:.037,.047,0x864939)
+   if(woman)for(const s of sides)part(head,s*.83,-.2,0,.073,.088,.071,0xebc583)
+   if(kind===4){
+    part(head,0,.73,0,.97,.54,.96,cap)
+    part(head,0,.62,-.82,.9,.1,.84,cap)
+    part(head,0,.86,-.88,.18,.14,.042,white)
+   }else if(kind===1){
+    // Ribbed watch cap and folded cuff.
+    part(head,0,.87,.1,.95,.78,.96,cap)
+    part(head,0,.58,0,1.02,.32,1.03,cap)
+    part(head,0,.66,.01,1.025,.064,1.034,vest)
+   }else if(kind===2){
+    part(head,0,.86,0,.93,.54,.93,0xe0c492)
+    part(head,0,.71,0,.96,.21,.96,cap)
+    part(head,0,.61,0,1.47,.105,1.52,0xf2deae)
+   }
+  }
+  mesh.count=n
+  mesh.instanceMatrix.needsUpdate=true
+  initial=false
+ }
+ pose(0)
+ mesh.computeBoundingSphere()
+ mesh.boundingSphere.radius+=3
+ mesh.userData.pose=pose
+ return mesh
 }
