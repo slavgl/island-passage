@@ -89,6 +89,12 @@ function waterfront([a,b,name,style]){
   for(let j=2;j<49;j+=4)tier(2.41,.1,3.9,j,j+.36,post,0,x)
   for(let j of [8,46])pile(x-3,j,6)
   dockBox(x,24,9,49)
+  // Rods face open water from the ends of the outer floating fingers.
+  if(i!==0){
+   const [u,v]=point(x,47)
+   const pose=new T.Matrix4().makeTranslation(u,-1.1,v).multiply(new T.Matrix4().makeRotationY(angle)).multiply(new T.Matrix4().makeTranslation(0,0,-16))
+   porches.push({pose,base:new V(u,0,v),key:abs(u*.73+v*.11)%1,dock:true})
+  }
   const side=i===1?-1:1,u=x+side*13
   const boatColor=i===0?0xc35127:i===1?0x215573:0x26756b
   const hull=(y,k)=>[[-4,9],[-6,16],[-5.8,25],[-4,32],[0,37],[4,32],[5.8,25],[6,16],[4,9]]
@@ -407,7 +413,21 @@ function tallShip(){
  const crew=deckCrew(true)
  crew.position.y=1.55
  const schooner=mesh();windMotion(schooner.material,"gaff")
+ bindLivery(group,schooner,liveries.schooner)
  group.add(schooner,crew)
+ // On festival sailings the schooner is dressed from bowsprit to stern.
+ const flags=shipyard(),silks=[0xcb493a,ivory,0xeeb94e,0x3b708c]
+ for(const [y,z,h,v,n] of [[16,-85,73,-26,13],[73,-26,85,11,7],[85,11,11,49,14]]){
+  const point=f=>[0,y+f*(h-y)-3*sin(PI*f),z+f*(v-z)]
+  for(let j=0;j<n;j++){
+   const a=point(j/n),b=point((j+1)/n),c=point((j+.72)/n)
+   flags.tube(a,b,.105,rope,4)
+   flags.triangle(a,c,[5.3,c[1]-2,c[2]+1.7],silks[(j+n)%4])
+  }
+ }
+ const pennants=group.userData.pennants=flags.mesh()
+ windMotion(pennants.material,'gaff')
+ pennants.visible=false;group.add(pennants)
  return group
 }
 function fishingGear(body){
@@ -807,8 +827,9 @@ function flexSkin(body,material){
   `)
  }
 }
-function killerWhale(smaller){
- const m=new T.Group(),yard=shipyard(),ink=0x0c161f
+function killerWhale(smaller,pale=false){
+ const variation=Math.random()*2-1
+ const m=new T.Group(),yard=shipyard(),ink=pale?0xb9bcb5:0x0c161f
  let last
  for(const [z,y,w,h] of [[-16,-.63,.06,.08],[-15.6,-.42,1.6,1.15],[-14.5,0,2.57,2.31],
  [-12,.23,3.21,3.29],[-9,.26,3.67,3.77],[-5,.17,4.03,4.23],[-1,0,3.95,4.26],
@@ -819,13 +840,16 @@ function killerWhale(smaller){
  }
  const skin=yard.mesh()
  skin.material.onBeforeCompile=shader=>{
+  shader.uniforms.marking={value:variation}
   shader.vertexShader='varying vec3 localSkin;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlocalSkin=position;')
-  shader.fragmentShader='varying vec3 localSkin;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.fragmentShader='uniform float marking;varying vec3 localSkin;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    float z=localSkin.z,y=localSkin.y;
    float eye=length(vec2((z+8.15)/2.62,(y-1.17-.19*(z+8.15)+.041*(z+8.15)*(z+8.15))/max(.2,.91+.072*(z+8.15))));
    float bib=-y-2.78+1.92*smoothstep(8.,16.,-z)+1.8*exp(-.084*(z-6.)*(z-6.));
-   float saddle=length(vec2((z-4.4+.6*(y-2.))/2.7,(y-3.74)/1.79));
+   float saddle=length(vec2((z-4.4+.6*(y-2.)+.63*marking)/(2.7+.55*marking),(y-3.74)/1.79));
+   saddle+=smoothstep(.1,.9,marking)*.46*exp(-2.*abs(z-4.3+.5*y));
+   eye*=1.+.13*marking;
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.216,.24),1.-smoothstep(.68,1.,saddle));
    float pale=max(1.-smoothstep(.93,1.,eye),smoothstep(-.09,.05,bib));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.96,.89),pale);
@@ -854,7 +878,7 @@ function killerWhale(smaller){
  const fins=shipyard()
  last=null
  for(const [y,z,w,d] of [[3,-.25,.88,3.5],[5,-.11,.62,2.04],[8,.24,.39,1.19],[11,.77,.24,.71],[13,1.41,.09,.18]]){
-  const next=Array.from({length:10},(_,i)=>[w*cos(i*PI/5),smaller?3+(y-3)*.6:y,z+d*sin(i*PI/5)+(smaller?(y-3)*.2:0)])
+  const next=Array.from({length:10},(_,i)=>[w*cos(i*PI/5),3+(y-3)*(smaller?.6:1)*(1+.13*variation),z+d*sin(i*PI/5)+(y-3)*((smaller?.2:0)+.11*variation)])
   if(last)fins.bridge(last,next,ink)
   last=next
  }
@@ -937,6 +961,18 @@ function marineMammal(kind){
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  geo.setIndex(indices);geo.computeVertexNormals()
+ // Individual pale fluke patches and narrow, swept dolphin flank blazes.
+ const pattern=Math.random()
+ const tint=geo.attributes.color
+ for(let j=0;j<tint.count;j++){
+  const x=abs(positions[j*3]),y=positions[j*3+1],z=positions[j*3+2]
+  const patch=small?(!porpoise&&x>1.51&&abs(y+.75-.072*z)<.39+pattern*.58):
+   z>14&&x>1&&sin(1.5*x+z+pattern*17)+cos(x*.72-z)>.95-pattern*1.2
+  if(patch){
+   shade.fromBufferAttribute(tint,j).lerp(pale,small?.53:.83)
+   tint.setXYZ(j,shade.r,shade.g,shade.b)
+  }
+ }
  const skin=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x566976,shininess:44})
  if(!small){
   skin.onBeforeCompile=shader=>{

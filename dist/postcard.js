@@ -82,11 +82,11 @@ const voyageCards=(()=>{
  }
  function clearFile(){
   if(url)URL.revokeObjectURL(url)
-  file=url=null;save.removeAttribute('href');share.hidden=true
+  file=url=null;save.removeAttribute('href');share.disabled=true
  }
  async function compose(pick){
   const id=++version
-  clearFile();status.textContent='Preparing postcard…'
+  clearFile();dialog.setAttribute('aria-busy','true')
   try{
    const image=new Image()
    if(!pick?.src&&!book.ferry)throw Error('Image unavailable')
@@ -100,14 +100,21 @@ const voyageCards=(()=>{
    url=URL.createObjectURL(blob);save.href=url
    file=new File([blob],save.download,{type:blob.type})
    const native=!!navigator.share&&!!navigator.canShare?.({files:[file]})
-   share.hidden=!native
+   share.hidden=!native;share.disabled=!native
    status.textContent=native?'':'Save the image to share it from your photos.'
   }catch{
    if(id===version)status.textContent='Could not create this postcard. Try another image.'
+  }finally{
+   if(id===version)dialog.removeAttribute('aria-busy')
   }
  }
  function open(record){
   book=record
+  // Reserve the final preview and action sizes before opening the dialog.
+  paper.width=1800;paper.height=1080
+  const probe=new File(['preview'],save.download,{type:'image/jpeg'})
+  share.hidden=!(navigator.share&&navigator.canShare?.({files:[probe]}))
+  status.textContent=share.hidden?'Save the image to share it from your photos.':''
   photo.replaceChildren()
   $('cardChoices').hidden=!book.photos.length
   showMenu(dialog)
@@ -128,7 +135,7 @@ const voyageCards=(()=>{
   photo.scrollTop=0;photo.firstChild.click()
  }
  $('closeCard').onclick=()=>dialog.close()
- dialog.onclose=()=>{version++;photo.replaceChildren();book=null;clearFile();paper.width=paper.height=1}
+ dialog.onclose=()=>{version++;dialog.removeAttribute('aria-busy');photo.replaceChildren();book=null;clearFile();paper.width=paper.height=1}
  share.onclick=async()=>{
   if(!file)return
   try{

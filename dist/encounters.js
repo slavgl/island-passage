@@ -73,7 +73,21 @@ function otterFamily(scene){
  pup.add(coat,head);scene.body.add(pup)
  const eye=new T.Matrix4()
  scene.pup=pup;pup.visible=false
- scene.cradle=clock=>{
+ // A ribbed scallop occasionally replaces the usual sea urchin.
+ const shell=scene.shell=figure(add=>{
+  add(0,.41,0,1.38,1.05,.32,0xe5a674)
+  for(let i=-7;i<=7;i++){
+   const a=i*.145
+   add(.88*sin(a),.95*cos(a)-.41,.16,.205,1.08,.23,i%2?0xd78964:0xffdda9,-a)
+  }
+  add(0,-.61,0,.74,.31,.4,0xb76546)
+ })
+ shell.visible=false;scene.body.add(shell)
+ scene.cradle=(clock,lift=0)=>{
+  if(shell.visible){
+   shell.position.set(1.08+1.21*lift,4.95+.85*lift,.24+.43*lift)
+   shell.rotation.set(-.33,.1,.12*sin(clock*1.6))
+  }
   pup.position.set(-.92,5.03+.09*sin(clock*2),.78)
   pup.rotation.z=.07+.045*sin(clock*2.4)
   head.rotation.set(.11*sin(clock*1.68),.39*sin(clock*.91),.14*cos(clock*1.72))
@@ -88,8 +102,9 @@ function otterFamily(scene){
  }
  scene.family=enabled=>{
   pup.visible=enabled
+  shell.visible=!enabled&&Math.random()<.26
   const m=scene.body.children[0],i=scene.paws[0],matrix=new T.Matrix4()
-  m.getMatrixAt(i,matrix);matrix.elements[13]=enabled?1:4.48
+  m.getMatrixAt(i,matrix);matrix.elements[13]=enabled||shell.visible?1:4.48
   m.setMatrixAt(i,matrix);m.instanceMatrix.needsUpdate=true
  }
 }
@@ -153,44 +168,109 @@ function workDeck(body){
   })
  }
 }
-function beachedHull(site){
- const scene=shoreScene(site,'Shipwreck',42,7,14,1050)
- const {body,angle}=scene,{tube,mesh,triangle}=shipyard()
- const wood=0x72553d,dark=0x392f28,salt=0xb9a585
+function beachedHull(site,variant){
+ const scene=shoreScene(site,'Shipwreck',44,11,14,1050)
+ const {body,angle}=scene,{tube,mesh,triangle,bridge,cap,tier}=shipyard()
+ const wood=0x95704d,dark=0x45332a,salt=0xd8c8a4,rope=0xb59866,iron=0x293738
+ const paint=[0x398888,0x59738c,0x984d39][variant]
  const rib=(x,h,s)=>[x,-4+h*22+.002*x*x,s*(3+10*h)*Math.sqrt(max(.01,1-(x/42)**2))]
+ const rail=(i,s)=>.88+.065*sin(i*1.6+s+variant)-(s>0&&i>5&&i<14?.39+.12*cos(i*2):0)
+ function line(a,b,sag,r,c,n=10){
+  let p=a
+  for(let j=1;j<=n;j++){
+   const f=j/n,q=a.map((v,k)=>v+(b[k]-v)*f)
+   q[1]-=4*f*(1-f)*sag
+   tube(p,q,r,c,5);p=q
+  }
+ }
+ function hoop(x,y,z,r,w,c,n=16){
+  const p=i=>[x+r*cos(i*2*PI/n),y+r*sin(i*2*PI/n),z]
+  for(let i=0;i<n;i++)tube(p(i),p(i+1),w,typeof c==='number'?c:c(i),6)
+ }
+ // Split strakes have a top face, inner skin and exposed end grain.
  for(let i=0;i<=20;i++){
   const x=-40+i*4
   for(const s of [-1,1]){
-   const top=.84+.13*sin(i*12.9+s)-(s>0&&i>5&&i<14?.39:0)
-   tube(rib(x,0,s),rib(x,top,s),.65,dark)
+   const top=rail(i,s)
+   tube(rib(x,0,s),rib(x,top,s),.7,dark)
+   if(i===20)continue
+   if(i<5||i>=14||s<0)tube(rib(x,top,s),rib(x+4,rail(i+1,s),s),.56,salt)
    for(let j=0;j<9;j++){
-    if(i===20||j/10>top||j>4&&sin(i*3.61+j*2)> .71)continue
-    const plank=(u,f)=>{const p=rib(u,f,s);p[2]+=s*.66;return p}
-    const a=plank(x,j*.1),b=plank(x+4,j*.1),c=plank(x+4,j*.1+.092),d=plank(x,j*.1+.092)
-    const tint=[wood,0x80624a,0x695949,0x826e56,0x574636][(Math.floor(i/4)+3*j)%5]
-    triangle(a,b,c,tint);triangle(a,c,d,tint)
+    const broken=j>3&&sin(i*3.61+j*2+variant)>.72
+    if(j/10>top||broken&&i%2)continue
+    const edge=(u,h)=>{
+     const p=rib(u,h,s),q=rib(u,h+.092,s)
+     if(broken&&u>x){p[0]-=1.6;q[0]-=.4}
+     return [p,q,[q[0],q[1],q[2]+s*.81],[p[0],p[1],p[2]+s*.81]]
+    }
+    const a=edge(x,j*.1),b=edge(x+4,j*.1)
+    const tint=[wood,0x80624a,0x695949,0xac8966,0x634b38][(Math.floor(i/4)+3*j)%5]
+    bridge(a,b,j===7?paint:j===8?salt:tint);cap(a,dark);cap(b,broken?salt:dark)
+    if(s>0&&j>=4&&i%2===0){
+     const p=rib(x+.44,j*.1+.045,s)
+     tube(p,[p[0],p[1],p[2]+.99],.155,iron,5)
+    }
    }
   }
-  if(i%3===0)tube(rib(x,.49,-1),rib(x,.49,1),.61,wood)
+  if(i%2===0)tube(rib(x,.49,-1),rib(x,.49,1),.64,wood)
  }
- tube([-8,0,0],[6,36,0],1.29,wood)
- tube([0,23,-1],[20,15,-1],.81,salt)
- tube([6,36,0],[-39,15,0],.16,dark)
- tube([6,36,0],[35,8,0],.16,dark)
- // Snapped rail, a length of slack rigging and low-water weed.
- for(let i=0;i<20;i++){
-  const x=-40+i*4
-  if(i<5||i>14)tube(rib(x,.87,1),rib(x+4,.87,1),.48,salt)
-  const cord=f=>[-35+41*f,16+20*f-7*sin(PI*f),4-4*f]
-  tube(cord(i/20),cord((i+1)/20),.13,0xb5a37d)
-  if(i%3)for(let j=0;j<4;j++){
-   const p=rib(x+.73*j,.35+.08*cos(i*3),1)
-   p[2]+=.87
-   tube(p,[p[0]+.37*sin(i),p[1]-2-3*cos(j*7)**2,p[2]+.45],.32,j%2?0x54592a:0x394928,4)
+ // The deck opens onto the bilge around a collapsed hatch.
+ for(let j=-4;j<=4;j++){
+  const w=35-j*j*.8
+  const row=(a,b,c)=>tier(7.6,.68,(b-a)/2,j*1.75-.83,j*1.75+.83,c,0,(a+b)/2)
+  row(-w,abs(j)<3?-11:w,j%2?wood:0xb08a62)
+  if(abs(j)<3)row(7+sin(j*8)*3,w,wood)
+ }
+ tube([-40,1,0],[40,1,0],1.1,dark)
+ tube([-20,8.6,7],[13,4,11],.63,salt)
+ tube([1,1,9],[18,12,7],.58,wood)
+ for(let j=0;j<5;j++)tube([-2+j*2,6+j,8],[0+j*2,7+j,4],.33,dark)
+ // Two old fishing boats and a dismasted wooden coaster.
+ if(variant!==1){
+  const roof=variant===2?18:22
+  for(let j=0;j<5;j++)tier(8.3+j*1.31,1.24,8,-5,5,j===3?paint:salt,0,-21)
+  for(let x=-29;x<=-13;x+=4)for(let s of [-1,1]){
+   if(variant===2&&s>0&&x===-21)continue
+   tube([x,14,s*5],[x+.54,roof,s*5],.36,wood,4)
+   if(x< -13&&s<0)tier(14.83,roof-15,1.95,-5.1,-4.9,0x203439,0,x+2)
+  }
+  tier(roof,.65,9,-6,6,paint,0,-20.5)
+  for(let j=0;j<7;j++)if(variant===0||j%3)tier(roof+.68,.4,1.25,-6,6,salt,0,-28+j*2.5)
+  tube([-26,roof+1,-2],[-27,roof+5,-2],1.12,iron,10)
+  tube([-27,roof+5,-2],[-27.1,roof+5.4,-2],1.44,dark,10)
+  hoop(-24,17,5.68,2.41,.54,i=>i%4?0xc45630:salt)
+  hoop(-16,11.7,5.12,1.18,.24,rope)
+  tube([-16,11.7,5],[-16,11.7,5.15],1.08,iron,12)
+ }else{
+  for(let s of [-1,1])tube([-27,8,s*4],[-30,22,s*4],.59,wood)
+  tube([-30,22,-5],[-30,22,5],.81,wood)
+  line([-30,22,4],[-2,11,7],5,.25,rope)
+  tube([-31,9,-4],[18,12,10],1.45,wood,9)
+ }
+ // Tapered broken spar, split crown, lashings and slack stays.
+ const tip=variant===2?[22,24,2]:variant===1?[-3,34,0]:[6,36,0]
+ const mast=f=>[-8+(tip[0]+8)*f,tip[1]*f,tip[2]*f]
+ for(let j=0;j<6;j++)tube(mast(j/6),mast((j+1)/6),1.4-.11*j,wood,10)
+ for(let j=-1;j<=1;j++)tube([tip[0]+j*.54,tip[1]-.5,tip[2]],[tip[0]+1+j*.91,tip[1]+2+j,tip[2]],.29,0xc59e70,4)
+ for(const h of [.32,.74,.94])for(let j=0;j<3;j++)tube(mast(h+j*.012),mast(h+j*.012+.009),1.59-h*.68,rope,9)
+ const boom=mast(.74)
+ tube(boom,[29,13,1],.76,wood)
+ line(tip,[29,13,1],3,.16,dark)
+ line(tip,[-39,15,-2],4,.15,dark)
+ line(tip,[35,15,5],6,.14,rope)
+ line(boom,[-16,9,9],6,.19,rope)
+ for(let j=0;j<3;j++)line(rib(20,.83,1),rib(32,.84,1),7+j*.7,.17,rope)
+ // Tangled weed and pale barnacle colonies at the high-water mark.
+ for(let i=0;i<44;i++){
+  const x=-37+i*1.68,p=rib(x,.36+.08*cos(i*3),1)
+  p[2]+=1
+  if(i%3)tube(p,[x+.6*sin(i),p[1]-2-3*cos(i*7)**2,p[2]+.45],.29,i%2?0x757134:0x415126,4)
+  if(i%4===0)for(let j=0;j<7;j++){
+   const a=[x+.8*sin(j*7),p[1]+.63*cos(j*5),p[2]-.35]
+   tube(a,[a[0],a[1]+.15,a[2]+.54],.14+.13*(j%3),j%2?salt:0x948871,5)
   }
  }
- for(let r=0;r<7;r++)tube([-8+r*.12,6+r*.38,0],[-7.86+r*.12,6.39+r*.38,0],1.51,0xae9874,10)
- const hull=mesh();hull.rotation.set(.27,0,-.13)
+ const hull=mesh();hull.rotation.set(.23,0,variant===1 ? .072 : -.11)
  hull.material.onBeforeCompile=shader=>{
   shader.uniforms.grain={value:grain}
   shader.vertexShader='varying vec3 timber;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n timber=position;')
@@ -199,7 +279,9 @@ function beachedHull(site){
    vec2 st=vec2(timber.x+timber.z,timber.y+.08*sin(timber.x*.37))/256.;
    vec2 fibres=texture2D(grain,st*vec2(.64,8.)).rg;
    float wet=1.-smoothstep(.6,7.,timber.y+fibres.g*1.37);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.067,.028),wet*.71);
+   float worn=smoothstep(.51,.76,texture2D(grain,st*vec2(2.,3.)).b*.7+fibres.g*.3);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.16,.09),worn*.62);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.067,.028),wet*.65);
    diffuseColor.rgb*=(.47+.97*fibres.x)*(1.-.58*smoothstep(.69,.91,fibres.y));
   `)
  }
@@ -242,6 +324,7 @@ function fishingBear(site){
 // Find low open banks off the sailing line. Do not cut a cove into the coast.
 function coastalFinds(){
  const goals=[[-5100,7650,true],[-5500,6200,false],[1100,300,true],[2570,-7000,false],[0,-4000,true]]
+ let variant=0
  for(const [x,z,wreck] of goals){
   let best=1750,site
   for(const [a,b] of shores){
@@ -258,7 +341,8 @@ function coastalFinds(){
    })))continue
    best=d;site=[u,v]
   }
-  if(site)(wreck?beachedHull:fishingBear)(site)
+  if(site&&wreck)beachedHull(site,variant++)
+  else if(site)fishingBear(site)
  }
 }
 // A shared broad light field keeps shade aligned across the bank and sea.

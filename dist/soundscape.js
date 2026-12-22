@@ -65,7 +65,8 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
  function party(pan,gain,now){
   if(now<nextParty||weather.night.value<.5)return
   const step=beat++%16,hz=[110,82.41,98,73.42][step>>2]
-  nextParty=now+.5
+  nextParty=(Math.floor(now*2+.5)+1)*.5
+  gain*=1.28
   call(0,pan,[1,.32],gain*.066,[[0,0,154],[.009,1,102],[.145,0,48]])
   call(.055,pan,[1,.66,.23],gain*.04,[[0,0,hz],[.036,1,hz],[.32,0,hz]])
   call(.25,pan,null,gain*.027,[[0,0,1400],[.009,1,1800],[.091,0,1150]])

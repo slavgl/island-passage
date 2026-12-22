@@ -42,6 +42,7 @@ const voyageShelf=(()=>{
   if(!h.length||l.elapsed-h.at(-1).elapsed>=.25){
    const {elapsed,metres,closeCalls,delay,credit,entry,events,helped,requests,pass}=l
    h.push({x,z,yaw,leg,contacts,tidePhase,nightTime,elapsed,metres,closeCalls,delay,credit,entry,
+    rescue:rescuing()?[trouble.body.position.x,trouble.body.position.z,trouble.heading,incident.transfer]:null,
     events,helped,requests,pass:pass&&{...pass},length:l.path.length,
     traffic:traffic.map(ship=>[ship,ship.q,ship.started,ship.u,ship.v])})
    while(h.length>1&&h[1].elapsed<=elapsed-15)h.shift()
@@ -62,6 +63,13 @@ const voyageShelf=(()=>{
    started:false,history:[],ferry:null,card:null,saveAt:elapsed+10})
   l.path.length=r.length
   Object.assign(l.voyage,{finished:false,hidden:false,cleared:r.leg-1,approaching:false,nextProgress:elapsed+60})
+  if(r.rescue){
+   const [a,b,heading,transfer]=r.rescue
+   trouble.body.position.set(a,0,b);trouble.heading=heading
+   trouble.body.visible=trouble.body.getObjectByName('Crew').visible=true
+   floatCraft(trouble,t)
+   incident={ship:trouble,start:t,end:Infinity,transfer}
+  }
   restore(r)
   voyageEvent('voyage-rewind',{duration:Math.round(seconds)})
   sample();save()
@@ -182,7 +190,6 @@ const voyageShelf=(()=>{
  $('savedReplay').onclick=()=>launch(selected)
  $('savedCard').onclick=()=>voyageCards.open(selected)
  $('makeCard').onclick=()=>voyageCards.open(logbook.card)
- $('lostJournal').onclick=()=>showJournal()
  const away=()=>{if(!opening&&!failed&&!secured&&!logbook.waitingForPower)save()}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)away()})
  window.addEventListener('pagehide',away)
