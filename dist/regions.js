@@ -564,7 +564,7 @@ function syncSeaLife(uniforms){
   if(animal.dove||!animal.body.visible||count>=uniforms.divers.value.length)continue
   const p=animal.body.position
   const depth=max(0,-p.y),air=max(0,p.y)
-  const silhouette=(1-smooth(10,32,depth))*(1-smooth(0,9,air))
+  const silhouette=(1-smooth(13,36,depth))*(1-smooth(0,9,air))
   const dolphin=animal.kind==='dolphin'
   const trail=(1-smooth(4,23,depth))*(1-smooth(1,dolphin?26:14,air))
   if(!silhouette&&!trail)continue
@@ -824,6 +824,23 @@ function flexSkin(body,material){
  material.customProgramCacheKey=()=>key+'-spine'
  material.onBeforeCompile=shader=>{
   finish(shader)
+  shader.uniforms.wetSun=weather.lightDir
+  shader.uniforms.wetNight=weather.night
+  shader.uniforms.wetRain=weather.rainfall
+  shader.uniforms.rakeSeed={value:body.userData.rakeSeed??=Math.random()}
+  shader.vertexShader='varying vec3 flank;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n flank=position;')
+  shader.fragmentShader=`varying vec3 flank;uniform vec3 wetSun;uniform float wetNight,wetRain,rakeSeed;
+  `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 toEye=normalize(vViewPosition);
+   float mirror=max(0.,dot(reflect(-toEye,normal),mat3(viewMatrix)*wetSun));
+   float glaze=pow(mirror,58.)*.53+.048*pow(mirror,6.);
+   float line=flank.y+.25*flank.z+.17*sin(flank.z*.8)-rakeSeed;
+   float scratch=abs(line-clamp(floor(line/.18+.5),-1.,1.)*.18);
+   float scar=(1.-smoothstep(.014,.044+fwidth(line),scratch))*(1.-smoothstep(.27,1.6,abs(flank.z+4.-7.*rakeSeed)));
+   scar*=1.-smoothstep(.045,.19,fwidth(line));
+   outgoingLight+=vec3(.94,.96,1.)*(glaze*(1.-.82*wetRain)+.05*scar)*(1.-.81*wetNight);
+   #include <opaque_fragment>
+  `)
   shader.uniforms.spine={value:flex}
   shader.uniforms.flukeShape={value:body.userData.curl}
   shader.vertexShader=`

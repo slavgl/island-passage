@@ -201,11 +201,11 @@ for(let [original,fs] of land){
     trees.push([...point,h])
     // Keep the root of every sapling on this exact triangle. A short
     // displacement toward a random corner follows even steep slopes.
-    if(R&&forestRand()<.71){
+    if(R&&forestRand()<.94){
      const q=[a,b,c][Math.floor(forestRand()*3)]
      const f=min(.78,(12+forestRand()*16)/max(1,Math.hypot(q[0]-point[0],q[2]-point[2])))
      const [x,y,z]=point.map((v,i)=>v+(q[i]-v)*f)
-     if(y>19&&apronDistance(x,z)>12)trees.push([x,y,z,h*(.37+.43*forestRand()),true])
+     if(y>19&&apronDistance(x,z)>12)trees.push([x,y,z,h*(.43+.46*forestRand()),true])
     }
    }
   }
@@ -262,7 +262,23 @@ const weatherPresets={
 }
 // One sky per departure. Switching scenes and rewinding keep this composition.
 const skyPlan=new T.Vector4(0,0,0,0)
+// A single baked channel carries window spill across terrain and trees.
+const villageMap=R?new T.DataTexture(new Uint8Array(2048*2048),2048,2048,T.RedFormat):null
+function bakeVillageLight(){
+ const data=villageMap.image.data
+ for(const p of homeLights){
+  const u=p.x/32+1024,v=p.z/32+1024
+  for(let i=Math.floor(u)-3;i<=u+3;i++)for(let j=Math.floor(v)-3;j<=v+3;j++){
+   if(i<0||j<0||i>=2048||j>=2048)continue
+   const d=(i+.5-u)**2+(j+.5-v)**2,k=j*2048+i
+   data[k]=min(255,data[k]+Math.round(56*Math.exp(-d*.86)+6*Math.exp(-d*.23)))
+  }
+ }
+ villageMap.magFilter=T.LinearFilter;villageMap.minFilter=T.LinearMipmapLinearFilter
+ villageMap.generateMipmaps=true;villageMap.needsUpdate=true
+}
 const weather={
+ villageMap:{value:villageMap},
  skyPlan:{value:skyPlan},
  sheetLight:{value:0},aurora:{value:0},rainbow:{value:0},
  haze:{value:S.fog.color},density:{value:.000127},breeze:{value:.3},
@@ -433,7 +449,20 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   vec2 mid=spin*uv*2.13;
   float bank=texture2D(grain,uv).r*.58+texture2D(grain,mid).g*.42;
   float curls=texture2D(grain,spin*mid*2.12).b*.67+texture2D(grain,mid*4.72).r*.23+texture2D(grain,spin*mid*10.1).g*.10;
-  float mass=bank*.74+curls*.26;
+  // Taller, slower towers behind a wind-sheared lower deck. Sample
+  // along the sun vector to shadow hollows without marching a volume.
+  vec2 sunUV=normalize(lightDir.xz);
+  vec2 highUV=spin*uv*.73+drift*.39+.0016*warp;
+  vec2 curlUV=spin*mid*2.12;
+  float tower=texture2D(grain,highUV).r;
+  float billows=texture2D(grain,curlUV*2.8+.003*warp).g;
+  float mass=bank*.58+curls*.19+tower*.16+billows*.07;
+  float upSun=texture2D(grain,uv+.0016*sunUV).r*.58+
+     texture2D(grain,mid+spin*sunUV*.0034).g*.42;
+  float relief=clamp(.48+2.4*(bank-upSun)+.62*(billows-.5),0.,1.);
+  float shadow=smoothstep(.42,.76,texture2D(grain,highUV+spin*sunUV*.003).r);
+  float cotton=smoothstep(.525,.70,tower*.65+bank*.20+billows*.15);
+  mass+=.075*cotton*smoothstep(.07,.32,alt);
   float threshold=.64-clouds*.39;
   float cover=smoothstep(threshold,threshold+.155,mass);
   vec2 high=spin*sky*vec2(.004,.023+.005*skyPlan.y)-drift*.38;
@@ -450,6 +479,9 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   color=mix(color,bright,wisps*.31);
   vec3 lining=mix(shade,bright,contour*contour);
   lining+=glow*(.22+rim*.64)*pow(facing,21.)*(1.-rainfall);
+  lining*=.76+.56*relief-.19*shadow;
+  lining+=glow*rim*(.06+.28*relief)*(.21+.79*facing)*(1.-rainfall);
+  color=mix(color,mix(shade,bright,.23+.53*relief),cotton*.55);
   color=mix(color,lining,cover);
   float disc=1.-smoothstep(.019,.0215,length(dir-lightDir));
   color+=vec3(1.,.93,.59)*disc*1.7*(1.-.75*cover)*(1.-rainfall);
@@ -483,6 +515,9 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float warmth=clamp(.46*contour*contour+.42*back+.23*amber+.14*scud.y,0.,1.);
    vec3 bankLight=mix(bankShade,underside,warmth);
    bankLight+=vec3(.91,.37,.132)*edgeLight*(.105+.29*amber+.15*contour);
+   bankLight*=.79+.47*relief-.14*shadow;
+   bankLight+=underside*(.16+.21*amber)*edgeLight*relief;
+   twilight=mix(twilight,mix(bankShade,underside,.24+.39*relief),cotton*.35);
    twilight=mix(twilight,bankLight,massed*.81);
    twilight+=vec3(.9,.43,.098)*aureole*(1.-.55*massed);
    float radius=length((dir-lightDir)*vec3(1.,1.08,1.));
@@ -561,8 +596,19 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     vec3 tint=mix(vec3(.016,.41,.19),vec3(.235,.07,.39),smoothstep(.02,.19,h));
     dark+=tint*aurora*smoothstep(0.,.79,-dir.z)*veil*(.19+.85*rays.r*rays.g+.2*sin(u*83.+time));
    }
-   float cirrus=smoothstep(.55,.73,.56*mass+.44*veil);
+   // Diffuse harbour glow stays low over the settlements.
+   vec2 coastDir=normalize(dir.xz+vec2(.00001));
+   vec2 town=vec2(-4490.,11950.)-cameraPosition.xz;
+   float glowTown=pow(max(0.,dot(coastDir,normalize(town+.01))),10.)*(1.-smoothstep(3000.,11800.,length(town)));
+   dark+=vec3(.053,.021,.005)*glowTown*exp(-alt*11.);
+   // A distant aircraft beacon moves continuously across the sky.
+   float flight=weatherTime*.011+skyPlan.x*6.;
+   vec3 plane=normalize(vec3(sin(flight),.215+.043*cos(flight*4.),-cos(flight)));
+   float signal=pow(max(0.,cos(4.1*weatherTime)),22.);
+   dark+=vec3(1.,.21,.064)*(.07+.57*signal)*exp(-length(dir-plane)/max(.00041,pixel*.65));
+   float cirrus=smoothstep(.55,.73,.56*mass+.44*veil)+.18*cotton;
    float silver=4.*cirrus*(1.-cirrus)*exp(-5.4*r);
+   dark*=1.-.28*cirrus*smoothstep(.03,.16,r);
    dark+=vec3(.42,.64,1.)*(.03*silver+.004*cirrus)*smoothstep(.026,.09,r)*smoothstep(.01,.12,alt);
    // Anchor lunar north to the sky, independent of orbit, zoom and roll.
    // Composite the opaque disc over stars and halo to retain contrast.
@@ -758,6 +804,8 @@ const graniteGLSL=`
   barnacles*=.45+smoothstep(.36,.69,chips.g);
   float branch=abs(sin(p.x*.66+p.z*.43-p.y*.67+patchiness*3.));
   stone*=1.-.46*(1.-smoothstep(.025,.11,branch))*(1.-smoothstep(.1,.56,fwidth(branch)));
+  float mussels=smoothstep(.49,.67,patchiness+.22*(chips.g-.5))*(1.-smoothstep(1.,3.4,height));
+  stone=mix(stone,vec3(.022,.027,.044)+vec3(.058,.076,.087)*pow(chips.b,4.),mussels*.88);
   return mix(stone,vec3(.56,.53,.42),barnacles*(1.-smoothstep(2.7,5.7,height))*.75);
  }
  vec3 granite(vec3 base,vec3 p,vec3 chips,float warp){
@@ -787,10 +835,10 @@ const swashGLSL=`
 const ground=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 ground.onBeforeCompile=shader=>{
  shader.uniforms.grain={value:grain}
- shader.uniforms.canopy={value:canopy}
+ shader.uniforms.canopy={value:canopy};shader.uniforms.villageMap=weather.villageMap
  shader.uniforms.skyClock=weather.weatherTime;shader.uniforms.skyNight=weather.night;shader.uniforms.surfWind=weather.breeze;shader.uniforms.skyDusk=weather.dusk;shader.uniforms.skyLight=weather.lightDir
  shader.vertexShader='attribute float shoreType,village; varying float category,localGrass; varying vec3 site;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n site=position;category=shoreType;localGrass=village;')
- shader.fragmentShader=cloudField+graniteGLSL+swashGLSL+'uniform float skyClock,skyNight,surfWind,skyDusk;uniform vec3 skyLight;uniform sampler2D grain,canopy; varying float category,localGrass; varying vec3 site;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ shader.fragmentShader=cloudField+graniteGLSL+swashGLSL+'uniform float skyClock,skyNight,surfWind,skyDusk;uniform vec3 skyLight;uniform sampler2D grain,canopy,villageMap; varying float category,localGrass; varying vec3 site;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
  #include <color_fragment>
  vec2 uvRock=stoneUV(site);
  float rock=texture2D(grain,uvRock*.1).r*.5+texture2D(grain,uvRock*.38).g*.3+texture2D(grain,uvRock).b*.2;
@@ -834,7 +882,18 @@ ground.onBeforeCompile=shader=>{
  grass=mix(grass,vec3(.063,.133,.031)*(.36+rock+.38*chips.g),.69*cover);
  float meadow=(1.-smoothstep(.02,.31,canopyShade))*smoothstep(.43,.74,floorNoise.g+.24*patchiness);
  grass=mix(grass,vec3(.32,.258,.085)*(.42+.88*rock+.34*chips.g),meadow*.77);
- grass*=1.-.42*canopyShade;
+ // Moss hummocks, duff and exposed soil vary at a finer scale than
+ // the canopy mask. Keep fine contrast out of the distant hills.
+ float nearby=1.-smoothstep(300.,1150.,length(cameraPosition-site));
+ if(nearby>0.){
+  vec3 tufts=texture2D(grain,site.xz*.0016+.002*floorNoise.rg).rgb;
+  float soil=smoothstep(.48,.74,.55*tufts.r+.45*floorNoise.b+.16*canopyShade);
+  grass=mix(grass,vec3(.113,.075,.036)*(.47+.96*chips.g),soil*nearby*.75);
+  float humps=smoothstep(.39,.71,.6*tufts.g+.4*rock+.23*canopyShade);
+  grass=mix(grass,vec3(.088,.151,.043)*(.48+.81*tufts.b),nearby*humps*.76*(1.-meadow));
+  grass*=1.+nearby*(.51*(tufts.r-.5)+.45*(chips.g-.5));
+ }
+ grass*=1.-.53*canopyShade;
  float outcrop=smoothstep(.61,.84,.49*floorNoise.r+.35*rock+.84*(1.-slope)+.13*chips.b);
  grass=mix(grass,stone*(.72+.35*floorNoise.r),outcrop);
  float wrack=smoothstep(.51,.76,.58*floorNoise.g+.42*rock+.24*(chips.b-.5));
@@ -848,6 +907,8 @@ ground.onBeforeCompile=shader=>{
  diffuseColor.rgb=mix(diffuseColor.rgb,turf*vec3(1.24,.99,.78),.86*localGrass*smoothstep(.55,.9,slope));
  float sunPatch=1.-cloudCover(site.xz,skyClock);
  diffuseColor.rgb*=1.-.33*(1.-skyNight)*(1.-sunPatch);
+ diffuseColor.rgb+=vec3(.024,.051,.103)*skyNight*max(0.,dot(facet,skyLight))*(1.-canopyShade);
+ if(skyNight>.001)diffuseColor.rgb+=skyNight*vec3(.41,.13,.029)*texture2D(villageMap,site.xz/65536.+.5).r;
  diffuseColor.rgb+=skyDusk*sunPatch*smoothstep(94.,280.,site.y)*vec3(.063,.025,.014)*(1.-canopyShade);
  `)
 }
@@ -874,18 +935,33 @@ function treeAtlas(){
  // Supersample only the shared tree art. The forest still draws a
  // single quad per tree, including in the reflection and photo passes.
  const scale=R.capabilities.maxTextureSize>=4096?2:1
- canvas.width=2048*scale;canvas.height=384*scale
+ canvas.width=2048*scale;canvas.height=768*scale
  const g=canvas.getContext('2d')
  g.scale(scale,scale)
  g.lineCap='round'
  function stroke(x,y,u,v,width,color){
   g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
  }
+ // The second row uses a private generator so atlas additions never
+ // move houses, landmarks or other scenery seeded by the first row.
+ function paintRow(extra,rand){
+ g.save()
+ if(extra)g.translate(0,384)
  for(let type=0;type<4;type++){
+  g.save();g.beginPath();g.rect(type*256+2,2,252,380);g.clip()
   let cx=type*256+128,lean=rand()*26-13
-  stroke(cx,384,cx+lean,12,5,'#493e2b')
+  // Tapered trunks with fissures and short broken lower limbs.
+  stroke(cx,384,cx+lean,12,4,'#423930')
+  for(let i=0;i<37;i++){
+   const f=i/37,y=384-365*f,x=cx+lean*f
+   stroke(x,y,x+lean/37,y-11,9-7*f,'#504438')
+   stroke(x-2+f,y,x-1+f,y-8,1.4,i%4?'#72614a':'#392f25')
+   if(i>2&&i%3===0)stroke(x,y,x+9*sin(i*3.6),y-4,1.6,'#514235')
+  }
   stroke(cx-1,384,cx+lean*.61-1,155,2,'#846348')
-  let layers=[27,39,16,31][type],bottom=[322,355,243,344][type]
+  // Older Douglas fir, drooping cedar, open shore pine and grand fir.
+  let layers=(extra?[23,36,14,33]:[27,39,16,31])[type]
+  let bottom=(extra?[283,341,202,312]:[322,355,243,344])[type]
   for(let j=layers;j>=0;j--){
    let f=j/layers,y=10+f*bottom,root=cx+lean*(1-f)
    for(let branch=0;branch<7;branch++){
@@ -894,32 +970,40 @@ function treeAtlas(){
     if(type===2)len*=.86+.19*cos(j*2.3)
     if(type===3)len*=1-.28*f*f
     let dx=cos(phase)*len,dy=(rand()-.46)*22+sin(phase)*len*.16+len*(type===1?.26:.08)
+    if(extra){
+     const spread=[1.14,.95,1.38,1.03][type]*(.85+.19*cos(j*2.73))
+     dx*=spread
+     if(type===2)dx+=17*(1-f)
+     dy+=[-6,12,-14,-4][type]*f
+    }
     let light=.5+rand()*.3-.17*cos(phase)-.24*f
     stroke(root,y,root+dx,y+dy,4,'#192f27')
     for(let k=0;k<42;k++){
      let u=rand(),x=root+dx*u,v=y+dy*u
      let l=(.23+rand())*(4+11*(1-u)+len*.083)
      let tone=light*(.55+rand()*.73)
-     g.fillStyle='rgb('+[46*tone,96*tone+15,69*tone+11].map(Math.round).join(',')+')'
+     const colour=extra?[[55,98,67],[67,101,57],[80,105,57],[53,99,81]][type]:[46,96,69]
+     g.fillStyle='rgb('+[colour[0]*tone,colour[1]*tone+15,colour[2]*tone+11].map(Math.round).join(',')+')'
      const tip=x+rand()*14-7+dx*.11
-     const droop=type===1?.65: type===2?.32:-.75
+     const droop=extra?[.48,.94,-.48,-.65][type]:type===1?.65:type===2?.32:-.75
      g.beginPath();g.moveTo(x-3.4,v+2);g.lineTo(x+3.4,v+3)
      g.lineTo(tip,v+l*droop);g.fill()
      stroke(x,v,tip+dx*.065,v+l*droop*.79,1.25,g.fillStyle)
     }
    }
   }
+  g.restore()
  }
  // Branches carry separate sprays of leaves. Work in a local tile
  // so no fine twigs or highlights bleed into neighbouring species.
  for(let type=4;type<8;type++){
-  const arbutus=type<6,cx=type*256+128
+  const scrub=extra&&type>=6,oak=extra&&type===5,arbutus=type<6&&!oak,cx=type*256+128
   g.save();g.translate(cx,0);g.beginPath();g.rect(-125,2,250,382);g.clip()
-  const sway=(type%2?1:-1)*(18+rand()*16),crowns=[]
+  const sway=(type%2?1:-1)*(scrub?4:(extra?27:11)+rand()*13),crowns=[]
   function limb(x,y,u,v,w){
    const bend=(rand()-.5)*2
    const dx=u-x,dy=v-y
-   const curl=arbutus?min(25,Math.hypot(dx,dy)*.26):5
+   const curl=arbutus?min(21,Math.hypot(dx,dy)*.21):oak?14:5
    const a=x+dx*.14+curl*bend,b=y+dy*.47
    const c=u-dx*.06-curl*(bend+.45),d=v-dy*.26
    function curve(offset,width,color){
@@ -928,25 +1012,26 @@ function treeAtlas(){
     g.bezierCurveTo(a+offset,b,c+offset*.7,d,u+offset*.55,v)
     g.stroke()
    }
-   curve(0,w,arbutus?'#542923':'#554535')
-   curve(-w*.09,w*.73,arbutus?'#a84e2c':'#79654b')
-   curve(-w*.24,w*.31,arbutus?'#d98750':'#b4a183')
+   curve(0,w,arbutus?'#503e35':'#554535')
+   curve(-w*.09,w*.73,arbutus?'#84543d':'#79654b')
+   curve(-w*.24,w*.31,arbutus?'#a77652':'#b4a183')
    if(arbutus){
     // Thin patches of exposed bark follow the same curved trunk.
     g.setLineDash([w*.57,w*1.43,w*1.37,w*.72])
-    curve(-w*.21,w*.16,'#f0bd80')
-    curve(w*.14,w*.23,'#76311f')
+    curve(-w*.21,w*.16,'#ba9167')
+    curve(w*.14,w*.23,'#684232')
     g.setLineDash([])
    }
   }
-  const forkY=arbutus?290:268
+  const forkY=scrub?382:oak?318:arbutus?312:268
   limb(0,390,sway,forkY,arbutus?12:9)
   const heights=type===4?[191,128,91,154,124,198]:[169,201,136,86,113,184]
   for(let j=0;j<6;j++){
-   const x=(j-2.5)*30
-   const y=arbutus?heights[j]+rand()*24:84+abs(j-2.5)*34+rand()*53
+   const x=(j-2.5)*(scrub?29:26)
+   const y=scrub?127+abs(j-2.5)*46+rand()*53:arbutus?heights[j]+rand()*32:84+abs(j-2.5)*34+rand()*53
    const fork=sway+(x-sway)*.61
-   limb(sway,forkY,fork,y+47,arbutus?7.8-abs(j-2.5)*1.24:6)
+   const split=arbutus?(j<2?-.52:j<4?.16:.65):0
+   limb(sway+split*5,forkY-abs(split)*6,fork,y+47,arbutus?6.7-abs(j-2.5)*1.04:oak?10:5)
    for(let k=-1;k<=1;k++){
     const u=x+15*k,v=y-38*rand()
     limb(fork,y+47,u,v,arbutus?2.75:3.6)
@@ -961,15 +1046,15 @@ function treeAtlas(){
    g.quadraticCurveTo(x+dx*.6-a,y+dy*.6-b,x,y);g.fill()
   }
   for(const [u,v,r] of crowns.sort((a,b)=>b[1]-a[1])){
-   const stretch=arbutus?1.17:1.73
+   const stretch=scrub?3.82:arbutus?1.56:oak?1.28:1.73
    for(let n=0;n<155;n++){
     const angle=rand()*PI*2,d=Math.sqrt(rand())*r
     const spray=1+.14*sin(5*angle+u)+.12*cos(3*angle+v)
     const dx=d*cos(angle)*spray,dy=d*sin(angle)*stretch*spray
     const light=(.64+rand()*.54-.28*dy/r-.12*dx/r)*(1.21-v/494)
-    const size=4+rand()*5
+    const size=(scrub?4:3.5)+rand()*(scrub?5:4.3)
     const x=u+dx,y=v+dy
-    const tone=arbutus?[65,119,77]:[91,133,68]
+    const tone=scrub?(type===6?[57,98,44]:[92,110,48]):arbutus?[72,103,68]:oak?[89,114,62]:[81,121,68]
     const color=k=>'rgb('+tone.map(q=>Math.round(q*light*k)).join(',')+')'
     if(n<22)stroke(u,v,x,y,.82,arbutus?'#353d24':'#414026')
     const tilt=.73*sin(angle*4+u)+angle
@@ -981,6 +1066,11 @@ function treeAtlas(){
   }
   g.restore()
  }
+ g.restore()
+ }
+ paintRow(false,rand)
+ let variantSeed=741
+ paintRow(true,()=> (variantSeed=variantSeed*16807%2147483647)/2147483647)
  const atlas=new T.CanvasTexture(canvas)
  atlas.colorSpace=T.SRGBColorSpace
  return atlas
@@ -1033,7 +1123,7 @@ function trimScenery(){
  for(let tile of sceneryTiles){
   if(tile.userData.spray&&weather.rainfall.value<.01){tile.visible=false;continue}
   if(tile.userData.tidal)tile.position.y=tideOffset
-  const {center,radius}=tile.boundingSphere
+  const {center,radius}=tile.userData.worldBounds||tile.boundingSphere
   tile.visible=(C.position.x-center.x)**2+(C.position.z-center.z)**2<(min(limit,tile.userData.range??Infinity)+radius)**2
  }
 }
@@ -1043,36 +1133,64 @@ if(R){
  const needles=new T.ShaderMaterial({
   uniforms:{...weather,atlas:{value:atlas}},side:T.DoubleSide,
   transparent:true,forceSinglePass:true,depthWrite:true,
-  vertexShader:cloudField+`uniform float density,breeze,weatherTime,rainfall,dusk,night; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint;varying float mist,treeFade;
+  vertexShader:cloudField+`uniform sampler2D villageMap;uniform float density,breeze,weatherTime,rainfall,dusk,night; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint;varying float mist,treeFade,layer;
   void main(){
    vec4 base=instanceMatrix[3];
    vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
    vec3 up=vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y);
    float pitch=abs(viewMatrix[1].z);
    vec3 axis=mix(vec3(0.,1.,0.),up,smoothstep(.6,1.,pitch)*.54);
-   vec3 world=base.xyz+right*position.x*instanceMatrix[0].x+axis*(uv.y-.04)*instanceMatrix[1].y;
-   world.xz+=gustDir*uv.y*uv.y*(.28+breeze*2.4)*sin(weatherTime*2.1+base.x*.033+base.z*.047);
+   float range=length(cameraPosition.xz-base.xz);
+   layer=position.z;
+   bool branch=layer>.5;
+   if((branch&&range>620.)||(instanceColor.x>=14.&&range>1400.)){
+    gl_Position=vec4(2.,2.,2.,1.);return;
+   }
+   if(branch){
+    float a=base.x*.17+base.z*.31;
+    right=vec3(cos(a),0.,sin(a))*.93;
+   }
+   float crown=(instanceColor.x==2.||instanceColor.x==10.)?.53:.37;
+   float level=branch?mix(crown,1.,uv.y):uv.y;
+   vec3 world=base.xyz+right*position.x*instanceMatrix[0].x+axis*(level-.04)*instanceMatrix[1].y;
+   float gust=.69+.31*sin(dot(base.xz,vec2(.029,-.014))-weatherTime*1.19);
+   float height=instanceMatrix[1].y;
+   float flutter=sin(weatherTime*(1.66+35./(height+13.))+base.x*.033+base.z*.047);
+   world.xz+=gustDir*level*level*min(1.34,height*.024)*(.3+breeze*3.1)*gust*flutter;
    float side=fract(sin(base.x*.67+base.z)*782.4);
-   tex=vec2((mix(uv.x,1.-uv.x,step(.5,side))+instanceColor.x)*.125,uv.y);
-   world.x+=uv.y*instanceMatrix[1].y*.135*(side-.5);
+   float tile=instanceColor.x;
+   tex=vec2((mix(uv.x,1.-uv.x,step(.5,side))+mod(tile,8.))*.125,
+            (.006+.988*level+1.-floor(tile*.125))*.5);
+   world.x+=level*instanceMatrix[1].y*.135*(side-.5);
    float sunward=dot(right,lightDir)*position.x;
    float lit=1.-cloudCover(base.xz,weatherTime);
    float back=max(0.,dot(normalize(base.xyz-cameraPosition),lightDir));
-   float rim=(.46+sunward)*(.14+.86*uv.y)*(.43+.69*lit)*(1.-rainfall);
-   tint=vec3(instanceColor.y,1.,instanceColor.z)*(.32+1.04*uv.y)
+   float rim=(.46+sunward)*(.14+.86*level)*(.43+.69*lit)*(1.-rainfall);
+   tint=vec3(instanceColor.y,1.,instanceColor.z)*(.32+1.04*level)
         +rim*mix(vec3(.46,.31,.09),vec3(.84,.51,.23),dusk);
    tint*=(.82+.36*side)*(1.-.32*(1.-night)*(1.-lit));
-   float edge=smoothstep(.62,1.,uv.y)+smoothstep(.13,.47,abs(position.x));
+   float edge=smoothstep(.62,1.,level)+smoothstep(.13,.47,abs(position.x));
    tint+=vec3(1.,.56,.16)*edge*lit*dusk*(.14+.78*pow(back,6.));
+   tint+=vec3(.10,.24,.46)*night*max(0.,sunward+.16)*level;
+   if(night>.001&&range<2800.)tint+=night*vec3(5.7,1.12,.16)*texture2D(villageMap,base.xz/65536.+.5).r*(1.-level)*(1.-smoothstep(1300.,2800.,range));
+   if(tile==4.||tile==5.||tile==12.)tint=mix(tint,vec3(.84,.94,.91),.36);
+   if(branch)tint*=.83;
    float d=abs((viewMatrix*vec4(world,1.)).z);
    // Fade distant foliage before removing entire groves on long crossings.
-   treeFade=1.-smoothstep(18000.,22000.,length(cameraPosition.xz-base.xz));
+   treeFade=1.-smoothstep(18000.,22000.,range);
+   if(branch){
+    // Suppress edge-on cards and avoid a second set of exposed trunks.
+    float facing=abs(dot(right,vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x)));
+    treeFade=(1.-smoothstep(300.,620.,range))*smoothstep(.24,.65,facing);
+   }
+   if(tile>=14.)treeFade=1.-smoothstep(870.,1400.,range);
    mist=1.-exp(-d*d*density*density);
    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
-  fragmentShader:`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint;varying float mist,treeFade;
+  fragmentShader:`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint;varying float mist,treeFade,layer;
   void main(){
    vec4 leaf=texture2D(atlas,tex);
+   if(layer>.5&&leaf.r>leaf.g*.98)discard;
    // Retain subpixel coverage at the edge of a leaf. Keep the
    // interior opaque so distant slopes do not show through the canopy.
    // Instances in a grove share one depth buffer. Avoid writing depth
@@ -1101,7 +1219,7 @@ if(R){
   const u=a+49*sin(c*.009+a*.005),v=c+41*cos(a*.012-c*.006)
   const clearing=sin(u*.014+v*.009)+cos(v*.014-u*.005)+.38*sin(a*.041-c*.024)
   const understory=tree[4],ridge=.65*sin(.036*a+.025*c)+.52*cos(.051*c-.042*a)
-  const gap=smooth(.94,1.64,clearing+.38*ridge)
+  const gap=smooth(1.08,1.72,clearing+.38*ridge)
   if(tree[1]>18&&tree[1]<136&&apronDistance(a,c)>24&&
      (gap>.25||understory||ridge>.82)&&!clears.has(cell(a,c,50))){
    // Reservoir sampling spreads a fixed plant budget over the entire tile
@@ -1109,18 +1227,41 @@ if(R){
    if(!lowPlants.has(id))lowPlants.set(id,{anchors:[],seen:0})
    const patch=lowPlants.get(id)
    const count=++patch.seen
-   const slot=count<=180?count-1:Math.floor(count*Math.abs(sin(a*7.1+c*5.7)*43758.54%1))
-   if(slot<180)patch.anchors[slot]=[a,tree[1],c,gap]
+   const budget=1250
+   const slot=count<=budget?count-1:Math.floor(count*Math.abs(sin(a*7.1+c*5.7)*43758.54%1))
+   if(slot<budget)patch.anchors[slot]=[a,tree[1],c,gap]
   }
   if(forestRand()<gap*(understory?.99:.94))continue
-  const root=cell(a,c,12)
+  const root=cell(a,c,10)
   if(roots.has(root))continue
   roots.add(root)
   if(clears.get(cell(a,c,50))?.some(([u,,v])=>(a-u)**2+(c-v)**2<2500))continue
   if(!groves.has(id))groves.set(id,[])
   groves.get(id).push(tree)
  }
- for(const {anchors} of lowPlants.values())groundPlants(anchors)
+ // Low salal-like thickets fill gaps between the trunks. Keep taller
+ // shrubs out of grassland and reserve the fine fronds for close views.
+ const plane=new T.PlaneGeometry(1,1)
+ const pose=new T.Matrix4(),colour=new T.Color()
+ for(const {anchors} of lowPlants.values()){
+  groundPlants(anchors.slice(0,320))
+  const shrubs=new T.InstancedMesh(plane,needles,anchors.length*2)
+  shrubs.count=0
+  for(const [i,[x,y,z,gap]] of anchors.entries()){
+   const size=(7+3.3*sin(x*.053+z*.026)+1.65*cos(i*4))*(1-.72*gap)
+   const angle=x*.83+z*.32
+   for(let j=0;j<=(gap<.66&&i%3!==0?1:0);j++){
+    const w=size*(j?.72:1)
+    const offset=j*.63*size
+    const slot=shrubs.count++
+    shrubs.setMatrixAt(slot,pose.makeScale(2.55*w,w,1)
+     .setPosition(x+offset*cos(angle),y-.6-j*.14*w,z+offset*sin(angle)))
+    shrubs.setColorAt(slot,colour.setRGB(gap>.42||(i+j)%5===0?15:14,.82,.83))
+   }
+  }
+  shrubs.computeBoundingSphere();shrubs.userData.range=1500
+  sceneryTiles.push(shrubs);S.add(shrubs)
+ }
  // Sample the graded top triangles so village evergreens only grow on land.
  for(const {a,b,angle,axis,bend,end,wide,main} of accessRoads){
   const canopy=[],green=[]
@@ -1161,7 +1302,11 @@ if(R){
   }
   if(green.length)groves.set('landing'+a,green)
  }
- const plane=new T.PlaneGeometry(1,1)
+ // Crossed, world-oriented boughs add parallax up close. Share the
+ // instance data with the distant silhouettes and fade before culling.
+ const fins=new T.PlaneGeometry(1,1)
+ const verts=fins.attributes.position
+ for(let i=0;i<verts.count;i++)verts.setZ(i,1)
  for(let group of groves.values()){
   let mesh=new T.InstancedMesh(plane,needles,group.length)
   group.forEach(([a,b,c,h,young],i)=>{
@@ -1171,14 +1316,24 @@ if(R){
    let type=forestRand()<(coastal&&!young?.052:.003)?4+Math.floor(forestRand()*2):
     forestRand()<(stand>1?.25:.032)?6+Math.floor(forestRand()*2):
     forestRand()<.62?Math.floor(forestRand()*4):(stand<0&&!young?2:1)
-   let width=[.62,.52,.41,.72,1.16,1.23,.92,.79][type]
-   h*=[1.14,1.04,1.52,.89,.73,.66,.91,.86][type]*(.74+.56*grove)
+   // Different mixes on sheltered slopes and drier exposed bluffs.
+   const dry=coastal&&stand>.55,variant=Math.abs(sin(a*31.7+c*13.4)*7947%1)
+   if(type<4&&variant<.42)type=8+(dry&&variant<.2?2:type)
+   else if(type===4&&variant<.48)type=12
+   else if(type===6&&dry&&variant<.62)type=13
+   let width=[.69,.58,.47,.77,1.03,1.08,.92,.79,.63,.65,1.03,.59,1.12,1.26][type]
+   h*=[1.14,1.04,1.52,.89,.73,.66,.91,.86,1.29,1.06,.79,1.18,.69,.82][type]*(.74+.56*grove)
    if(young)width*=1.48
    shadeGround(a,c,h)
    mesh.setMatrixAt(i,new T.Matrix4().makeScale(h*width*(.81+forestRand()*.5),h,1).setPosition(a,b,c))
    mesh.setColorAt(i,new T.Color(type,.7+forestRand()*.58+grove*.26,.71+forestRand()*.49))
   })
   mesh.computeBoundingSphere();mesh.boundingSphere.radius+=220;mesh.userData.range=22000;sceneryTiles.push(mesh);S.add(mesh)
+  const branches=new T.InstancedMesh(fins,needles,0)
+  branches.count=mesh.count
+  branches.instanceMatrix=mesh.instanceMatrix;branches.instanceColor=mesh.instanceColor
+  branches.boundingSphere=mesh.boundingSphere;branches.userData.range=650
+  sceneryTiles.push(branches);S.add(branches)
   forestFloor(group)
   // Keep only a small sample of anchors for the bird routes.
   group.length=min(group.length,800)
@@ -1296,6 +1451,51 @@ function swellGain(){
  if(opening)return .72
  return .15+.04*weather.mistLevel.value+.81*weather.rainfall.value+.21*weather.dusk.value
 }
+// A short history of the actual stern path, shared by boats, blades
+// and shore wash. The outer waves keep travelling after slowing down.
+const washPath=Array.from({length:7},()=>new T.Vector4())
+const washCount={value:0}
+function sampleWash(){
+ washCount.value=0
+ let last=-1
+ for(const p of track){
+  const age=t-p.t
+  if(age<0||age-last<.79||age>5.6)continue
+  washPath[washCount.value++].set(p.x,p.z,age,p.intensity)
+  last=age
+  if(washCount.value===washPath.length)break
+ }
+}
+function passingWash(px,pz){
+ let strength=0,wave=0
+ for(let i=1;i<washCount.value;i++){
+  const a=washPath[i-1],b=washPath[i],dx=b.x-a.x,dz=b.y-a.y
+  const u=max(0,min(1,((px-a.x)*dx+(pz-a.y)*dz)/max(.01,dx*dx+dz*dz)))
+  const age=a.z+(b.z-a.z)*u,dist=Math.hypot(px-a.x-dx*u,pz-a.y-dz*u)
+  const off=dist-31-age*39
+  const amp=(a.w+(b.w-a.w)*u)*smooth(0,.88,age)*(1-smooth(2.3,5.4,age))*(1-smooth(0,61,abs(off)))
+  if(amp>strength){strength=amp;wave=amp*cos(off*.122)}
+ }
+ return wave
+}
+const washGLSL=`
+ uniform vec4 washPath[7];uniform int washCount;
+ float passingWash(vec2 point){
+  float strength=0.,wave=0.;
+  for(int i=1;i<7;i++){
+   if(i>=washCount)break;
+   vec4 a=washPath[i-1],b=washPath[i];
+   vec2 delta=b.xy-a.xy;
+   float u=clamp(dot(point-a.xy,delta)/max(.01,dot(delta,delta)),0.,1.);
+   vec4 samplePoint=mix(a,b,u);
+   float age=samplePoint.z,off=distance(point,samplePoint.xy)-31.-age*39.;
+   float amp=samplePoint.w*smoothstep(0.,.88,age)*(1.-smoothstep(2.3,5.4,age))*(1.-smoothstep(0.,61.,abs(off)));
+   if(amp>strength){strength=amp;wave=amp*cos(off*.122);}
+  }
+  return wave;
+ }
+`
+const washUniforms={washPath:{value:washPath},washCount}
 function seaLevel(px,pz,clock=t){
  let h=0
  for(const [kx,kz,w,a] of swells)h+=a*sin(px*kx+pz*kz-clock*w)
@@ -1305,11 +1505,13 @@ function seaLevel(px,pz,clock=t){
 function rideSea(body,heading,halfLength,halfBeam,clock,response=1,lead=0,origin=body.position){
  const dx=sin(heading),dz=-cos(heading)
  const px=origin.x+lead*dx,pz=origin.z+lead*dz
- const bow=seaLevel(px+dx*halfLength,pz+dz*halfLength,clock)
- const stern=seaLevel(px-dx*halfLength,pz-dz*halfLength,clock)
- const right=seaLevel(px-dz*halfBeam,pz+dx*halfBeam,clock)
- const left=seaLevel(px+dz*halfBeam,pz-dx*halfBeam,clock)
- body.position.y=(bow+stern+right+left+2*seaLevel(px,pz,clock))/6
+ const roll=body===boat||halfBeam>24?0:1.44*(1-smooth(14,24,halfBeam))
+ const sample=(a,b)=>seaLevel(a,b,clock)+(roll?roll*passingWash(a,b):0)
+ const bow=sample(px+dx*halfLength,pz+dz*halfLength)
+ const stern=sample(px-dx*halfLength,pz-dz*halfLength)
+ const right=sample(px-dz*halfBeam,pz+dx*halfBeam)
+ const left=sample(px+dz*halfBeam,pz-dx*halfBeam)
+ body.position.y=(bow+stern+right+left+2*sample(px,pz))/6
  body.rotation.set(response*Math.atan2(bow-stern,2*halfLength),-heading,
   response*Math.atan2(right-left,2*halfBeam),'YXZ')
  body.position.y-=lead*sin(body.rotation.x)
@@ -1340,7 +1542,7 @@ function crossingWave(px,pz){
  const envelope=smooth(0,140,back)*(1-smooth(340,1900,back))*(1-smooth(0,spread,abs(off)))
  return linerPower.value*envelope*cos(off*linerFrequency)
 }
-const seaUniforms={linerWake:{value:linerWake},linerPower,bloom,harbourLight:{value:0},seaCentre:{value:new T.Vector2()},leeMap:{value:leeMap},seaTime:{value:0},seaGain:{value:0}}
+const seaUniforms={...washUniforms,linerWake:{value:linerWake},linerPower,bloom,harbourLight:{value:0},seaCentre:{value:new T.Vector2()},leeMap:{value:leeMap},seaTime:{value:0},seaGain:{value:0}}
 const swellShader=`
  uniform vec2 seaCentre;
  uniform sampler2D leeMap;
@@ -1387,15 +1589,16 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
   rip:{value:new T.Vector4()},ripDir:{value:new T.Vector2()},
   kelp:{value:R?kelpCanopy():null},hullPose:{value:new T.Vector4()},t:{value:0},grain:{value:grain},reflected:{value:reflection.texture},shoals:{value:shoals},shoalOrigin:{value:shoalOrigin},shoalSpan:{value:span},checkpoint:{value:checkpoint}},
- vertexShader:swellShader+`varying vec3 p; varying vec4 clipPos,sea;
+ vertexShader:washGLSL+swellShader+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  void main(){
   p=(modelMatrix*vec4(position,1.)).xyz;
   sea=surfaceAt(p.xz);
-  p.y+=sea.z;
+  washHeight=distance(p.xz,seaCentre)<1230.?passingWash(p.xz):0.;
+  p.y+=sea.z+1.44*washHeight;
   clipPos=projectionMatrix*viewMatrix*vec4(p,1.);
   gl_Position=clipPos;
  }`,
- fragmentShader:cloudField+swashGLSL+bankGLSL+`varying vec3 p; varying vec4 clipPos,sea;
+ fragmentShader:cloudField+swashGLSL+bankGLSL+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  uniform vec4 skyPlan;uniform bool photoTarget;uniform sampler2D grain,reflected,shoals,kelp;uniform vec2 shoalOrigin;uniform float shoalSpan;uniform vec3 checkpoint; uniform float t,density,dusk,rainfall,breeze,mistLevel,night;uniform vec3 lightDir,haze;uniform vec2 gustDir;
  uniform float harbourLight;
  uniform float bloom;uniform vec4 hullPose,rip,diverBounds,divers[${seaLifeSlots}],dives[${seaLifeSlots}];uniform int diverCount;uniform vec2 ripDir;
@@ -1462,7 +1665,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   n=n*mix(.58,1.,sea.w)-sea.xy*(1.+.33*dusk);
   // Low, wind-driven wavelets break up the terminal reflection.
   n+=harbourLight*(.69*n+.035*vec2(longWave,crossWave));
-  n+=drops*.16*rainfall;
+  n+=drops*.16*rainfall+washHeight*(.068*chop+vec2(.032,.046));
   vec3 normal=normalize(vec3(n.x,1.,n.y));
   vec3 ray=reflect(-v,normal);
   vec2 uv=.5+clipPos.xy/clipPos.w*vec2(.5,-.5);
@@ -1480,9 +1683,13 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   vec3 image=texture2D(reflected,clamp(uv+bend,.001,.999)).rgb;
   float fresnel=.066+.86*pow(1.-clamp(dot(v,normal),0.,1.),3.65);
   float light=.48+swell.x*.37+dot(n,vec2(.46,.87))*.81+longWave*(.036+.045*heavy)*waveFade+warp.y*.1;
-  vec3 base=mix(vec3(.011,.145,.216),vec3(.035,.397,.414),light);
+  vec3 inlet=mix(vec3(.012,.152,.162),vec3(.04,.42,.354),light);
+  vec3 strait=mix(vec3(.012,.077,.161),vec3(.045,.275,.39),light);
+  float blueWater=clamp(.69*offshore+.29*sea.w+.12*warp.r,0.,1.);
+  vec3 base=mix(inlet,strait,blueWater);
   base=mix(base,vec3(.075,.11,.15)+light*vec3(.05,.10,.126),rainfall);
   base=mix(base,vec3(.048,.097,.147)+light*vec3(.147,.136,.112),dusk);
+  base+=mix(vec3(.0,.034,.009),vec3(-.018,-.018,.032),blueWater)*dusk;
   base+=vec3(.008,.045,.042)*(swell.r+warp.g+.46*detail.x);
   base=mix(base,vec3(.016,.055,.115)+light*vec3(.025,.065,.11),night);
   // Average the broad reflection over small sunset ripples. Keep the
@@ -1571,7 +1778,9 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float flipper=length(vec2((u-.34+side*.62)*9.,(side-.22)*5.7));
    float mask=1.-smoothstep(.74,1.08+depth*.021,min(min(body,flipper),min(tail,fin)));
    float foamPath=(1.-smoothstep(.05,.22,side))*smoothstep(-1.54,-.92,u)*(1.-smoothstep(-.45,.12,u));
-   c=mix(c,vec3(.013,.073,.088),mask*dives[i].z*.67*(1.-.72*fresnel));
+   float caustic=smoothstep(.10,.47,chop.x+.33*ripple.g+.16*ridge);
+   vec3 backlit=vec3(.012,.067,.083)+vec3(.084,.156,.158)*caustic*(1.-rainfall)*(1.-night)*exp(-depth*.085);
+   c=mix(c,backlit,mask*dives[i].z*.76*(1.-.67*fresnel));
    c+=vec3(.018,.68,.93)*night*(.035+bloom)*(.87*foamPath+.53*mask*dives[i].z)*dives[i].w*(.22+.78*smoothstep(-.18,.34,ripple.r+detail.y));
   }
   // Low sunlight passes through thin, steep crests facing the viewer.
@@ -1588,7 +1797,9 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   float spindrift=smoothstep(2.3,5.7,sea.z+1.7*chop.y+.85*ripple.x);
   spindrift*=smoothstep(.021,.091,length(sea.xy)+.054*detail.y+.03*chop.x);
   float foamCover=max(caps*smoothstep(.39,1.,breeze),rainfall*spindrift);
-  c=mix(c,vec3(.81,.92,.94),foamCover*.82*waveFade*sea.w);
+  c=mix(c,foamTint,.23*smoothstep(.17,.97,washHeight)*(.63+.55*ripple.x));
+  float spray=spindrift*smoothstep(.36,.91,breeze)*smoothstep(.08,.39,ripple.x+.4*detail.y);
+  c=mix(c,vec3(.81,.92,.94),min(.93,foamCover*.78+spray*.39)*waveFade*sea.w);
   vec2 local=(p.xz-shoalOrigin)/shoalSpan;
   vec2 coast=texture2D(shoals,local+.5).rg;
   float shoreFade=(1.-smoothstep(.39,.49,max(abs(local.x),abs(local.y))))*(1.-smoothstep(3150.,5200.,d));
@@ -1598,7 +1809,8 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   // Estimated optical depth. Gravel shelves drop faster than sand.
   float depthBelow=max(0.,metres*mix(.37,.105,beach)*(.72+.55*fringe)+sea.z);
   float visibleBed=exp(-depthBelow*.21)*(1.-smoothstep(65.,94.,metres));
-  vec3 tint=mix(vec3(.067,.291,.258),vec3(.285,.434,.306),beach);
+  vec3 tint=mix(vec3(.054,.36,.322),vec3(.256,.498,.388),beach);
+  tint+=vec3(.014,.084,.089)*(1.-smoothstep(1.,8.,depthBelow));
   tint*=.76+.32*light+.32*fringe+.22*chop.y;
   // Refract a stationary cobble bed, with a dark lee edge under each stone.
   if(metres<42.&&d<1250.){
@@ -1615,7 +1827,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float beds=smoothstep(.22,.54,warp.x+.52+.28*swell.y)*shelf*shoreFade;
    beds*=(1.-smoothstep(.28,.6,beach))*(1.-smoothstep(950.,1800.,d));
    float surge=sin(swashPhase(p.xz,t)-.075*metres);
-   vec2 kelpUV=(p.xz+gustDir*surge*(1.4+2.3*breeze)+warp*35.+swell*4.+n*4.+vec2(longWave,crossWave)*.65)/187.;
+   vec2 kelpUV=(p.xz+gustDir*(surge*(1.4+2.3*breeze)+washHeight*5.)+warp*35.+swell*4.+n*4.+vec2(longWave,crossWave)*.65)/187.;
    vec4 blades=texture2D(kelp,kelpUV);
    float cover=beds*.94*(1.-.20*fresnel);
    c=c*(1.-cover*blades.a)+cover*blades.rgb*(.83+.14*light-.21*rainfall-.15*dusk-.69*night);
@@ -1641,11 +1853,15 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float cling=(1.-smoothstep(1.,6.+4.*beach,metres))*smoothstep(.26,.72,flow.g+.5*chop.x);
    c+=vec3(.013,.053,.044)*surf*lipPhase*resolved*shoreFade*(1.-night);
    // The return flow pulls strands offshore while bubbles linger in pockets.
+   // Broken current seams curl around rocky points.
+   float seam=sin(.23*metres+.73*sin(.065*metres-t*.49)+warp.y*7.+swell.x*3.-t*.29);
+   float eddy=smoothstep(.72,1.,seam)*lace*resolved*smoothstep(8.,29.,metres)*(1.-smoothstep(40.,61.,metres));
+   c+=vec3(.043,.092,.074)*eddy*shoreFade*(1.-beach)*(1.-night);
    float reach=6.+8.*beach+5.*breeze;
    float retreat=metres/reach-.49+.38*sin(swashPhase(p.xz,t)-1.22)+.24*chop.y;
    float strands=(1.-smoothstep(.03,.31,abs(retreat)))*smoothstep(.29,.7,flow.r+.32*detail.y);
    float pocket=(1.-peel)*cling*(.54+.46*flow.r);
-   float froth=max(suds,cling*.68)+.48*strands*resolved+.35*pocket;
+   float froth=.76*abs(washHeight)*surf+max(suds,cling*.68)+.48*strands*resolved+.35*pocket;
    c=mix(c,foamTint,min(.92,froth*shoreFade*(.61+.29*breeze)));
   }
   // Blend directly into the sea so the ring cannot flicker against it.
@@ -1655,7 +1871,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float ring=1.-smoothstep(0.,2.6+aa,abs(edge));
    c=mix(c,vec3(.83,1.,.94),ring*.38*min(1.,6./aa));
   }
-  c*=1.-.16*(1.-night)*cloudCover(p.xz,t);
+  c*=1.-.22*(1.-night)*cloudCover(p.xz,t);
   // Let drifting banks vary the optical depth continuously across the sea.
   float optical=d*density*(1.+mistLevel*(.12+.26*warp.x+.14*warp.y));
   if(mistLevel>.01){
@@ -3006,6 +3222,7 @@ function updateWake(dx,dz){
  if(last&&last.sign!==sign)track=[]
  if(intensity>.02&&(!track.length||t-track[0].t>.043))track.unshift(stern)
  track=track.filter(p=>t-p.t<5.6)
+ sampleWash()
  let i=0,dist=0,previous=stern
  function row(p,d){
   let width=65+(d+210)*.26
@@ -3204,7 +3421,7 @@ function reset(approach=false){
  arrivalView=null;secured=false;holdTime=0;failed=false;leg=approach?goal:1
  ;[x,z]=route[approach?goal-1:0]
  yaw=approach?arrival:mission?course(route[0],route[1]):departure
- speed=power=turn=0;trail=[];track=[];brake=brakeHeld=false;keys={}
+ speed=power=turn=0;trail=[];track=[];washCount.value=0;brake=brakeHeld=false;keys={}
  $('loss').hidden=true;$('dockTip').hidden=true;$('lever').classList.remove('ready');$('success').hidden=true
 }
 reset()
@@ -4294,7 +4511,7 @@ function tideLine(){
    wood.push([new T.Matrix4().compose(mid,new T.Quaternion().setFromUnitVectors(up,line.normalize()),scale),color])
   }
   if(h<26&&(channel||random()<.65)){
-   for(let j=0;j<2+random()*2;j++){
+   for(let j=0;j<(a[3]+b[3]>1.1?4:2)+random()*2;j++){
     let offset=(random()-.5)*len*.51,width=min(len*.45,17+random()*21)
     let n=5+j*4,r=1.7+random()*1.7
     let start=point(offset-width,r*.48,n-4),end=point(offset+width,r*.65,n+random()*7)
@@ -4332,18 +4549,21 @@ function tideLine(){
   mat.onBeforeCompile=shader=>{
    shader.uniforms.grain={value:grain}
    shader.uniforms.surgeClock=weather.weatherTime
-   shader.vertexShader='uniform float surgeClock;varying vec3 localPoint;varying float waterline;varying float edgeFace;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   Object.assign(shader.uniforms,washUniforms)
+   shader.vertexShader=washGLSL+'uniform float surgeClock;varying vec3 localPoint;varying float waterline;varying float edgeFace;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     localPoint=position;
     edgeFace=abs(normal.y);
     ${plant?`
+     float wake=passingWash(instanceMatrix[3].xz);
+     transformed.y+=wake*1.44/max(.1,length(instanceMatrix[1].xyz));
      if(length(instanceMatrix[2].xyz)>3.){
       float f=position.z*.5+.5;
       float phase=instanceMatrix[3].x*.32+instanceMatrix[3].z*.22;
       float roll=phase+position.z*8.-surgeClock*1.22;
       transformed.y+=.89*sin(roll)+position.x*sin(roll*1.47);
       transformed.x*=.72+.17*sin(roll)+.1*cos(11.*position.z);
-      transformed.x+=f*1.74*sin(position.z*3.+phase-surgeClock*.81);
+      transformed.x+=f*2.6*wake+f*1.74*sin(position.z*3.+phase-surgeClock*.81);
      }`:`
      float theta=atan(position.z,position.x+.0001);
      transformed.xz*=.98+.046*sin(theta*5.+position.y*3.)+.034*sin(theta*9.);
@@ -4393,7 +4613,89 @@ function tideLine(){
   sceneryTiles.push(mesh);S.add(mesh)
  })
 }
-if(R)tideLine()
+// Small shoreline features inherit the actual triangle edge, facing
+// offshore along local +Z. Keep them clear of the terminal approaches.
+const shoreExtras=[]
+function coastalDetails(){
+ const occupied=new Set()
+ const streamPaint=new T.ShaderMaterial({uniforms:{...weather,grain:{value:grain}},
+  transparent:true,depthWrite:false,side:T.DoubleSide,
+  vertexShader:`varying vec2 st;
+   void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 st;uniform sampler2D grain;uniform float rainfall,weatherTime,night,mistLevel;
+   void main(){
+    float flow=.045+rainfall*.87+mistLevel*.28;
+    float down=1.-st.y;
+    vec2 noise=texture2D(grain,st*vec2(.061,.023)+vec2(.0,weatherTime*.031)).rg;
+    float strand=texture2D(grain,vec2(st.x*.12+.002*noise.y,st.y*.012+weatherTime*.021)).g;
+    float bend=.04*sin(down*8.)+.13*(noise.g-.5);
+    float width=.034+(.055+.087*down)*flow;
+    float core=1.-smoothstep(.0,width,abs(st.x-.41+bend));
+    float split=1.-smoothstep(.0,width*.71,abs(st.x-.53-.18*down+bend));
+    float spray=exp(-12.*st.y)*(1.-smoothstep(.08,.48,abs(st.x-.5)));
+    float alpha=(core+.68*split+.76*spray)*smoothstep(.16,.75,strand+.21*noise.x);
+    alpha*=smoothstep(0.,.055,st.y)*(1.-smoothstep(.92,1.,st.y));
+    gl_FragColor=vec4(vec3(.62,.78,.81)*(1.-.83*night),alpha*(.19+.49*flow)*(.38+.84*noise.x));
+    #include <colorspace_fragment>
+   }`})
+ for(const [a,b] of shores){
+  const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)
+  if(len<49)continue
+  const x=(a[0]+b[0])/2,z=(a[2]+b[2])/2,h=(a[1]+b[1])/2
+  const key=Math.floor(x/1350)+','+Math.floor(z/1350)
+  if(occupied.has(key)||siteClear(x,z)||apronDistance(x,z)<260)continue
+  if(haulouts.some(site=>(site.x-x)**2+(site.z-z)**2<115**2))continue
+  const angle=Math.atan2(dz,-dx),sn=sin(angle),cs=cos(angle)
+  const stream=h>20&&a[3]+b[3]<.8&&sin(x*.018+z*.012)>.966
+  const pier=!stream&&h<17&&h>3&&porches.some(({base})=>(base.x-x)**2+(base.z-z)**2<145**2)
+  if(!stream&&!pier&&!(h>13&&sin(x*.037+z*.046)>.66))continue
+  if(dry(x+sn*31,z+cs*31)||dry(x+sn*12,z+cs*12))continue
+  occupied.add(key)
+  const yard=shipyard(),{tube,tier}=yard
+  const place=(m,name)=>{
+   m.position.set(x,0,z);m.rotation.y=angle;m.name=name
+   m.userData.worldBounds=new T.Sphere(new V(x,h/2,z),h+70)
+   m.userData.range=1550;sceneryTiles.push(m);shoreExtras.push(m);S.add(m)
+  }
+  if(stream){
+   const ribbon=new T.PlaneGeometry(12,1,4,12),pts=ribbon.attributes.position
+   for(let j=0;j<pts.count;j++){
+    const f=pts.getY(j)+.5
+    pts.setXYZ(j,pts.getX(j)+1.9*sin(f*5),f*(h+2),1.4+10*Math.sqrt(1-f)-4*f**14)
+   }
+   ribbon.computeBoundingSphere()
+   place(new T.Mesh(ribbon,streamPaint),'Seasonal cascade')
+  }else if(pier){
+   for(let j=-6;j<21;j++){
+    const f=j/21,y=(h+1.4)*(1-f)+2.4*f
+    tier(y,.46,3.1,j*1.57-2,j*1.57-.47,j%3?0x92765a:0xa58c71)
+    if(j%5===0)for(const side of [-1,1])tube([side*3,-1,j*1.57],[side*3,y+1.9,j*1.57],.52,0x594634)
+   }
+   tier(1.6,1.17,10,30,38,0x987c60)
+   for(const s of [-1,1])tube([s*9,-2,36],[s*9,5,36],.62,0x594634)
+   const ring=(y,k)=>[[-6,40],[-4,39],[4,39],[7,41],[4,43],[-6,43]].map(([u,v])=>[u*k,y,41+(v-41)*k])
+   yard.bridge(ring(.05,.72),ring(1.7,1),0xe4dac3);yard.cap(ring(.38,.84),0x5f847d)
+   for(const u of [-3,2])tier(1,.32,.51,39,43,0xb79868,0,u)
+   tube([7,1.7,41],[9,3,36],.09,0xd3c6a8)
+   place(yard.mesh(),'Cottage landing')
+   obstacle([x+sn*16,z+cs*16],-angle,7,32)
+   obstacle([x+sn*37,z+cs*37],-angle,21,14)
+  }else{
+   // A wind-thrown trunk, with an exposed root plate and broken limbs.
+   for(let j=0;j<8;j++){
+    const f=j*2.4
+    tube([0,h,-1],[5*cos(f),h+4*sin(f),-3],.46,0x5d4b34)
+   }
+   for(let j=0;j<6;j++){
+    const y=h-.5*j
+    tube([j*2,y,j*4-1],[j*2+2,y-.5,j*4+3],1.45-.19*j,0x78624c)
+    tube([j*2,y,j*4-1],[j*2+6*cos(j*3),y+4,j*4+1],.32,0x665140)
+   }
+   place(yard.mesh(),'Windfall')
+  }
+ }
+}
+if(R){tideLine();coastalDetails()}
 
 function oval(parent,color,x,y,z,w,h,d){
  let m=new T.Mesh(sphere,new T.MeshLambertMaterial({color}))
@@ -4828,7 +5130,8 @@ function breachSpray(kind){
     if(cameraPosition.y<0.)discard;
     vec2 q=(gl_PointCoord-.5)*vec2(1.24,1.);
     float soft=1.-smoothstep(.0,.5,length(q));
-    gl_FragColor=vec4(mix(vec3(.8,.92,.96),vec3(1.,.9,.8),dusk),.63*soft*alpha);
+    float glimmer=pow(max(0.,1.-length(q-vec2(-.09,.12))*4.),3.);
+    gl_FragColor=vec4(mix(vec3(.8,.92,.96),vec3(1.,.86,.64),dusk)+glimmer*.51,(.63*soft+.28*glimmer)*alpha);
    }`
  })
  const spray=new T.Points(geo,mat)
@@ -7183,7 +7486,7 @@ function updateIncident(dt){
  for(let ship of hazards)if(ship.body.visible){
   let body=ship.body,p=body.position
   floatCraft(ship,t)
-  if(ship===timber){p.x+=dt*2.4*sin(t*.45);body.rotation.y=-ship.heading+.05*sin(t*.75)}
+  if(ship===timber){p.x+=dt*2.4*sin(t*.45);body.rotation.y=-ship.heading+.05*sin(t*.75)+.058*passingWash(p.x,p.z)}
   if(Math.hypot(p.x-x,p.z-z)>2800&&incident?.ship!==ship)body.visible=false
  }
  if(rescuing())return
@@ -7811,7 +8114,7 @@ if(R){
  }))
  S.add(halos)
  halos.visible=false
- homeHalos=halos
+ homeHalos=halos; bakeVillageLight()
  otter([-4540,10038]);otter([1396,-6897])
  coastalFinds()
  kingfisher([-4187,10758]);kingfisher([1712,-1963])
@@ -8218,6 +8521,10 @@ function updateLife(dt){
   if(range>3550&&t>=(b.retry||0))roost(b,i)
   if(b.a===undefined){b.body.visible=false;return}
   let q=t*(b.eagle?.28:.54)+i*2
+  if(!b.eagle&&!b.escape&&abs(speed)>4){
+   const dx=b.body.position.x-x,dz=b.body.position.z-z,r=Math.hypot(dx,dz)
+   if(r>1&&r<215&&b.body.position.y<105)b.escape={start:t,dx:dx/r,dz:dz/r}
+  }
   let age=b.escape?t-b.escape.start:-1
   let lift=smooth(0,2.4,age)*(1-smooth(3,8,age))
   let away=smooth(0,4,age)*(1-smooth(4,11,age))
@@ -10368,7 +10675,15 @@ function composedFrame(shot){
  const right=axis.clone().cross(C.up).normalize(),up=right.clone().cross(axis).normalize()
  const target=aim.clone().addScaledVector(right,shot.panX*half).addScaledVector(up,shot.panY*half)
  if(shot.trackBird)target.add(shot.trackBird).sub(aim)
- return {eye,aim:target,fov:2*Math.atan(Math.tan(fov*rad/2)/shot.zoom)/rad}
+ // Move back slightly as focal length grows, retaining subject size.
+ // Cache the safe travel so zooming never jumps through a coastal ridge.
+ if(shot.extension===undefined){
+  const end=eye.clone().addScaledVector(axis,-.18)
+  shot.extension=end.y>3&&clearTerrain(end,eye)&&clearTerrain(end,aim)?.18:0
+ }
+ const pull=shot.extension*smooth(1,3,shot.zoom)
+ const lensEye=eye.clone().addScaledVector(axis,-pull)
+ return {eye:lensEye,aim:target,fov:2*Math.atan(Math.tan(fov*rad/2)/(shot.zoom*(1+pull)))/rad}
 }
 function advancePhotoOrbit(dt){
  const shot=photoOrbit
@@ -10565,14 +10880,14 @@ function photoPass(){
   uniforms:{picture:{value:target.texture},depthMap:{value:target.depthTexture},
    planes:{value:new T.Vector2(C.near,C.far)},limit:{value:0},waterFocus:{value:0},
    radius:{value:0},pixel:{value:new T.Vector2()},cropScale:{value:new T.Vector2()},
-   protectAlpha:{value:false},strength:{value:0}},
+   exposure:{value:1},air:{value:0},protectAlpha:{value:false},strength:{value:0}},
   vertexShader:`varying vec2 coord;
    void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
   fragmentShader:`varying vec2 coord;
    uniform sampler2D picture;
    uniform highp sampler2D depthMap;
    uniform bool protectAlpha;
-   uniform float limit,radius,strength,waterFocus;
+   uniform float limit,radius,strength,waterFocus,exposure,air;
    uniform vec2 planes,pixel,cropScale;
    float background(vec2 p){
     highp float z=texture2D(depthMap,p).r;
@@ -10614,7 +10929,11 @@ function photoPass(){
      color=sum/weight;
     }
     vec2 delta=clamp((coord-.5)*cropScale,-.5,.5);
-    color*=1.-.27*dot(delta,delta);
+    // Keep highlights on water and fur, easing only the distant backdrop.
+    float farMask=background(coord);
+    color=mix(color,vec3(.33,.43,.53),farMask*air);
+    color*=exposure*(1.-.21*dot(delta,delta));
+    color/=1.+.11*max(vec3(.0),color-.74);
     color=mix(vec3(dot(color,vec3(.2126,.7152,.0722))),color,1.045);
     gl_FragColor=vec4(max(color,vec3(0.)),1.);
     #include <colorspace_fragment>
@@ -10646,7 +10965,9 @@ function createPhotoLens({item,frame,restore,sprays}){
  const fill=ambient.color.clone(),strength=ambient.intensity
  restore.push(()=>{ambient.color.copy(fill);ambient.intensity=strength})
  ambient.color.lerp(new T.Color(0xfffbf5),.63-.39*weather.night.value)
- ambient.intensity=max(1.86-.61*weather.night.value,strength*1.17)
+ const backlit=max(0,frame.aim.clone().sub(frame.eye).normalize().dot(weather.lightDir.value))
+ const fillBoost=(pod.includes(item.actor)||item.actor.heads||item.actor.paws)?.24:.08
+ ambient.intensity=max(1.86-.61*weather.night.value,strength*1.17)+fillBoost*backlit**4
  // Depth textures measure distance along the optical axis. Keep the whole
  // animated subject (including companions) in front of the blur transition.
  const actor=item.actor,group=actor===frenzy||pod.includes(actor)
@@ -10720,8 +11041,15 @@ function createPhotoLens({item,frame,restore,sprays}){
    renderScene(0,saving,target,dt)
    const enabled=depthMode.getAttribute('aria-pressed')==='true'
    lens.uniforms.strength.value=enabled?1-.65*smooth(21,92,item.r):0
+   const sunlight=max(0,C.getWorldDirection(new V()).dot(weather.lightDir.value))
+   const day=(1-weather.night.value)*(1-weather.rainfall.value)
+   lens.uniforms.exposure.value=1.036-.19*day*sunlight**16
+   const tele=smooth(1,3,photoOrbit.zoom)
+   lens.uniforms.air.value=day*(1-weather.mistLevel.value)*(.011+.025*tele)
+   lens.uniforms.strength.value*=1+.22*tele
+   lens.uniforms.limit.value=subjectLimit()
+   lens.uniforms.waterFocus.value=0
    if(enabled){
-    lens.uniforms.limit.value=subjectLimit()
     const m=C.matrixWorldInverse.elements,p=frame.aim
     lens.uniforms.waterFocus.value=(actor.kind==='Kayak'||actor.kind==='Paddleboarders')?-(m[2]*p.x+m[10]*p.z+m[14]):0
    }

@@ -353,12 +353,19 @@ function hauloutPortrait(site,restore,updates){
   updates.push(seconds=>{
    const a=seconds*tempo+phase
    const itch=max(0,sin(.83*a))**14
+   // Neighbours turn towards one another, then settle in sequence.
+   const social=smooth(0,1,sin(seconds*.56-.28*j))**3
+   const stretch=max(0,cos(.49*a+2.7))**8
    const look=smooth(-.83,.88,sin(a*.94))-.5
    const yawn=k>1?max(0,cos((seconds-3.18)*.68))**12:0
    const rest=max(0,sin(a*.74))**6
    face.position.copy(root)
    face.position.y+=.21*sin(a*1.48)+.46*yawn-.49*rest
    face.rotation.set(.13*sin(a*1.41)+.06+.23*yawn-.13*rest,look*.99-yaw*.48,.085*cos(a*1.25)+.19*itch,'YXZ')
+   face.rotation.y+=social*(j%2?.39:-.39)
+   face.position.y+=stretch*.52
+   pup.rotation.z=.067*stretch-.049*itch
+   fins[1].rotation.x=-.36*stretch
    jaw.rotation.x=-.07-(seal?.34:.57)*yawn
    for(const eye of eyes)eye.scale.y=1-.95*max(max(0,cos(a*1.61))**140,.79*yawn)
    face.updateMatrix();neckPose.multiplyMatrices(face.matrix,bind)
@@ -431,7 +438,11 @@ function windMotion(material,mode,wrist={value:0}){
      transformed.y+=position.z*.044*cos(windClock*4.1);
     }`:`
    float cloth=smoothstep(16.,24.,position.y)*smoothstep(.8,4.,position.x);
-   transformed.x+=cloth*(.32+.65*windForce)*sin(windClock*2.5+position.y*.14+position.z*.18);
+   float gust=.55+.45*sin(windClock*.85+modelMatrix[3].x*.019);
+   float leech=smoothstep(7.,18.,abs(position.z));
+   float billow=sin(clamp(abs(position.z)/24.,0.,1.)*3.14159);
+   transformed.x+=cloth*((.34+.74*windForce)*sin(windClock*2.5+position.y*.14+position.z*.18)
+      +billow*gust*(.48+windForce)+.38*gust*leech*sin(windClock*7.+position.y*.51));
    ${mode==='mainsail'?`
     if(position.y>=57. && position.z>0. && abs(position.x)<.01){
      transformed.x+=position.z*(.14+.08*windForce)*sin(windClock*6.7);
@@ -465,6 +476,18 @@ function groundPlants(anchors){
    yard.triangle([x-.26,-1,z-.13],[x+.26,-1,z+.13],[x*1.38,h,z*1.38],0x58652a,0x737e33,0xd9bd73)
   }
   fernCluster=yard.mesh()
+ }
+ if(!fernCluster.material.userData.windy){
+  fernCluster.material.userData.windy=true
+  fernCluster.material.onBeforeCompile=shader=>{
+   shader.uniforms.gustDir=weather.gustDir;shader.uniforms.breeze=weather.breeze;shader.uniforms.weatherTime=weather.weatherTime
+   shader.vertexShader=`uniform float weatherTime,breeze;uniform vec2 gustDir;
+   `+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    float wave=sin(dot(instanceMatrix[3].xz,vec2(.046,.023))-weatherTime*2.1);
+    transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))*gustDir*(.02+.085*breeze)*max(position.y,0.)*wave;
+   `)
+  }
  }
  const batch=new T.InstancedMesh(fernCluster.geometry,fernCluster.material,anchors.length)
  const pose=new T.Matrix4(),scale=new V(),color=new T.Color()
@@ -723,8 +746,8 @@ function firelight(mesh){
   `)
   shader.fragmentShader='uniform float hearthTime,afterDark;varying vec3 campsite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    float warmth=1.-smoothstep(1.1,20.,length(campsite-vec3(0.,5.1,6.)));
-   float glow=.86+.085*sin(hearthTime*13.)+.08*cos(hearthTime*18.9);
-   outgoingLight+=vec3(1.,.35,.075)*(.34+diffuseColor.rgb)*glow*warmth*warmth*(.48+afterDark*1.17);
+   float glow=.88+.14*sin(hearthTime*11.)+.09*cos(hearthTime*17.9)+.11*sin(hearthTime*3.6);
+   outgoingLight+=vec3(1.,.35,.075)*(.34+diffuseColor.rgb)*glow*warmth*warmth*(.48+afterDark*1.63);
    #include <opaque_fragment>
   `)
  }

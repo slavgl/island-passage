@@ -403,29 +403,61 @@ function gullRock(site){
   yard.bridge(base,top,[0x524d46,0x655f59,0x5e5855][i%3])
   yard.cap(top,0x827b70)
  }
- const birds=figure(add=>{
-  for(const [x,z,s] of [[-10,0,1],[-5,-5,-1],[3,3,-1],[10,-1,1]]){
+ body.add(yard.mesh())
+ for(const [x,z,s] of [[-10,0,1],[-5,-5,-1],[3,3,-1],[10,-1,1]]){
+  const bird=new T.Group(),legs=shipyard(),wings=[]
+  const torso=figure(add=>{
    for(let j of [-1,1]){
-    yard.tube([x,12,z+j*.54],[x,14.5,z+j*.54],.13,0xd28763)
-    yard.tube([x,12,z+j*.54],[x+s,12,z+j*.54],.14,0xd28763)
+    legs.tube([x,12,z+j*.54],[x,14.5,z+j*.54],.13,0xd28763)
+    legs.tube([x,12,z+j*.54],[x+s,12,z+j*.54],.14,0xd28763)
    }
    add(x,14.6,z,2.61,1.46,1.41,white)
    add(x-s*.81,15,z,2.88,1.11,1.5,0x9babb6)
    add(x-s*3.21,15,z,1.26,.49,1.17,0x26262a)
+  })
    const head=figure(part=>{
     part(0,0,0,1.29,1.4,1.16,white)
     part(1.57,-.1,0,1.24,.32,.41,0xffb72d)
     part(2.37,-.34,0,.29,.22,.26,0xcd4020)
     for(let j of [-1,1])part(.48,.32,j*1.06,.18,.18,.12,0x161412)
    })
-   head.position.set(x+s*1.64,16.15,z);heads.push([head,s]);body.add(head)
-  }
- })
- body.add(yard.mesh(),birds)
- scene.animate=(time=t)=>heads.forEach(([head,s],i)=>{
+   head.position.set(x+s*1.64,16.15,z)
+   for(const side of [-1,1]){
+    const wing=shipyard()
+    const shoulder=[s*1,0,0],elbow=[s*.3,.5,side*4],tip=[-s*2.2,.21,side*7.3]
+    wing.triangle(shoulder,elbow,[-s*2,0,0],0xbac8ce)
+    wing.triangle([-s*2,0,0],elbow,[-s*2,.15,side*4],0xe5e7e6)
+    wing.triangle(elbow,tip,[-s*2,.15,side*4],0xa1acb3,0x202c36,0x455464)
+    const panel=wing.mesh()
+    panel.position.set(x,15,z);bird.add(panel);wings.push(panel)
+   }
+   const feet=legs.mesh()
+   bird.add(head,feet,torso);body.add(bird)
+   heads.push({head,s,bird,feet,wings,x,z})
+ }
+ let launch=-100
+ scene.animate=(time=t)=>{
+  const range=Math.hypot(body.position.x-x,body.position.z-z)
+  if(time<launch)launch=-100
+  if(range<260&&abs(speed)>3&&time-launch>17)launch=time
+  heads.forEach(({head,s,bird,feet,wings,x:u,z:v},i)=>{
+  const age=time-launch-i*.27
+  const lift=smooth(0,1.8,age)*(1-smooth(6,9,age))
+  const span=smooth(0,.36,age)*(1-smooth(8.65,9.2,age))
+  const arc=PI*2*smooth(0,9,age)
+  const a=-s*arc
+  bird.position.set(s*18*sin(arc)+u*(1-cos(a))-v*sin(a),lift*(15+3*i+2*sin(3*age)),
+   (1-cos(arc))*(11+i*3)+v*(1-cos(a))+u*sin(a))
+  bird.rotation.y=a
+  feet.visible=lift<.18
+  wings.forEach((w,j)=>{
+   w.visible=span>.001;w.scale.z=span
+   w.rotation.x=(j?1:-1)*(.18+.68*cos(age*9+i))
+  })
   head.rotation.y=(s<0?PI:0)+.83*sin(time*1.3+i*3)
-  head.rotation.z=.12*sin(time*3+i)-.65*max(0,sin(time+i*2))**12
- })
+  head.rotation.z=.12*sin(time*3+i)-.65*max(0,sin(time+i*2))**12*(1-lift)
+  })
+ }
  obstacle([body.position.x,body.position.z],scene.angle,46,32)
 }
 
