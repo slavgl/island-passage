@@ -302,10 +302,12 @@ function fishingBear(site){
   const a=clock%8,jump=max(0,1-((a-3.78)/.75)**2)
   const swipe=smooth(2.8,3.68,a)-smooth(3.74,4.06,a)
   const lean=smooth(2,3.8,a)-smooth(4.38,6.3,a)
+  const bite=smooth(4.12,4.56,a)*(1-smooth(6.51,7.1,a))*max(0,sin(12*a))
+  const dip=lean*1.29+bite*.74
   bear.rotation.set(0,-.19,-.025+.031*sin(clock*2.2)-.1*lean)
   for(let i=head;i<bear.count;i++){
    m.fromArray(rest,i*16)
-   if(i<end)m.elements[13]-=lean*1.29
+   if(i<end)m.elements[13]-=dip
    if(i>=end+9){
     const f=(i-end-8)/3
     m.elements[12]+=f*(3*swipe+3*lean)
@@ -317,7 +319,11 @@ function fishingBear(site){
   bear.instanceMatrix.needsUpdate=true
   fish.position.set(12+10*(a-3.78),-1.64+7.6*jump,10.2)
   fish.rotation.z=PI-.91*(a-3.78)*2
-  fish.visible=jump>0
+  const caught=smooth(3.53,3.94,a),eaten=smooth(4.73,6.86,a)
+  fish.position.lerp(new V(24.1,11.76-dip,4.36).applyQuaternion(bear.quaternion).add(bear.position),caught)
+  fish.rotation.set(0,caught*.64,fish.rotation.z*(1-caught)+caught*(.17*sin(14*a)-.42*eaten))
+  fish.scale.setScalar(1.42*(1-eaten))
+  fish.visible=a>3.03&&a<6.86
   ring(10,9,(a-3.96)/1.4,12)
  }
 }

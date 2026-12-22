@@ -76,7 +76,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
  function wildlife(name,pan,gain){
   const rate=.94+.11*Math.random()
   switch(name){
-   case 'Sea lions':play('lion',gain*.21,pan,rate);break
+   case 'Sea lions':play('lion',gain*.36,pan,rate);break
    case 'Bald eagle':play('eagle',gain*.071,pan,.985+.03*Math.random());break
    case 'Sea otter':
     if(ready('feeding',5))play('otter',gain*.125,pan)
@@ -127,16 +127,16 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   for(const ship of traffic){
    if(!ship.body.visible||focus&&focus!==ship)continue
    const [d,pan]=position(ship.body)
-   const gain=focus?1:1-smooth(90,ship.kind==='Ferry'?1150:590,d)
+   const gain=focus?1:1-smooth(90,/Ferry|Cruise ship|Container ship/.test(ship.kind)?1150:590,d)
    if(gain<=0)continue
    if(ship.kind==='Superyacht'){if(!quiet)party(pan,gain,now);continue}
    if(!ship.pace&&!focus)continue
-   if(ship.kind==='Ferry'||ship.kind==='Tug and log boom'){
+   if(/Ferry|Cruise ship|Container ship|Tug and log boom/.test(ship.kind)){
     if(gain>large){large=gain;largePan=pan;rumble=56+ship.pace*.16}
    }else if(ship.kind==='Motorboat'||ship.kind==='Fishing boat'){
     if(gain>small){small=gain;smallPan=pan;rpm=87+ship.pace*1.38+3*sin(t*4.3)}
    }else if(!quiet&&!focus&&gain>.25){
-    if(/Sailboat|schooner/.test(ship.kind)&&ready('canvas',7.3))rigging(pan,gain)
+    if(/Sailboat|schooner|Catamaran/.test(ship.kind)&&ready('canvas',7.3))rigging(pan,gain)
    }
   }
   mix(diesel,large*.104,rumble,largePan)
@@ -165,7 +165,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    const level=1-smooth(80,range,Math.hypot(p.x-x,p.z-z))
    if(level>best&&now>=(token.get(label)||0)){name=label;best=level;pan=panAt(p.x,p.z)}
   }
-  for(const site of haulouts)if(site.kind==='Sea lions')consider(site.kind,site,685)
+  for(const site of haulouts)if(site.kind==='Sea lions')consider(site.kind,site,850)
   for(const actor of [...coastScenes,...bears,...legends]){
    if(actor.body.visible&&/otter|campers|bears|Bigfoot/i.test(actor.kind)&&!(actor.big&&legendHeard))
     consider(actor.kind,actor.body.position,actor.big?1000:actor.paws?305:495)
@@ -201,8 +201,8 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    waterBus.gain.setTargetAtTime(actor===flight ? .035 : .48,now,.14)
    shot.restore.push(()=>waterBus.gain.setTargetAtTime(1,ctx.currentTime,.32))
    if(actor===flight)shot.restore.push(()=>mixFlight())
-   if(['Sailboat','Vintage schooner','Fishing boat','Tug and log boom','Superyacht','Motorboat'].includes(actor.kind)){
-    shot.rigLevel=/Sailboat|schooner/.test(actor.kind)?1:.55
+   if(['Sailboat','Catamaran','Vintage schooner','Fishing boat','Tug and log boom','Superyacht','Motorboat'].includes(actor.kind)){
+    shot.rigLevel=/Sailboat|schooner|Catamaran/.test(actor.kind)?1:.55
     shot.nextRig=.75+Math.random()*.5
    }
    shot.nextCall=actor.paws ? Math.max(.46,(token.get('feeding')||0)-now) : .34

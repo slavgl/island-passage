@@ -96,7 +96,7 @@ function waterfront([a,b,name,style]){
    porches.push({pose,base:new V(u,0,v),key:abs(u*.73+v*.11)%1,dock:true})
   }
   const side=i===1?-1:1,u=x+side*13
-  const boatColor=i===0?0xc35127:i===1?0x215573:0x26756b
+  const boatColor=[0xc35127,0x215573,0x26756b,0xe8dfcc,0x864833][(abs(a+b)+i+1)%5]
   const hull=(y,k)=>[[-4,9],[-6,16],[-5.8,25],[-4,32],[0,37],[4,32],[5.8,25],[6,16],[4,9]]
    .map(([dx,z])=>[u+dx*k,y+max(0,z-25)*.106,z])
   bridge(hull(-2,.69),hull(3,1),boatColor)
@@ -110,14 +110,22 @@ function waterfront([a,b,name,style]){
    for(let v of [16,23])tube([u+s*6,1.36,v],[u+s*6,3.96,v],.72,trim)
   }
   dockBox(u,23,12,28)
-  if(!fishing){
+  if(!fishing&&i!==0&&(i<0||residential)){
    const mast=34+6*(i+1)
    tube([u,4,22],[u,mast,22],.42,trim)
    for(let v of [10,36])tube([u,4,v],[u,mast-2,22],.14,roof)
    triangle([u,mast,22],[u,mast-4,22],[u+6,mast-2,22],boatColor)
   }else{
    tube([u,7,18],[u,18,18],.5,trim)
-   for(let j=0;j<3;j++)tier(4+1.6*j,1.5,3,10,14,j%2?0xf0a32a:0x177a81,0,u)
+   if(!fishing){
+    for(let side of [-1,1]){
+     tube([u+side*4,5,10],[u+side*4,10,10],.21,trim)
+     tube([u+side*4,10,10],[u+side*4,9,17],.21,trim)
+    }
+    tier(9.6,.54,4.5,9,17,i===0?0xe9b352:0x3d7f87,0,u)
+    tube([u,17,18],[u,18,18],1.34,trim)
+   }
+   for(let j=0;j<(fishing?3:1);j++)tier(4+1.6*j,1.5,3,10,14,j%2?0xf0a32a:0x177a81,0,u)
   }
  }
  if(fishing){
@@ -140,15 +148,7 @@ function waterfront([a,b,name,style]){
  const buildings=mesh()
  lightWindows(buildings.geometry,buildings.material)
  body.add(buildings)
- // A few people on the piers give scale without individual draw calls.
- body.add(figure(add=>{
-  for(let i=0;i<(residential?2:5);i++){
-   const u=residential?(i?-28:28):i%2?-3:2,v=7+i*6
-   for(let s of [-1,1])add(u+s*.56,4,v,.46,1.7,.55,roof)
-   add(u,6.7,v,1.15,1.64,.86,[0xd87540,0x326278,0xeeb842][i%3])
-   add(u,9,v,.9,1,.84,0xd1976b)
-  }
- }))
+ dockHands(scene,residential,fishing?0xe99e29:0x27837b)
 }
 
 
@@ -156,25 +156,33 @@ function waterfront([a,b,name,style]){
 // remains on land and the navigable coast polygon stays untouched.
 function sandstone([a,b,name]){
  const site=coastalLocation(a,b),{y}=shoreAnchor(site)
- const scene=shoreScene(site,name,66,13,9,820),{body}=scene
+ const scene=shoreScene(site,name,name.endsWith('sea cave')?46:66,13,9,820),{body}=scene
  const {triangle,mesh}=shipyard()
  scene.regional=true
- const H=min(54,y+8)
- const palette=[0x927353,0xa58a67,0x79624f,0xb29672]
+ const arch=name.endsWith('sea cave')
+ const H=arch?max(32,min(54,y+8)):min(54,y+8)
+ const palette=arch?[0x74665a,0x817063,0x625951,0x928474]:[0x927353,0xa58a67,0x79624f,0xb29672]
  const dark=new T.Color(0x191c1a),stone=new T.Color()
  function vertex(i,j){
   const x=i*1.5,h=j*H/32,v=h+.039*x+1.2*sin(x*.18)+.7*cos(x*.49)
   const strata=sin(v*1.37)+.5*sin(v*2.91)
-  const u=x+2.7*sin(h*.27)+.82*sin(x+h)
-  const cave=smooth(0,.76,1-(u/17)**2-((h-2)/max(7,H*.54))**2)
+  const u=x-3+.16*h+1.16*sin(h*.39)+.43*sin(x*.64+h)
+  // Lean the entrance into the bedding. The lips project beyond the
+  // throat so that the side walls are visible from an oblique approach.
+  const rim=(u/16)**2+(max(0,h-3)/(H*.48))**2+.055*sin(x*.63+v)
+  const cave=arch?1-smooth(.63,1.15,rim):0
   const taper=1-smooth(19,54,abs(x+4*sin(v*.19)))
   const curl=sin(x*.23+v*.12)+sin(x*.56-h*.27)
   const pocket=smooth(.45,1.7,cos(x*1.23+.54*sin(h*2))+cos(v*1.55+sin(x*.5)))
   const ledge=.72+.13*sin(x*.11+a)+.09*cos(x*.22+b)
   let z=-31+taper*(1-smooth(H*(ledge-.18),H*ledge,h))*(41+strata*.77+curl*1.23-1.58*pocket)
-  if(cave>0)z=max(-3,z-14*cave)
+  if(arch){
+   const shoulders=smooth(14,24,abs(u))*(1-smooth(24,39,abs(u)))
+   z+=taper*(1-smooth(.52,.89,h/H))*(5+6*shoulders+1.8*sin(v*.62+x*.1))
+   z+=(max(-6,-3-2*cos(u*.3))-z)*cave
+  }
   stone.set(palette[Math.floor(abs(v)*.53)%4])
-  stone.lerp(dark,min(.97,1.6*cave+.35*pocket+.17*(1-smooth(1,7,h))))
+  stone.lerp(dark,min(.97,1.25*cave+.35*pocket+.17*(1-smooth(1,7,h))))
   return {p:[x,h-1,z],color:stone.getHex()}
  }
  let last
@@ -215,7 +223,7 @@ function sandstone([a,b,name]){
   pool.rotation.x=-PI/2;pool.position.set(x,1.12,z);pool.scale.x=1.64;pools.add(pool)
  }
  scene.animate=(time=t)=>{
-  pools.visible=scene.distance<800
+  pools.visible=!arch&&scene.distance<800
   pools.position.y=.53+.95*cos(time*.012+tidePhase*1.5)
   for(let j=1;j<pools.children.length;j+=2)pools.children[j].rotation.x=-PI/2+.016*sin(time*2+j)
  }
@@ -803,13 +811,15 @@ function seabird(eagle){
 // everything behind it. Keep markings in the original skin coordinates.
 function flexSkin(body,material){
  const flex=body.userData.flex??=new T.Vector3()
+ body.userData.curl??=new T.Vector2()
  const finish=material.onBeforeCompile,key=material.customProgramCacheKey()
  material.customProgramCacheKey=()=>key+'-spine'
  material.onBeforeCompile=shader=>{
   finish(shader)
   shader.uniforms.spine={value:flex}
+  shader.uniforms.flukeShape={value:body.userData.curl}
   shader.vertexShader=`
-   uniform vec3 spine;
+   uniform vec3 spine;uniform vec2 flukeShape;
    mat2 bend(float angle){
     float c=cos(angle),s=sin(angle);
     return mat2(c,s,-s,c);
@@ -817,10 +827,14 @@ function flexSkin(body,material){
   `+shader.vertexShader.replace('#include <beginnormal_vertex>',`
    #include <beginnormal_vertex>
    vec3 angles=spine*smoothstep(vec3(-5.,2.,12.),vec3(2.,10.,16.),vec3(position.z));
+   float tip=smoothstep(13.3,16.,position.z)*smoothstep(.55,8.6,abs(position.x));
+   float sweep=tip*(sign(position.x)*flukeShape.x+flukeShape.y);
+   objectNormal.xy=bend(sweep*1.7)*objectNormal.xy;
    objectNormal.yz=bend(angles.x+angles.y+angles.z)*objectNormal.yz;
   `).replace('#include <begin_vertex>',`
    #include <begin_vertex>
    vec2 stock=vec2(.12,14.),back=vec2(.08,6.),chest=vec2(0.,-1.);
+   transformed.xy=bend(sweep)*transformed.xy;
    transformed.yz=stock+bend(angles.z)*(transformed.yz-stock);
    transformed.yz=back+bend(angles.y)*(transformed.yz-back);
    transformed.yz=chest+bend(angles.x)*(transformed.yz-chest);

@@ -2672,7 +2672,7 @@ function reset(approach=false){
 }
 reset()
 // The crossing clock advances only while the player has control.
-const species=['Gull','Bald eagle','Sea lions','Black bears','Dolphins','Pod of orcas','Whale','Bigfoot','Harbour porpoises','Sea otter','Belted kingfisher','Harbour seals']
+const species=['Gull','Bald eagle','Sea lions','Black bears','Dolphins','Pod of orcas','Whale','Bigfoot','Harbour porpoises','Sea otter','Belted kingfisher','Harbour seals','Canada geese']
 function newTrip(previous=null){
  let budget=crossingTarget(sailing.schedule,activeLevel)
  // A docking retry starts a fresh scoring attempt within the same journey.
@@ -2837,7 +2837,7 @@ function railEye(aim,out){
 function visibleFromFerry(aim){
  return clearTerrain(railEye(aim,railPoint),aim)&&clearTerrain(C.position,aim)
 }
-const subjectHeights={Ferry:32,Sailboat:28,Paddleboarder:5,Kayak:5,Motorboat:9,Superyacht:18,'Fishing boat':15,'Vintage schooner':39,'Tug and log boom':16,Swimmers:2}
+const subjectHeights={'Cruise ship':53,'Container ship':38,Catamaran:31,Ferry:32,Sailboat:28,Paddleboarders:5,Kayak:5,Motorboat:9,Superyacht:18,'Fishing boat':15,'Vintage schooner':39,'Tug and log boom':16,Swimmers:2}
 function subjectHeight(actor,p){
  if(actor.eye!==undefined)return p.y+actor.eye
  if(actor===patrolShip)return p.y+32
@@ -2880,7 +2880,7 @@ function scanWildlife(){
  for(let p of pod)if(p.body.visible&&!p.dove&&p.body.position.y> -6)
   spot(p.kind==='whale'?'Whale':p.kind==='orca'?'Pod of orcas':'Dolphins',p.body.position,subjectHeight(p,p.body.position),1250)
  for(const s of coastScenes)if(s.nearby){
-  const name=s.kind==='Fishing bear'?'Black bears':s.kind
+  const name=s.kind==='Fishing bear'?'Black bears':s.kind==='Perched gulls'?'Gull':s.kind
   if(species.includes(name))spot(name,s.body.position,s.body.position.y+s.eye,s.range)
  }
  for(let p of haulouts)spot(p.kind,p,12,600)
@@ -2899,7 +2899,8 @@ const cuts=[
  'M1 19Q7 11 19 10L23 3L28 10Q42 10 47 18Q32 14 1 19Z',
  'M2 19Q4 10 26 12Q28 5 31 7Q37 2 40 6L44 5L44 9Q49 19 34 19Z',
  'M1 22L12 14Q10 10 22 7L17 2L29 4Q35 3 35 8L48 10L34 11Q29 21 18 18Z',
- 'M1 10L8 13Q17 6 29 9Q33 4 39 6L43 9L47 10Q47 15 39 15Q31 21 21 18L16 21L17 17L7 16L1 18L4 14Z M35 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M23 12a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0 M18 14a1 1 0 1 0 2 0a1 1 0 1 0-2 0'
+ 'M1 10L8 13Q17 6 29 9Q33 4 39 6L43 9L47 10Q47 15 39 15Q31 21 21 18L16 21L17 17L7 16L1 18L4 14Z M35 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M23 12a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0 M18 14a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
+ 'M2 14L11 12Q13 7 7 1Q19 4 22 10L27 12Q32 13 37 7Q41 2 46 6L49 8L42 8Q37 16 29 18Q17 21 2 14Z'
 ]
 function showJournal(book=logbook){
  const saved=book!==logbook
@@ -4143,6 +4144,12 @@ function swimStroke(entry,phase,age,breaching,fluke=0){
   flex.y+=.40*power*bend(.18)
   flex.z+=.49*power*bend(.36)
  }
+ if(whale){
+  const lift=breaching?smooth(3.85,4.93,age)-smooth(5.36,6.82,age):0
+  // The tips trail the stock, then cup and twist as the whale rolls.
+  entry.body.userData.curl.set(.06*sin(phase-2)+lift*.49+.2*fluke,lift*.29*cos((age-4.8)*2.2))
+  flex.z+=lift*.27
+ }
  flex.z-=.24*fluke
 }
 // Share launch, rotation and first water contact between sailing and
@@ -4834,8 +4841,11 @@ const lanes=[
  ['Tug and log boom',7200,-13100,0,34,-2230,2490],
  ['Vintage schooner',-1150,5800,PI,31,-1800,860],
  ['Vintage schooner',11600,-17400,PI,36,-2100,2100],
- ['Paddleboarder',-4300,9500,PI,8,-90,560],
- ['Paddleboarder',1900,-6800,0,8,-230,560],
+ ['Container ship',9600,-15700,PI/4,68,-2910,2910],
+ ['Cruise ship',13700,-19500,PI*1.25,73,-2910,2910],
+ ['Catamaran',-4900,8300,PI,34,-780,700],
+ ['Paddleboarders',-4800,9880,PI,8,-190,190],
+ ['Paddleboarders',1640,-6340,0,8,-190,190],
  ['Kayak',-3720,10400,1.42+PI,14,-270,1340],
  ['Kayak',2070,-6660,.18,14,-510,1350],
  ferryLane(82,[[-2080,6200],[-3550,6600],[-4640,7260],[-4860,8110],[-4420,9050],
@@ -5349,7 +5359,7 @@ function swimParty(){
 // Local wake coordinates run aft from the bow. The clock also advances
 // while the voyage is held for a photograph. Powered bows also throw spray.
 function craftWake(kind,tug,length,width){
- const passive=kind==='Paddleboarder'||kind==='Kayak'||kind==='Sailboat'||kind==='Vintage schooner'
+ const passive=kind==='Catamaran'||kind==='Paddleboarders'||kind==='Kayak'||kind==='Sailboat'||kind==='Vintage schooner'
  const scale=tug?1:length/30
  const span=tug?460:204
  const geo=new T.PlaneGeometry(tug?232:128,span,28,42)
@@ -5430,7 +5440,7 @@ function craftWake(kind,tug,length,width){
  })
  const wake=new T.Mesh(geo,mat)
  if(!tug)wake.scale.set(width/10,min(1.55,scale),scale)
- wake.userData.strength=kind==='Paddleboarder' ? .2 : kind==='Kayak' ? .32 : passive ? .55 : kind==='Motorboat' ? 1 : .84
+ wake.userData.strength=kind==='Paddleboarders' ? .2 : kind==='Kayak' ? .32 : passive ? .55 : kind==='Motorboat' ? 1 : .84
  if(passive)return wake
  // Small ballistic fans at the two bow shoulders. Each particle has a
  // fixed launch seed; a camera zoom changes apparent size, not its path.
@@ -5476,6 +5486,7 @@ function craftWake(kind,tug,length,width){
 // Repaint the same small pair of name boards each sailing. The label
 // belongs to the hull and follows it even when it changes lanes.
 const nameBoards={
+ 'Cruise ship':[32,12,-75,45,7],'Container ship':[34,12,-70,44,7],
  'Sailboat':[9.64,3.04,1,12,2.18],'Motorboat':[9.64,3.04,4.4,10,2.18],
  'Superyacht':[16.01,3.85,-10,26,2.95],'Fishing boat':[12.1,4.65,-5.5,11.25,2.5],
  'Tug and log boom':[12.14,15,-131,21,3.5],'Vintage schooner':[10.18,5.4,49.32,15,2.6]
@@ -5510,10 +5521,11 @@ function createCraft([kind,u,v,bearing,cruise,start,end,path,model]){
  let ferry=kind==='Ferry',yacht=kind==='Superyacht',fishing=kind==='Fishing boat'
  const tug=kind==='Tug and log boom',schooner=kind==='Vintage schooner'
  const patrol=kind==='Navy frigate'
- let body=patrol?patrolFrigate():tug?tugAndBoom():schooner?tallShip():ferry?buildFerry(model):kind==='Paddleboarder'?paddleboard():kind==='Kayak'?kayak():yacht||fishing?coastalVessel(yacht):smallCraft(kind==='Sailboat')
+ const special={'Cruise ship':[224,36],'Container ship':[206,34],Catamaran:[42,15]}[kind]
+ let body=special?passageShip(kind):patrol?patrolFrigate():tug?tugAndBoom():schooner?tallShip():ferry?buildFerry(model):kind==='Paddleboarders'?boardGroup():kind==='Kayak'?kayak():yacht||fishing?coastalVessel(yacht):smallCraft(kind==='Sailboat')
  if(fishing)fishingGear(body)
- let length=patrol?118:tug?167:schooner?85:ferry?ferryTypes[model].length:yacht?82:fishing?41:kind==='Paddleboarder'?12:kind==='Kayak'?18:30
- let width=patrol?18:tug?25:schooner?16:ferry?ferryTypes[model].width:yacht?16:fishing?13:kind==='Paddleboarder'?2.7:kind==='Kayak'?4:10
+ let length=special?special[0]:patrol?118:tug?167:schooner?85:ferry?ferryTypes[model].length:yacht?82:fishing?41:kind==='Paddleboarders'?19:kind==='Kayak'?18:30
+ let width=special?special[1]:patrol?18:tug?25:schooner?16:ferry?ferryTypes[model].width:yacht?16:fishing?13:kind==='Paddleboarders'?14:kind==='Kayak'?4:10
  S.add(body)
  const wake=craftWake(kind,tug,length,width)
  S.add(wake)
@@ -5563,12 +5575,16 @@ function localBoats(){
   if(!clear||traffic.some(s=>Math.hypot(s.body.position.x-u,s.body.position.z-v)<850))continue
   if(inFerryLane(u,v,65)||inFerryLane(u+end*cos(bearing),v+end*sin(bearing),65))continue
   if(trouble.body.visible&&trouble.body.position.distanceTo(new V(u,0,v))<350)continue
-  const kind=attempt>=3||Math.random()<.24?(Math.random()<.5?'Paddleboarder':'Kayak'):smallBoats[Math.floor(Math.random()*smallBoats.length)]
+  const kind=attempt>=3||Math.random()<.24?(Math.random()<.5?'Paddleboarders':'Kayak'):smallBoats[Math.floor(Math.random()*smallBoats.length)]
+  if(kind==='Paddleboarders'&&[0,end/2,end].some(d=>{
+   const a=u+d*cos(bearing),b=v+d*sin(bearing)
+   return ![0,PI/2,PI,PI*1.5].some(angle=>dry(a+240*cos(angle),b+240*sin(angle)))
+  }))continue
   const index=spareCraft.findIndex(s=>s.kind===kind)
   const ship=index<0?createCraft([kind]):spareCraft.splice(index,1)[0]
   if(index>=0)ship.body.userData.repaint?.()
   nameCraft(ship)
-  const cruise=ship.kind==='Paddleboarder'?8:ship.kind==='Kayak'?14:ship.kind==='Sailboat'?30:45
+  const cruise=ship.kind==='Paddleboarders'?8:ship.kind==='Kayak'?14:ship.kind==='Sailboat'?30:45
   Object.assign(ship,{u,v,bearing,cruise,start:0,q:0,end,started:true,pace:cruise,waiting:false,rate:1,yielding:false})
   traffic.push(ship)
   nextLocalBoat=t+8
@@ -5668,6 +5684,11 @@ function navigationLights(){
    if(secured){boat.updateWorldMatrix(true,false);lamp(boat,0,80,-56,warm)}
    else running(boat,24,56,-79,112,34,80,-56)
   }
+  if(plane.body.visible&&plane.body.children[0].material.opacity>.35){
+   plane.body.updateWorldMatrix(true,false)
+   lamp(plane.body,-7.42,1.18,-1.12,red);lamp(plane.body,7.42,1.18,-1.12,green)
+   lamp(plane.body,0,1,5.55,white)
+  }
   for(const body of mooredFerries)if(body.visible){
    body.updateWorldMatrix(true,false)
    lamp(body,0,body.userData.ferry?.mastY||80,body.userData.ferry?.bridgeZ??-56,warm)
@@ -5683,13 +5704,16 @@ function navigationLights(){
     const {wing,bridgeY,bridgeZ,mastY,length}=body.userData.ferry
     running(body,wing,bridgeY,bridgeZ,length,18,mastY)
    }else if(s===patrolShip)running(body,15,40,-47,109,14,81,-33)
+   else if(s.kind==='Catamaran')running(body,14,8,-17,39,8,71,0)
+   else if(s.kind==='Cruise ship')running(body,35,88,-134,211,28,101,-122)
+   else if(s.kind==='Container ship')running(body,33,73,100,197,27,91,115)
    else if(s.kind==='Vintage schooner')running(body,13,10,-22,48,14)
    else if(s.kind==='Tug and log boom')running(body,12,31,-135,161,3,48)
    else if(s.kind==='Sailboat')running(body,8.7,9,-2,24,8)
    else if(s.kind==='Motorboat')running(body,6.3,13,-5,25,7,18,4)
    else if(s.kind==='Fishing boat')running(body,11,20,-19,37,11,35.4,-9)
-   else if(s.kind==='Paddleboarder'){
-    body.updateWorldMatrix(true,false);lamp(body,0,2,-5,white)
+   else if(s.kind==='Paddleboarders'){
+    for(const board of body.children)if(board.visible){board.updateWorldMatrix(true,false);lamp(board,0,2,-5,white)}
    }else if(s.kind==='Kayak'){
     body.updateWorldMatrix(true,false)
     lamp(body,0,4.2,12,white)
@@ -5964,7 +5988,6 @@ function arrangeTraffic(){
   // Keep idle starting positions out of the Strait ferry circuit
   // and the small-boat crossing west of the Swartz Bay approach.
   if(ship.kind==='Tug and log boom'&&v<0)q=start+Math.random()*450
-  if(ship.kind==='Paddleboarder'&&v>0)q=115+Math.random()*125
   if(ship.swimmers)q=(v>0?-160:310)+Math.random()*110
   Object.assign(ship,{u,v,bearing,path:lane[7],cruise,first:start,start:q,q,end,started:false,pace:0,waiting:false,rate:1,yielding:false})
  }
@@ -6169,13 +6192,17 @@ function startIncident(){
  let type=(l.sequence+l.events)%3
  if(type===2&&(sceneKey==='night'||weather.rainfall.value>.3||weather.mistLevel.value>.5))type=0
  if(difficulty===difficultyLevels.relaxed)type=0
+ const required=mission&&difficulty===difficultyLevels.challenging
+ if(required)type=!l.requests?0:type===0?1:type
  let ship=type===0?trouble:type===1?timber:null
  let range=max(1080,speed*60)
  if(mission&&berthFrame(x,z).distance<range+1600)return false
  if(ship){
   if(ship.body.visible)return false
   let side=Math.random()<.5?-1:1,placed=false
-  for(let offset of [side*(ship===trouble?350:255),-side*(ship===trouble?350:255)]){
+  const offsets=required&&!l.requests?[350,-350,520,-520,740,-740,260,-260]:ship===trouble?[350,-350]:[255,-255]
+  for(let distance of offsets){
+   const offset=distance*side
    let a=x+sin(yaw)*range+cos(yaw)*offset,b=z-cos(yaw)*range+sin(yaw)*offset
    if(ship===trouble){
     if(inFerryLane(a,b,70))continue
@@ -6414,8 +6441,26 @@ function lighthouse(site,index){
  lens.position.set(0,h+10,0);body.add(lens)
  const ray=lightShaft(650,34),direction=new V()
  ray.position.copy(lens.position);body.add(ray)
+ // Find a continuous seaward sector, trimming the reach in narrow channels.
+ const reach=[]
+ for(let i=-70;i<=70;i++){
+  const heading=angle+i*rad
+  let d=42
+  while(d<680&&!dry(body.position.x+d*sin(heading),body.position.z+d*cos(heading)))d+=12
+  reach.push(min(650,d-18))
+ }
+ let best=0,mid=0,span=0,length=0
+ for(let i=0;i<reach.length;i++){
+  let clear=650
+  for(let j=i;j<reach.length;j++){
+   clear=min(clear,reach[j])
+   const score=clear*Math.sqrt(j-i)
+   if(score>best){best=score;mid=((i+j)/2-70)*rad;span=max(0,(j-i)/2-3)*rad;length=clear}
+  }
+ }
+ ray.scale.y=length/650
  scene.animate=(time=t)=>{
-  let a=time*(.71+index*.047)+index*2
+  let a=mid+span*sin(time*(.44+index*.028)+index*2)
   // Both scene weights fade together, so a storm-to-night change stays lit.
   const strength=weather.night.value+weather.rainfall.value
   ray.visible=lens.visible=strength>.001
@@ -6551,7 +6596,9 @@ function beachCamp(site,index){
  scene.origin.copy(body.position)
  campKit(kit)
  campBeach(scene,index)
+ scene.ridges=[]
  for(let s of [-1,1]){
+  const {triangle,tube,mesh}=shipyard()
   let a=s*17,z=-4,canvas=s>0?0x247d82:0xd66827
   for(let j of [-1,1]){
    let bottom=[a+j*10,2,z+9],peak=[a,14,z+9],rear=[a,14,z-9]
@@ -6561,7 +6608,9 @@ function beachCamp(site,index){
    tube(peak,[a+j*13,2,z+13],.088,0xffdd99)
   }
   triangle([a-5,2,z+9.1],[a,11,z+9.1],[a+5,2,z+9.1],0x23262b)
+  const ridge=mesh();scene.ridges.push(ridge);body.add(ridge)
  }
+ beachParty(scene,index)
  let people=figure(add=>{
   for(let i=0;i<14;i++){
    let a=i*PI/7
@@ -6783,6 +6832,8 @@ if(R){
  waterfronts.forEach(waterfront);headlands.forEach(sandstone)
  villaSites.forEach(mansion);campSites.forEach(beachCamp)
  lightSites.forEach(lighthouse)
+ gooseFlight()
+ gullRock([-5714,6957]);gullRock([1606,-781])
  // A soft halo keeps distant windows visible below pixel size. Depth
  // testing lets trees and bluffs hide lights on the far bank.
  const halos=new T.Points(new T.BufferGeometry().setFromPoints(homeLights),new T.ShaderMaterial({
@@ -6868,6 +6919,7 @@ function visitBanks(){
 }
 function arrangeWildlife(){
  prepareBanks()
+ for(const scene of coastScenes)scene.reset?.()
  let fulford=sailing===sailings[0]
  let laterBears=fulford&&varied('bears',[true,false])
  bears[0].skipped=laterBears
@@ -6888,6 +6940,12 @@ function arrangeWildlife(){
  for(const actor of coastScenes)if(actor.family)actor.family(actor.local?Math.random()<.33:actor.origin.z>9500?pups:!pups)
  const banks=[[-4187,10758],[-4540,10038],[-4356,10506]]
  const first=varied('bank',[0,1,2])
+ const ledges=[[-4262,10965],banks[(first+2)%3],[-4464,10248]]
+ const pick=varied('ledge',activeLegend===legends[1]?[0,1]:[0,1,2])
+ const {u,v,y,angle}=shoreAnchor(ledges[pick])
+ const family=bears[0]
+ family.origin.set(u+29*sin(angle),y,v+29*cos(angle))
+ family.body.position.copy(family.origin)
  const sites=[banks[first],banks[(first+1)%3]]
  // Rocky edges facing Active Pass with a clear sightline from the route.
  const passBanks=[[1396,-6897],[7,-7240],[754,-7309],[2643,-7265],[2036,-6153]]
@@ -6920,6 +6978,7 @@ function updateCoastScenes(){
  if(!mission)visitBanks()
  for(let scene of coastScenes){
   if(scene.local&&!scene.bank)continue
+  scene.travel?.()
   let p=scene.body.position,dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz)
   scene.body.visible=d<3400
   if(scene.kind==='Belted kingfisher'){
@@ -6980,7 +7039,7 @@ function showLookout(){
    // A small kayak and the shore animals are in view together before
    // the nearest-traffic warning range. Give each its own photo target.
    for(let ship of traffic){
-    if((ship.kind!=='Kayak'&&ship.kind!=='Paddleboarder')||!ship.body.visible)continue
+    if((ship.kind!=='Kayak'&&ship.kind!=='Paddleboarders')||!ship.body.visible)continue
     let pos=ship.body.position,dx=pos.x-x,dz=pos.z-z
     let d=hullToPoint(dx,dz,yaw)
     if(d<1520&&dx*sin(yaw)-dz*cos(yaw)>0&&abs(dx*cos(yaw)+dz*sin(yaw))<630)
@@ -6996,7 +7055,7 @@ function showLookout(){
     if(d<1100&&(p.x-x)*sin(yaw)-(p.z-z)*cos(yaw)>0)cues.push({ship,d})
    }
    for(let ship of traffic){
-    if(!['Fishing boat','Superyacht','Vintage schooner','Tug and log boom','Ferry','Navy frigate'].includes(ship.kind)||!ship.body.visible)continue
+    if(!['Cruise ship','Container ship','Catamaran','Fishing boat','Superyacht','Vintage schooner','Tug and log boom','Ferry','Navy frigate'].includes(ship.kind)||!ship.body.visible)continue
     let dx=ship.body.position.x-x,dz=ship.body.position.z-z,d=hullToPoint(dx,dz,yaw)
     if(d<(ship===patrolShip||ship.kind==='Ferry'?1940:1240)&&dx*sin(yaw)-dz*cos(yaw)>0){
      cues.push({ship,d})
@@ -7018,7 +7077,7 @@ function placeLookout(lookout,{ship,danger=false,d},occupied){
  let unshootable=danger&&!inSight(ship)
  lookout.classList.toggle('noPhoto',unshootable)
  lookout.disabled=unshootable
- let p=(ship.anchor||ship.body).position.clone();p.y=ship.eye!==undefined?p.y+ship.eye+14:ship===flight?p.y:ship.kind==='Ferry'?91:ship.kind==='Sailboat'?71:ship.kind==='dolphin'?67:43
+ let p=(ship.anchor||ship.body).position.clone();p.y=ship.eye!==undefined?p.y+ship.eye+14:ship===flight?p.y:ship.kind==='Cruise ship'?135:ship.kind==='Container ship'?107:ship.kind==='Ferry'?91:ship.kind==='Catamaran'?80:ship.kind==='Sailboat'?71:ship.kind==='dolphin'?67:43
  p.project(C)
  let label=ship.kind[0].toUpperCase()+ship.kind.slice(1)
  if(ship===timber)label='Floating log'
@@ -7126,6 +7185,11 @@ function scheduleEncounter(){
    p.flights++;p.flightAfter=t+(p.flights===1?30:56)+Math.random()*8
    p.occupied=true
   }
+ }
+ if(mission&&difficulty===difficultyLevels.challenging&&!logbook.requests&&!incident&&!final&&
+    !intro&&speed>2&&leg>=2&&t>=(p.rescueCheck??0)){
+  p.rescueCheck=t+2
+  if(startIncident()){p.occupied=true;return}
  }
  if(busy||danger||incident||pod.length||speed<2||t<p.due||mission&&leg<2)return
  // Keep parallel sightings available near routine passing traffic.
@@ -7775,7 +7839,7 @@ function horn(){
   }
   for(const ship of traffic){
    if(ship.kind==='Ferry'||ship===patrolShip)consider(ship,0,1900)
-   else if(ship.kind!=='Kayak'&&ship.kind!=='Paddleboarder')consider(ship,2,1450)
+   else if(ship.kind!=='Kayak'&&ship.kind!=='Paddleboarders')consider(ship,2,1450)
   }
   for(const body of mooredFerries)consider({kind:'Ferry',body,berth:body.parent},1,1450)
   // One answer after the last blast, even on a slow phone.
@@ -8974,7 +9038,7 @@ function subjectMotion(shot){
    const elapsed=cycle(seconds)
    const active=elapsed>=0&&elapsed<duration
    if(active&&!spray.visible){
-    if(impact&&elapsed<.2&&seconds>.15&&sound&&!muted){
+    if(impact&&elapsed<.2&&seconds>.15&&sound&&!muted&&(!pod.some(p=>p.body===object)||pod.includes(actor)||actor===frenzy)){
      sound.coast.splash(impact,0,1)
     }
     object.getWorldPosition(spray.position)
@@ -9096,14 +9160,63 @@ function subjectMotion(shot){
   poses.push(s=>frenzy.animate(t-frenzy.start+s,true))
   shot.restore.push(()=>frenzy.animate())
  }
- if(pod.includes(actor)||actor===frenzy){
+ if(actor.wings){
+  if(actor.hunt){
+   const fish=actor.fish,feet=actor.talons,vis=feet.visible,caught=fish.visible
+   watch(fish,(o,p,r,s)=>{o.rotation.z=.27*sin(s*9.8)})
+   shot.restore.push(()=>{feet.visible=vis;fish.visible=caught})
+  }
+  const hunt=actor.hunt&&!actor.fish.visible&&actor.body.position.y>12&&!dry(actor.body.position.x,actor.body.position.z)
+  watch(actor.body,(o,p,r,s)=>{
+   o.rotation.z=r.z+.24*sin(s*1.4);o.rotation.x=r.x+.11*sin(s*1.8)
+   if(!hunt)return
+   const a=s%14-4.25,fall=smooth(-3.72,-.17,a)*(1-smooth(.09,4.24,a))
+   o.position.y=p.y+(3.82-p.y)*fall
+   o.rotation.x+=.73*sin(a*.9)*fall
+   o.rotation.z*=1-fall
+   actor.talons.visible=a> -1.56&&a<8.55
+   actor.talons.scale.setScalar(smooth(-1.56,-.35,a)*(1-smooth(7.1,8.55,a)))
+   actor.fish.visible=a>=0
+   shot.followY=o.position.y-p.y
+  })
+  if(hunt){
+   const scale=actor.talons.scale.clone()
+   shot.restore.push(()=>actor.talons.scale.copy(scale))
+   burst(actor.body,s=>s%14-4.23,.21,.14,1.18)
+  }
+  const wrist=actor.wrist.value
+  shot.restore.push(()=>actor.wrist.value=wrist)
+  actor.wings.forEach((wing,j)=>watch(wing,(w,p,r,s,k)=>{
+   let stroke=.1+.48*sin(s*8)
+   if(actor.eagle){
+    const lift=hunt?smooth(4,4.7,s%14)*(1-smooth(6,7,s%14)):0
+    stroke=eagleStroke(s,max(lift,smooth(.25,.88,cos(1.14*s))),actor.wrist)
+    actor.wrist.value=wrist+(actor.wrist.value-wrist)*k
+   }
+   w.rotation.z=r.z+((j?1:-1)*stroke-r.z)*k
+  }))
+ }else if(actor===flight){
+  watch(actor.body,(o,p,r,s)=>o.rotation.z=r.z+.21*sin(.84*s))
+  for(const prop of [actor.prop,actor.tail,actor.blur])if(prop)watch(prop,(o,p,r,s)=>o.rotation.z=r.z+s*29)
+ }else if(traffic.includes(actor)||hazards.includes(actor)){
+  if(actor.body.userData.stroke){
+   poses.push(seconds=>actor.body.userData.stroke(t+seconds))
+   shot.restore.push(()=>actor.body.userData.stroke(t))
+  }
+  if(actor.kind==='Kayak')for(const i of [1,2]){
+   watch(actor.body.children[i],(o,p,r,s)=>paddleStroke(o,t+s,i))
+  }
+  watch(actor.body,(o,p,r,s)=>floatCraft(actor,t+s))
+ }
+ if(pod.length){
   for(const [i,entry] of pod.entries()){
    if(!entry.body.visible||entry.dove)continue
    const dolphin=entry.kind==='dolphin',whale=entry.kind==='whale'
    const leap=entry.echo||whale&&!entry.calf||entry.kind==='orca'&&i===0
    const phase=s=>(s+(entry.calf&&entry.echo?11.5:0))%(whale?13:10)
    const flex=entry.body.userData.flex,original=flex.clone()
-   shot.restore.push(()=>flex.copy(original))
+   const curl=entry.body.userData.curl,rest=curl?.clone()
+   shot.restore.push(()=>{flex.copy(original);if(rest)curl.copy(rest)})
    if(entry.running){
     const age=t-entry.start,visible=entry.splash.visible
     entry.splash.visible=false
@@ -9175,53 +9288,6 @@ function subjectMotion(shot){
     burst(entry.body,s=>elapsed(s,PI-crossing),.43,.34,1.3,'dolphin')
    }
   }
- }else if(actor.wings){
-  if(actor.hunt){
-   const fish=actor.fish,feet=actor.talons,vis=feet.visible,caught=fish.visible
-   watch(fish,(o,p,r,s)=>{o.rotation.z=.27*sin(s*9.8)})
-   shot.restore.push(()=>{feet.visible=vis;fish.visible=caught})
-  }
-  const hunt=actor.hunt&&!actor.fish.visible&&actor.body.position.y>12&&!dry(actor.body.position.x,actor.body.position.z)
-  watch(actor.body,(o,p,r,s)=>{
-   o.rotation.z=r.z+.24*sin(s*1.4);o.rotation.x=r.x+.11*sin(s*1.8)
-   if(!hunt)return
-   const a=s%14-4.25,fall=smooth(-3.72,-.17,a)*(1-smooth(.09,4.24,a))
-   o.position.y=p.y+(3.82-p.y)*fall
-   o.rotation.x+=.73*sin(a*.9)*fall
-   o.rotation.z*=1-fall
-   actor.talons.visible=a> -1.56&&a<8.55
-   actor.talons.scale.setScalar(smooth(-1.56,-.35,a)*(1-smooth(7.1,8.55,a)))
-   actor.fish.visible=a>=0
-   shot.followY=o.position.y-p.y
-  })
-  if(hunt){
-   const scale=actor.talons.scale.clone()
-   shot.restore.push(()=>actor.talons.scale.copy(scale))
-   burst(actor.body,s=>s%14-4.23,.21,.14,1.18)
-  }
-  const wrist=actor.wrist.value
-  shot.restore.push(()=>actor.wrist.value=wrist)
-  actor.wings.forEach((wing,j)=>watch(wing,(w,p,r,s,k)=>{
-   let stroke=.1+.48*sin(s*8)
-   if(actor.eagle){
-    const lift=hunt?smooth(4,4.7,s%14)*(1-smooth(6,7,s%14)):0
-    stroke=eagleStroke(s,max(lift,smooth(.25,.88,cos(1.14*s))),actor.wrist)
-    actor.wrist.value=wrist+(actor.wrist.value-wrist)*k
-   }
-   w.rotation.z=r.z+((j?1:-1)*stroke-r.z)*k
-  }))
- }else if(actor===flight){
-  watch(actor.body,(o,p,r,s)=>o.rotation.z=r.z+.21*sin(.84*s))
-  for(const prop of [actor.prop,actor.tail,actor.blur])if(prop)watch(prop,(o,p,r,s)=>o.rotation.z=r.z+s*29)
- }else if(traffic.includes(actor)||hazards.includes(actor)){
-  if(actor.body.userData.stroke){
-   poses.push(seconds=>actor.body.userData.stroke(t+seconds))
-   shot.restore.push(()=>actor.body.userData.stroke(t))
-  }
-  if(actor.kind==='Kayak')for(const i of [1,2]){
-   watch(actor.body.children[i],(o,p,r,s)=>paddleStroke(o,t+s,i))
-  }
-  watch(actor.body,(o,p,r,s)=>floatCraft(actor,t+s))
  }
  return seconds=>{for(const pose of poses)pose(seconds)}
 }
@@ -9564,7 +9630,7 @@ function createPhotoLens({item,frame,restore,sprays}){
    if(enabled){
     lens.uniforms.limit.value=subjectLimit()
     const m=C.matrixWorldInverse.elements,p=frame.aim
-    lens.uniforms.waterFocus.value=(actor.kind==='Kayak'||actor.kind==='Paddleboarder')?-(m[2]*p.x+m[10]*p.z+m[14]):0
+    lens.uniforms.waterFocus.value=(actor.kind==='Kayak'||actor.kind==='Paddleboarders')?-(m[2]*p.x+m[10]*p.z+m[14]):0
    }
    R.render(print,C)
   },
