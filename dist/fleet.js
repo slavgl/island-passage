@@ -45,7 +45,7 @@ function buildPattern(model){
  }
  // Cargo and people have their own shared batches for distance culling.
  function finish(name,dy=0){
-  const mesh=new T.Mesh(batchFerry(parts),shipPaint)
+  const mesh=new T.Mesh(batchFerry(parts,false,name.startsWith("Vehicle deck")),shipPaint)
   mesh.position.y=dy;mesh.name=name;body.add(mesh)
  }
  function stanchions(side,x,y,z0,z1){
@@ -94,6 +94,7 @@ function buildPattern(model){
   box(side*(B-.92),18.68,0,1.47,.36,2*limit,accent)
   if(compact){
    // Twin side lounges with a clear view down the centre car lanes.
+   for(const s of [-1,1])deckDoor(box,side*20,15,s*54,s<0?"bow":"aft",7,"steel")
    box(side*20,20.8,0,7.6,11.6,108,shell)
    box(side*20,26.5,0,8.4,1,112,accent)
    for(let j=-6;j<=6;j++){
@@ -148,27 +149,23 @@ function buildPattern(model){
   deck(roof,6.7,big?39:29,big?121:68,3,shell)
   for(let side of [-1,1]){
    for(let j=-3;j<=3;j++)panel(side*(big?19.5:14.5),roof+3.94,j*7,.42,3.15,5.8)
+   for(const s of [-1,1])deckDoor(box,side*7,roof,s*(big?60.5:34),s<0?"bow":"aft",6.5,"glass")
    if(side===1)for(let z of [-19,19]){
     box(0,roof+7.6,z,12,2.1,11,steel)
     for(let j=-3;j<=3;j++)box(0,roof+8.75,z+j*1.42,11,.24,.61,matte)
    }
   }
  }
- // Raked wheelhouse windshields, wing rails, radar scanners and aerials.
+ const bridgeGlass=[]
  for(let sign of compact?[0]:[-1,1]){
   const z=-sign*Z
   if(!compact)deck(roof,H-roof-6,wing*1.51,22,2,shell,z)
+  if(!compact)for(const side of [-1,1])deckDoor(box,side*wing*.755,roof,z,side,Math.min(7,H-roof-7),"steel")
   deck(H-7,1.45,2*wing,24,2,accent,z)
-  deck(H-5.55,5.35,2*wing-3.8,19,2,shell,z)
+  wheelhouse(parts,bridgeGlass,z,H-5.55,H-.2,wing-1.9,10,sign||-1)
   deck(H-.2,1.1,2*wing+1,25,2,shell,z)
   for(let face of [-1,1]){
-   for(let j=-3;j<=3;j++){
-    const step=(wing-4.5)/3.5
-    panel(step*j,H-2.79,z+face*9.98,step-.43,4.39,.32,2).rotation.x=face*.14
-    box(step*j,H-1.14,z+face*10.43,step-.49,.45,.25,0x578097)
-   }
-   for(let j=-1;j<=1;j++)panel(face*(wing-1.84),H-2.77,z+j*4,.54,4.25,3.58,2)
-   box(face*wing,H+.82,z,1.45,1.12,2.3,face>0?green:red)
+   box(face*(wing+.75),H+.57,z-9.7,1.91,1.32,2.3,face>0?green:red)
    cyl(face*8,H+2.3,z,1.7,3.1,rail)
    cyl(face*11,H+4.4,z+1,.16,8.4,steel)
   }
@@ -206,7 +203,9 @@ function buildPattern(model){
  }
  for(let lane=-2;lane<=2;lane++)for(const y of big?[15,28]:[15])
   box(lane*8,y+.12,0,.23,.12,2*L-9,abs(lane)===2?yellow:rail)
+ if(!compact)for(let layer=0;layer<=(big?1:0);layer++)vehiclePassage(parts,end-10,big&&!layer?26.7:D,layer)
  finish('Superstructure')
+ fitGlazing(body,bridgeGlass)
  // Cargo is present on both decks, down to the tyres and mirrors.
  for(let layer=0;layer<=(big?1:0);layer++){
   for(let lane=0;lane<4;lane++){
@@ -229,33 +228,127 @@ function buildPattern(model){
  finish('Promenade',roof-41)
  const flag=boat.getObjectByName('Canadian flag').clone()
  flag.position.set(0,M-2,compact?0:16);body.add(flag)
- if(modern)paintPassage(body,B,D)
+ paintPassage(body,model,B)
  return body
 }
-// Original coastal panorama on both sides of the modern saloon.
-function paintPassage(body,B,D){
- const c=document.createElement('canvas');c.width=1536;c.height=128
+// Original marine illustrations. Bake once per model and share across the fleet.
+function paintPassage(body,model,B){
+ const [length,height,y,z]={
+  player:[146,7,27.85,-12],island:[100,3.45,17.1,0],
+  salish:[132,7.8,24.9,0],classic:[130,7.8,24.9,0],spirit:[192,8,37,0]
+ }[model]
+ const c=document.createElement('canvas')
+ c.width=model==='island'?1024:2048;c.height=128
  const p=c.getContext('2d')
- p.fillStyle='#17496b';p.fillRect(0,0,1536,128)
- for(let i=0;i<3;i++){
-  p.fillStyle=['#4989a6','#32b2ae','#004f64'][i]
-  p.beginPath();p.moveTo(0,128)
-  for(let x=0;x<=1536;x+=3)p.lineTo(x,50+i*24+20*sin(x*.017+i*2)+12*cos(x*.023+i*3)+5*sin(x*.05))
-  p.lineTo(1536,128);p.fill()
-  if(!i){p.fillStyle='#ffb844';p.beginPath();p.arc(975,50,38,0,2*PI);p.fill()}
- }
- p.strokeStyle='#faf8eb';p.lineWidth=5
- for(let i=0;i<7;i++){
-  const x=215+i*147,y=34+sin(i)*18
-  p.beginPath();p.moveTo(x-27,y-10);p.quadraticCurveTo(x-5,y-9,x,y+4);p.quadraticCurveTo(x+11,y-9,x+32,y-9);p.stroke()
+ p.scale(c.width/3400,c.height/200)
+ function shape(d,color){p.fillStyle=color;p.fill(new Path2D(d))}
+ function disc(x,y,r,color){p.fillStyle=color;p.beginPath();p.arc(x,y,r,0,2*PI);p.fill()}
+ const cream='#faf6e5'
+ p.fillStyle=cream;p.fillRect(0,0,3400,200)
+ if(model==='player'){
+   const blue='#072937',red='#c54631',foam='#fdf7e8',green='#008887'
+   for(let i=0;i<6;i++){
+    p.save();p.translate(i*630-125,0)
+    shape('M0 180 Q165 -66 380 90 T720 50 Q590 242 374 136 T0 180',green)
+    shape('M0 110 Q172 -70 340 53 Q167 -22 0 110',blue)
+    shape('M12 182 Q204 29 395 178 Q193 92 12 182',red)
+    p.restore()
+   }
+   function orca(x,y,k){
+    p.save();p.translate(x,y);p.scale(k,k)
+    p.strokeStyle=foam;p.lineWidth=15
+    let outline=new Path2D('M0 120 Q24 54 197 54 L309 53 Q369 17 444 7 Q403 27 407 64 Q559 117 671 95 Q725 41 829 67 L732 103 Q816 123 821 176 Q750 129 672 120 Q565 160 367 142 Q392 168 446 187 Q332 203 245 148 Q38 172 0 120Z')
+    p.stroke(outline);p.fillStyle=blue;p.fill(outline)
+    shape('M18 124 Q125 153 256 112 Q204 150 57 144Z',foam)
+    shape('M105 101 Q166 45 242 83 Q184 74 161 102 Q139 123 105 101',foam)
+    shape('M252 93 Q327 34 397 93 Q344 148 252 93',green)
+    shape('M276 93 Q325 55 374 93 Q326 127 276 93',foam)
+    shape('M296 93 Q325 68 355 93 Q325 114 296 93',red)
+    shape('M404 89 Q539 150 648 109 Q554 158 404 122 Q458 115 404 89',foam)
+    shape('M460 110 Q533 139 608 119 Q535 150 460 110',green)
+    shape('M292 145 Q335 134 387 178 Q340 172 292 145',red)
+    shape('M41 112 Q64 82 88 104 Q70 124 41 112',foam)
+    p.fillStyle=blue;p.beginPath();p.arc(67,105,8,0,7);p.fill()
+    p.restore()
+   }
+   orca(685,0,1);orca(1570,51,.73)
+ }else if(model==='classic'){
+  // A dusk skyline with gulls, retained from the original fleet.
+  p.scale(3400/1536,200/128)
+  p.fillStyle='#17496b';p.fillRect(0,0,1536,128)
+  for(let i=0;i<3;i++){
+   p.fillStyle=['#4989a6','#32b2ae','#004f64'][i]
+   p.beginPath();p.moveTo(0,128)
+   for(let x=0;x<=1536;x+=3)p.lineTo(x,50+i*24+20*sin(x*.017+i*2)+12*cos(x*.023+i*3)+5*sin(x*.05))
+   p.lineTo(1536,128);p.fill()
+   if(!i){p.fillStyle='#ffb844';p.beginPath();p.arc(975,50,38,0,2*PI);p.fill()}
+  }
+  p.strokeStyle='#faf8eb';p.lineWidth=5
+  for(let i=0;i<7;i++){
+   const x=215+i*147,y=34+sin(i)*18
+   p.beginPath();p.moveTo(x-27,y-10);p.quadraticCurveTo(x-5,y-9,x,y+4);p.quadraticCurveTo(x+11,y-9,x+32,y-9);p.stroke()
+  }
+ }else if(model==='salish'){
+  // Sockeye swimming against fine current lines.
+  for(let i=0;i<12;i++){
+   p.save();p.translate(i*320-100,0)
+   shape('M0 130 Q150 232 320 130 Q175 268 0 130','#007e81')
+   shape('M0 49 Q150 -38 320 49 Q150 2 0 49','#154457')
+   p.restore()
+  }
+  for(let i=0;i<6;i++){
+   p.save();p.translate(52+555*i,i%2?35:4);p.scale(.95,.86)
+   shape('M0 106 Q75 12 256 39 L302 9 L347 55 L427 87 L523 31 L500 94 L523 159 L430 112 L347 128 L292 174 L262 141 Q72 175 0 106','#113847')
+   shape('M110 71 Q197 5 410 95 Q246 87 143 132 Q151 84 110 71','#d3472a')
+   shape('M119 135 Q195 101 371 105 Q209 148 119 135','#ffb542')
+   shape('M78 57 Q164 60 123 136 Q140 83 78 57',cream)
+   disc(66,94,18,cream);disc(65,94,10,'#122c39')
+   for(let j=0;j<5;j++)disc(177+32*j,59+j*j,6,cream)
+   p.restore()
+  }
+ }else if(model==='island'){
+  // Sunlit blades of bull kelp with amber floats.
+  p.fillStyle='#093951';p.fillRect(0,0,3400,200)
+  for(let i=0;i<18;i++){
+   p.save();p.translate(i*207-110,0)
+   shape('M0 200 Q77 15 301 70 Q132 65 62 200',i%2?'#50c4ad':'#158788')
+   shape('M106 200 Q163 83 326 114 Q187 123 164 200','#c3e1bc')
+   disc(99,52,24,'#f5bb51');p.restore()
+  }
+ }else{
+  // Humpback flukes above overlapping swells.
+  p.fillStyle='#092b49';p.fillRect(0,0,3400,200)
+  disc(1700,145,137,'#e69a56')
+  for(const sign of [-1,1]){
+   p.save();p.translate(1700,0);p.scale(sign,1)
+   shape('M-2 88 Q193 -17 474 18 Q359 35 332 86 Q139 89 75 191 L-2 191',cream)
+   shape('M23 106 Q176 32 364 28 Q258 42 203 79 Q96 95 23 141','#167d91')
+   for(let i=0;i<5;i++){
+    p.save();p.translate(272+i*309,0)
+    shape('M0 123 Q104 -18 250 62 Q151 35 168 101 Q205 164 321 115 Q224 205 104 122 Q59 96 0 123','#50aab8')
+    p.restore()
+   }
+   p.restore()
+  }
+  for(let i=0;i<10;i++){
+   p.save();p.translate(i*390-153,0)
+   shape('M0 200 Q105 96 275 160 T529 164 L529 200','#126580')
+   shape('M0 200 Q173 119 333 199 Q139 158 0 200','#90e0d5')
+   p.restore()
+  }
  }
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  const mat=new T.MeshLambertMaterial({map})
- for(let side of [-1,1]){
-  const band=new T.Mesh(new T.BoxGeometry(.7,7.8,132),new T.MeshLambertMaterial({color:navy}))
-  band.position.set(side*(B-.24),D-2.1,0);body.add(band)
-  const mural=new T.Mesh(new T.PlaneGeometry(131,7.57),mat)
-  mural.rotation.y=side*PI/2;mural.position.set(side*(B+.17),D-2.1,0);body.add(mural)
+ const backing=new T.BoxGeometry(.7,height,length)
+ const edge=new T.MeshLambertMaterial({color:navy})
+ for(const side of [-1,1]){
+  const band=new T.Mesh(backing,edge)
+  band.position.set(side*(B-.24),y,z);body.add(band)
+  const panel=new T.PlaneGeometry(length-.54,height-.22)
+  // Mirror the port artwork so both pods swim toward local -Z.
+  if(side===1)for(let i=0;i<4;i++)panel.attributes.uv.setX(i,1-panel.attributes.uv.getX(i))
+  const mural=new T.Mesh(panel,mat)
+  mural.rotation.y=side*PI/2;mural.position.set(side*(B+.17),y,z);body.add(mural)
  }
 }
 function portraitFerry(body,restore){
@@ -326,6 +419,7 @@ function patrolFrigate(){
   for(let z of [-42,30]){
    box(side*14.4,17,z,.73,6.78,3.55,slate)
    box(side*14.8,17,z,.25,6.4,3.17,light)
+   box(side*15,16.4,z+.8,.33,.23,.86,black)
    cyl(side*15,18.4,z,.63,.27,glass,'x')
    for(let j=0;j<8;j++)box(side*14.7,14+j*1.02,z+5,.67,.18,2.8,steel)
   }

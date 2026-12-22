@@ -377,11 +377,6 @@ function ferryDetails(){
    roundPart(s*21,43.75,z,2.08,8.4,white,'z')
    for(const d of [-2.7,2.7])roundPart(s*21,43.75,z+d,2.16,.39,navy,'z')
   }
-  for(let i=s>0?-4:-2;i<=(s>0?3:2);i++){
-   const z=s>0?54.32:-79.62,u=s>0?(i+.5)*5.3:i*7
-   box(u,52.65,z,.16,4.34,.13,rubber).rotation.z=.26
-   box(u-.44,53.11,z+s*.11,.14,3.65,.15,navy).rotation.z=-.17
-  }
   for(let i=0;i<4;i++)box(s*24,41.14,-17+i*6,.47,.12,4,0xf2c352)
   for(const z of [-96,96])box(s*17,15.12,z,.42,.1,17,0xffdf77)
  }
@@ -415,12 +410,13 @@ function airframe(body){
  return blur
 }
 // Layer vertex motion over existing lighting without duplicating geometry.
+const clothClock={value:0}
 function windMotion(material,mode,wrist={value:0}){
  const setup=material.onBeforeCompile
  material.customProgramCacheKey=()=>mode
  material.onBeforeCompile=shader=>{
   setup.call(material,shader)
-  shader.uniforms.windClock=weather.weatherTime
+  shader.uniforms.windClock=mode==="feather"?weather.weatherTime:clothClock
   shader.uniforms.windForce=weather.breeze
   shader.uniforms.wrist=wrist
   const movement=mode==='feather'?`
@@ -428,8 +424,19 @@ function windMotion(material,mode,wrist={value:0}){
    transformed.y+=max(0.,abs(position.x)-8.)*wrist;
    transformed.y+=tip*(.7*sin(windClock*6.2-position.z*.26-abs(position.x)*.21)+.4*windForce);
    transformed.z+=tip*.24*cos(windClock*5.-position.z*.5);`:`
+   ${mode==='signal'?`
+    // Shear the signal and both markings together, anchored at the mast.
+    if(position.y>38. && position.z>0. && position.z<=17.1 && abs(position.x-position.z*2./17.)<.13){
+     transformed.x+=position.z*.13*sin(windClock*5.4);
+     transformed.y+=position.z*.044*cos(windClock*4.1);
+    }`:`
    float cloth=smoothstep(16.,24.,position.y)*smoothstep(.8,4.,position.x);
-   transformed.x+=cloth*(.32+.65*windForce)*sin(windClock*2.5+position.y*.14+position.z*.18);`
+   transformed.x+=cloth*(.32+.65*windForce)*sin(windClock*2.5+position.y*.14+position.z*.18);
+   ${mode==='mainsail'?`
+    if(position.y>=57. && position.z>0. && abs(position.x)<.01){
+     transformed.x+=position.z*(.14+.08*windForce)*sin(windClock*6.7);
+     transformed.y+=position.z*.071*sin(windClock*4.8);
+    }`:''}`}`
   shader.vertexShader='uniform float windClock,windForce,wrist;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+movement)
  }
 }
@@ -452,22 +459,27 @@ function groundPlants(anchors){
      point(w*(k+.25),h*(k+.27),side*1.48),0x688536)
    }
   }
+  // A fringe of fine seed heads breaks the silhouette at clearing edges.
+  for(let j=0;j<15;j++){
+   const a=j*2.4,x=5*cos(a),z=5*sin(a),h=2.9+1.7*sin(j*4)
+   yard.triangle([x-.26,-1,z-.13],[x+.26,-1,z+.13],[x*1.38,h,z*1.38],0x58652a,0x737e33,0xd9bd73)
+  }
   fernCluster=yard.mesh()
  }
  const batch=new T.InstancedMesh(fernCluster.geometry,fernCluster.material,anchors.length)
  const pose=new T.Matrix4(),scale=new V(),color=new T.Color()
- anchors.forEach(([x,y,z],i)=>{
-  const a=x*.041+z*.053,h=1.29+.63*sin(a)+.24*cos(i*3)
+ anchors.forEach(([x,y,z,gap],i)=>{
+  const a=x*.041+z*.053,h=(1.38+.63*sin(a)+.24*cos(i*3))*(1-.51*gap)
   pose.makeRotationY(a*5).scale(scale.set(h,h*(.93+.21*cos(a)),h)).setPosition(x,y-.46,z)
   batch.setMatrixAt(i,pose)
-  batch.setColorAt(i,color.setHex(sin(x*.014-z*.021)>.56?0xffc997:0xc1e3aa))
+  batch.setColorAt(i,color.setHex(gap>.68?0xffbd73:sin(x*.014-z*.021)>.56?0xffc997:0xc1e3aa))
  })
  batch.computeBoundingSphere();batch.userData.range=870
  sceneryTiles.push(batch);S.add(batch)
 }
 function forestFloor(group){
  let yard,n=0
- for(let i=4;i<group.length&&n<10;i+=19){
+ for(let i=4;i<group.length&&n<14;i+=15){
   const [x,y,z,h,young]=group[i]
   if(young||y<14||y>105||h<24)continue
   yard??=shipyard()
@@ -476,6 +488,15 @@ function forestFloor(group){
   for(let j=0;j<5;j++){
    const b=a+j*2.4
    tube([x,y+3,z],[x+8*cos(b),y-2,z+8*sin(b)],r*.46,bark,5)
+  }
+  // Faceted, moss-capped erratics sit among roots in the same culled batch.
+  if(n%3===0){
+   const ring=(k,dy)=>Array.from({length:7},(_,j)=>{
+    const b=a+j*PI*2/7,w=k*(6+1.6*cos(4*j+a))
+    return [x+7+w*cos(b),y+dy+.81*sin(j*4),z+4+w*.73*sin(b)]
+   })
+   const lip=ring(.71,3),cap=ring(.46,4)
+   yard.bridge(ring(1,-4),lip,0x58574b);yard.bridge(lip,cap,0x76745a);yard.cap(cap,0x667342)
   }
   if(n++%2){
    const top=[x+4,y+h*.58,z+2]

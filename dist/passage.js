@@ -3,7 +3,8 @@ function passageShip(kind){
  const body=new T.Group(),yard=shipyard(),{tier,tube,triangle,bridge,cap}=yard
  const cruise=kind==='Cruise ship',cat=kind==='Catamaran',glass=0x203e4a,teak=0xc99765
  const rail=0xdfe8e3,ink=0x182f48,sea=0x148f98,orange=0xf87728
- const lamps=shipyard(),crowd=[]
+ const cabinDecks=5,sunDeck=37+6.5*cabinDecks
+ const lamps=shipyard(),crowd=[],guests=[]
  function hull(x,w,l,h,paint){
   const ring=(y,k,f)=>[[-1,.88],[-1,-.58],[-.78,-.8],[0,-1],[.78,-.8],[1,-.58],[1,.88],[.8,.96],[-.8,.96]].map(([i,j])=>[x+i*w*k,y,j*l*f])
   let prev=ring(-h*.52,.73,.87)
@@ -28,6 +29,7 @@ function passageShip(kind){
   }
   tier(4.7,1.5,11,-16,34,white);tier(6.2,.16,8,13,33,teak)
   tier(6.2,3,9,-13,13,white,1);tier(9.2,3.7,8,-12,13,glass,1.4)
+  yard.door(0,6.36,13.04,"aft",6,"glass")
   tier(12.9,.63,9,-13,22,white,.23);tier(13.5,.3,6,-6,10,sea)
   tube([0,6,0],[0,72,0],.45,rail);tube([0,16,0],[7,16,33],.38,rail)
   tube([0,70,0],[0,6,-40],.12,ink)
@@ -53,7 +55,7 @@ function passageShip(kind){
   if(cruise){
    salmonRun(body)
    // Recessed suites. Share the existing two meshes even at full occupancy.
-   const shadow=0x193547,trim=0x668895
+   const shadow=0x193547,lightColour=new T.Color(),linen=[0xe1cda8,0x9bbec4,0xe6d8bf,0xaab4aa]
    function windowBay(x,y,z,width,height,side,id,publicRoom=false){
     // Side 0 faces aft, 2 faces forward, ±1 face the two promenades.
     const point=(u,v)=>[x+(abs(side)===1?0:u),y+v,z+(abs(side)===1?u:0)]
@@ -61,13 +63,71 @@ function passageShip(kind){
     const roll=value-Math.floor(value)
     const lit=publicRoom||roll<.41
     const tone=publicRoom?0xffdc9a:roll<.11?0xffebb9:roll<.26?0xffbd75:0xca8850
-    function panel(a,b,top,tint,mesh){
-     mesh.cap([point(a,0),point(b,0),point(b,top),point(a,top)],tint)
+    function panel(a,b,base,top,tint,mesh=yard){
+     mesh.cap([point(a,base),point(b,base),point(b,top),point(a,top)],tint)
     }
-    const edge=width*.5
-    for(const [a,b] of [[-edge,-.12],[.12,edge]]){
-     panel(a,b,height,roll>.77?0x627980:0x325264,yard)
-     if(lit)panel(a,b,height*(roll<.06&&!publicRoom ? .64 : 1),tone,lamps)
+    // Curtain positions stay fixed across the day/night transition. Clip
+    // the light to the exposed glass so folds and blinds remain visible.
+    const edge=width*.5,suite=!publicRoom&&height>3
+    const seed=Math.sin(id*17.71+side*51.4)*5971
+    const draw=seed-Math.floor(seed)
+    const shade=suite&&draw>.78?height*(.34+(1-draw)*2):height
+    const fabric=linen[Math.floor(draw*linen.length)]
+    const reflected=[0x467384,0x538295,0x396170,0x6f949e][Math.floor(roll*4)]
+    for(const sign of [-1,1]){
+     const folds=suite&&draw<.68?edge*(.12+.82*draw)*(sign>0?1.1:.73):0
+     const a=sign<0?-edge+folds:.12,b=sign>0?edge-folds:-.12
+     if(folds){
+      const seam=sign*(edge-folds*.68)
+      panel(sign*edge,seam,0,height,fabric)
+      panel(seam,sign*(edge-folds),0,height,0x887e70)
+     }
+     if(shade<height)panel(a,b,shade,height,fabric)
+     panel(a,b,0,shade*.55,roll>.84?0x243c46:0x314e60)
+     panel(a,b,shade*.55,shade,reflected)
+     if(lit){
+      // A warmer pool at reading height, dimmer at the floor and ceiling.
+      const middle=min(shade*.72,height*.56)
+      const strength=publicRoom?1:sign<0?.86+.14*draw:1-.22*draw
+      const dim=lightColour.setHex(tone).multiplyScalar(.52*strength).getHex()
+      const top=lightColour.setHex(tone).multiplyScalar(.68*strength).getHex()
+      for(const [base,high,lower,upper] of [[0,middle,dim,tone],[middle,shade,tone,top]]){
+       const l=point(a,base),r=point(b,base),u=point(b,high),v=point(a,high)
+       lamps.triangle(l,r,u,lower,lower,upper)
+       lamps.triangle(l,u,v,lower,upper,upper)
+      }
+      if(suite&&draw<.27&&sign===1){
+       const l=point(.65,1.89),r=point(1.99,1.89)
+       lamps.cap([l,r,point(1.74,2.72),point(.93,2.72)],0xffefbb)
+       lamps.cap([point(1.24,0),point(1.4,0),point(1.4,1.9),point(1.24,1.9)],0x563829)
+      }
+     }
+    }
+   }
+   // Balcony details use the ship's shared mesh. The glass rail hides
+   // seat bases at water level, leaving the angled backs visible.
+   function balcony(s,y,z,i,d){
+    const mark=(i*17+d*47+s*7+71+i*i*11+d*i*5)%103
+    const occupied=i===3+(d*13+(s>0?11:0))%23
+    const seat=mark%3===0?0xcf8457:mark%3===1?0x2c7883:0xebe3cc
+    const face=(x,y0,y1,a,b,colour,tilt=0)=>cap([[s*x,y0,z+a],[s*x,y0,z+b],
+     [s*(x-tilt),y1,z+b],[s*(x-tilt),y1,z+a]],colour)
+    if(occupied){
+     crowd.push([s*29.35,y,z-.97])
+     if(d%3===1)crowd.push([s*29.2,y,z+1.05])
+    }
+    if(mark<64&&(!occupied||d%3!==1)){
+     const spread=1.61+.72*((mark*7)%13)/12
+     for(let pos of occupied?[2.15]:mark<12?[-spread]:[-spread,spread]){
+      face(28.36,y+.84,y+2.48,pos-.84,pos+.84,seat,.49)
+      face(27.87,y+2.48,y+2.62,pos-.9,pos+.9,teak)
+      cap([[s*28.36,y+.84,z+pos-.84],[s*29.93,y+.84,z+pos-.84],
+           [s*29.93,y+.84,z+pos+.84],[s*28.36,y+.84,z+pos+.84]],seat)
+     }
+    }
+    if(mark>92&&!occupied){
+     const cloth=[0x358b99,0xe59a38,0xc65242][mark%3]
+     for(let k=0;k<5;k++)face(30.87,y+.38+k*.27,y+.38+(k+1)*.27,-1.14,1.14,k%2?0xffedd4:cloth)
     }
    }
    tier(26,11,31,-151,196,white,1)
@@ -78,7 +138,7 @@ function passageShip(kind){
     for(let i=0;i<8;i++)windowBay(s*31.27,29.5,141+i*7,6,3.9,s,i,true)
     for(let i=0;i<30;i++)windowBay(s*30.39,33.6,-124+i*8,5.7,2.1,s,i+100)
    }
-   for(let d=0;d<7;d++){
+   for(let d=0;d<cabinDecks;d++){
     let y=37+d*6.5,a=-146+d*2,b=193-d*7
     tier(y,5.8,27,a,b,shadow)
     tier(y+5.8,.7,31,a-2,b+2,white)
@@ -89,18 +149,22 @@ function passageShip(kind){
      for(let i=0;i<n;i++){
       const z=a+i*step
       tier(y,5.8,1.94,z,z+.46,white,0,s*28.7)
+      balcony(s,y,z+step*.52,i,d)
       windowBay(s*27.12,y+.35,z+step*.52,step*.72,4.67,s,60*d+i)
      }
     }
     for(let i=-4;i<=4;i++){
-     windowBay(i*5.9,y+.4,b+.12,4.9,4.5,0,10*d+i+6)
+     if(i)windowBay(i*5.9,y+.4,b+.12,4.9,4.5,0,10*d+i+6)
      windowBay(i*5.9,y+.7,a-.12,4.8,3.9,2,10*d+i+6)
     }
+    // A central slider opens onto each stepped stern terrace.
+    yard.door(0,y,b+.22,"aft",5.6,"glass")
     const aft=b+(d?8.5:3)
     tier(y,1.6,30,aft-.32,aft,0x85a9b4)
     tier(y+1.6,.2,30,aft-.36,aft,teak)
     for(const s of [-1,1])tier(y,1.6,.16,b,aft,rail,0,s*30)
     if(d)for(let x=-24;x<=24;x+=12){
+     if(x===0)continue
      tier(y,.79,2.4,b+3,b+5.4,teak,0,x)
      tier(y+.79,.94,2.4,b+3,b+3.5,sea,0,x)
     }
@@ -111,17 +175,20 @@ function passageShip(kind){
     tube([x,26,-155],[x,30,-155],.8,white)
     tube([x,30,-155],[x,30,-161],.8,white)
    }
-   // Foredeck mooring gear, rails and bridge glazing.
+   bowLounge(body,yard,lamps,guests)
+   for(const s of [-1,1]){
+    yard.door(s*15,26,-151.6,"bow",7.8,"glass")
+    yard.door(s*19,sunDeck,-110,"aft",5,"glass")
+   }
+   for(let h of [1,2])tube([-30,sunDeck+h,166],[30,sunDeck+h,166],.15,h===2?teak:rail)
+   for(let x=-25;x<=25;x+=5)tube([x,sunDeck,166],[x,sunDeck+2,166],.12,rail)
    for(let s of [-1,1]){
     for(let j=0;j<10;j++){
      const p=i=>[s*(23-i*2.3),29,-177-i*4.46]
      tube(p(j),p(j+1),.22,rail)
      tube(p(j),[p(j)[0],26,p(j)[2]],.17,rail)
     }
-    for(let x of [6,14]){
-     tube([s*x,26,-168],[s*x,30,-168],1.83,ink)
-     tube([s*x,30,-168],[s*x,30.7,-168],2.33,rail)
-    }
+    fence(s*23,26,-177,-151)
     for(let z=-103;z<123;z+=24){
      tier(28,3,3.6,z,z+20,orange,1,s*32)
      tier(31,2,2.6,z+1,z+19,white,.72,s*32)
@@ -129,65 +196,65 @@ function passageShip(kind){
      for(let k of [5,10,15])tier(31.25,1.18,.18,z+k,z+k+.38,rail,0,s*34.6)
      for(let k of [2,18])tube([s*30,36,z+k],[s*34,32,z+k],.33,rail)
     }
-    fence(s*30,82.5,-109,149)
+    fence(s*30,sunDeck,-109,166)
     for(let z=-99;z<138;z+=12){
-     tier(82.6,1,2,z,z+7,z%8===1?white:sea,0,s*22)
-     tier(83.6,1.5,2,z+5,z+7,sea,.3,s*22)
+     tier(sunDeck+.1,1,2,z,z+7,z%8===1?white:sea,0,s*22)
+     tier(sunDeck+1.1,1.5,2,z+5,z+7,sea,.3,s*22)
      // Leave open stretches between couples at the promenade rail.
-     if((z+111)%60===12)crowd.push([s*28,82.5,z],[s*28,82.5,z+5])
+     if((z+111)%60===12)crowd.push([s*28,sunDeck,z],[s*28,sunDeck,z+5])
     }
-    for(let y of [36,82.6])lamps.tube([s*31.2,y,-130],[s*31.2,y,148],.61,sea)
+    for(let y of [36,sunDeck+.1])lamps.tube([s*31.2,y,-130],[s*31.2,y,166],.61,sea)
    }
-   for(let d=0;d<7;d++)for(let x=-24;x<=24;x+=6){
+   for(let d=0;d<cabinDecks;d++)for(let x=-24;x<=24;x+=6){
     const y=37+d*6.5
-    for(let z of [-146+d*2,193-d*7])tier(y,5.8,.3,z-.28,z+.28,rail,0,x)
+    for(let z of [-146+d*2,193-d*7])if(x||z<0)tier(y,5.8,.3,z-.28,z+.28,rail,0,x)
    }
-   for(let x=-30;x<=30;x+=6)tube([x,87.5,-142],[x,91.5,-140],.32,white)
-   tier(82.5,5,35,-140,-110,white,1);tier(87.5,4,35,-142,-112,shadow,2);tier(91.5,1,36,-143,-110,white)
+   for(let x=-30;x<=30;x+=6)tube([x,sunDeck+5.0,-142],[x,sunDeck+9.0,-140],.32,white)
+   tier(sunDeck,5,35,-140,-110,white,1);tier(sunDeck+5.0,4,35,-142,-112,shadow,2);tier(sunDeck+9.0,1,36,-143,-110,white)
    // Bridge wings and a raked signal mast.
    for(const s of [-1,1]){
-    for(let z=-139;z<-112;z+=5)tube([s*35,87.5,z],[s*33,91.5,z],.27,rail)
-    tier(86.5,.6,2,-140,-131,ink,0,s*35)
-    tube([s*9,92,-116],[0,107,-113],.45,rail)
+    for(let z=-139;z<-112;z+=5)tube([s*35,sunDeck+5.0,z],[s*33,sunDeck+9.0,z],.27,rail)
+    tier(sunDeck+4.0,.6,2,-140,-131,ink,0,s*35)
+    tube([s*9,sunDeck+9.5,-116],[0,sunDeck+24.5,-113],.45,rail)
    }
-   tube([0,92,-116],[0,115,-112],.59,white)
-   for(let y of [103,109])tube([-8,y,-113],[8,y,-113],.36,rail)
-   for(let x of [-17,17])tube([x,92,-122],[x,99,-122],1.3,rail)
-   body.add(figure(add=>{for(let x of [-17,17])add(x,100,-122,6,6,6,white)}))
-   tier(83,23,12,27,57,sea,4);tier(106,4,9,31,53,ink)
+   tube([0,sunDeck+9.5,-116],[0,sunDeck+32.5,-112],.59,white)
+   for(let y of [sunDeck+20.5,sunDeck+26.5])tube([-8,y,-113],[8,y,-113],.36,rail)
+   for(let x of [-17,17])tube([x,sunDeck+9.5,-122],[x,sunDeck+16.5,-122],1.3,rail)
+   body.add(figure(add=>{for(let x of [-17,17])add(x,sunDeck+17.5,-122,6,6,6,white)}))
+   tier(sunDeck+.5,23,12,27,57,sea,4);tier(sunDeck+23.5,4,9,31,53,ink)
    for(let s of [-1,1]){
-    for(let i=0;i<4;i++)tier(86+i*1.3,.65,.36,34,51,ink,0,s*(11.6-i*.22))
-    for(let i=0;i<3;i++)tube([s*(10.2-i*.4),94+i*2,33],[s*(9.6-i*.4),97+i*2,49],.64,i===1?white:navy)
+    for(let i=0;i<4;i++)tier(sunDeck+3.5+i*1.3,.65,.36,34,51,ink,0,s*(11.6-i*.22))
+    for(let i=0;i<3;i++)tube([s*(10.2-i*.4),sunDeck+11.5+i*2,33],[s*(9.6-i*.4),sunDeck+14.5+i*2,49],.64,i===1?white:navy)
    }
-   tier(104,2.1,8.6,30,54,white)
-   for(let x of [-5,5])tube([x,108,42],[x,115,44],3,ink)
+   tier(sunDeck+21.5,2.1,8.6,30,54,white)
+   for(let x of [-5,5])tube([x,sunDeck+25.5,42],[x,sunDeck+32.5,44],3,ink)
    for(let z of [-57,104]){
-    tier(82.5,1.2,14,z-20,z+20,white)
-    tier(83.7,.28,12,z-18,z+18,0x25cfe4)
+    tier(sunDeck,1.2,14,z-20,z+20,white)
+    tier(sunDeck+1.2,.28,12,z-18,z+18,0x25cfe4)
     for(const s of [-1,1]){
      for(let j of [-12,0,12]){
       const x=s*18
-      tube([x,82.5,z+j],[x,89,z+j],.15,rail)
-      cap(Array.from({length:8},(_,k)=>[x+4.36*cos(k*PI/4),88,z+j+4.36*sin(k*PI/4)]),sea)
+      tube([x,sunDeck,z+j],[x,sunDeck+6.5,z+j],.15,rail)
+      cap(Array.from({length:8},(_,k)=>[x+4.36*cos(k*PI/4),sunDeck+5.5,z+j+4.36*sin(k*PI/4)]),sea)
       for(let k=0;k<8;k++){
-       const rim=i=>[x+4.36*cos(i*PI/4),88,z+j+4.36*sin(i*PI/4)]
-       triangle(rim(k),rim(k+1),[x,89.7,z+j],k%2?white:sea)
+       const rim=i=>[x+4.36*cos(i*PI/4),sunDeck+5.5,z+j+4.36*sin(i*PI/4)]
+       triangle(rim(k),rim(k+1),[x,sunDeck+7.2,z+j],k%2?white:sea)
       }
      }
-     for(let k of [8,10])tube([s*k,84,z-17],[s*k,86,z-17],.17,rail)
-     tube([s*8,86,z-17],[s*10,86,z-17],.17,rail)
+     for(let k of [8,10])tube([s*k,sunDeck+1.5,z-17],[s*k,sunDeck+3.5,z-17],.17,rail)
+     tube([s*8,sunDeck+3.5,z-17],[s*10,sunDeck+3.5,z-17],.17,rail)
     }
-    lamps.tier(84,.1,11.9,z-17,z+17,0x16d8ff)
+    lamps.tier(sunDeck+1.5,.1,11.9,z-17,z+17,0x16d8ff)
    }
    // Corkscrew slide with a central support, landing beside the aft pool.
-   tube([0,82,73],[0,103,73],1.2,white)
-   const slide=i=>[11*cos(i*.24),104-i*.41,73+11*sin(i*.24)]
+   tube([0,sunDeck-.5,73],[0,sunDeck+20.5,73],1.2,white)
+   const slide=i=>[11*cos(i*.24),sunDeck+21.5-i*.41,73+11*sin(i*.24)]
    for(let i=0;i<45;i++)tube(slide(i),slide(i+1),1.7,i%9<5?orange:0xffce44)
-   for(let s of [-1,1])for(let i=0;i<43;i++){
+   for(let s of [-1,1])for(let i=0;i<46;i++){
     let z=-108+i*6
-    lamps.tube([s*30,87+3*cos(i*PI/8),z],[s*30,88+3*cos(i*PI/8),z],.64,i%2?0xffbc65:0xff608b)
-    if(i%8===0)tube([s*30,82,z],[s*30,91,z],.18,white)
-    if(i)tube([s*30,88+3*cos((i-1)*PI/8),z-6],[s*30,88+3*cos(i*PI/8),z],.1,ink)
+    lamps.tube([s*30,sunDeck+4.5+3*cos(i*PI/8),z],[s*30,sunDeck+5.5+3*cos(i*PI/8),z],.64,i%2?0xffbc65:0xff608b)
+    if(i%8===0)tube([s*30,sunDeck-.5,z],[s*30,sunDeck+8.5,z],.18,white)
+    if(i)tube([s*30,sunDeck+5.5+3*cos((i-1)*PI/8),z-6],[s*30,sunDeck+5.5+3*cos(i*PI/8),z],.1,ink)
    }
    const lights=lamps.mesh()
    lights.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
@@ -208,6 +275,7 @@ function passageShip(kind){
      if(abs(i)===3)for(let j=1;j<25;j+=2)tier(y,7.9,.15,z+j,z+j+.34,0x465258,0,x+Math.sign(i)*4.2)
     }
    }
+   for(const s of [-1,1])yard.door(s*20,26,114,s,7,"steel")
    tier(26,44,20,102,126,white,3)
    for(let y=35;y<70;y+=5)tier(y,1.35,20,101,127,glass)
    tier(70,4,33,99,128,white);tier(74,4,33,99,128,glass,1);tier(78,1,34,98,129,white)
@@ -232,9 +300,10 @@ function passageShip(kind){
  ])))
  else if(crowd.length)body.add(crewRig(crowd.map(([x,y,z],i)=>{
   const coat=[orange,ink,sea,white][i%4]
-  return [x,y,z,-Math.sign(x)*(i%2?.69:2.43),coat,coat,i%3?0xd29a70:0x965c40,
-   [white,sea,ink,orange][i%4],i%3?'watch':'cap']
- })))
+  const cabin=y<sunDeck
+  return [x,y,z,-Math.sign(x)*(cabin?1.57+.26*sin(i):i%2?.69:2.43),coat,coat,i%3?0xd29a70:0x965c40,
+   [white,sea,ink,orange][i%4],i%3?'watch':'cap',cabin?.56:.8]
+ }).concat(guests)))
  return body
 }
 
@@ -289,15 +358,19 @@ function gooseFlight(){
   })
   wings.instanceMatrix.needsUpdate=true
  }
- flock.reset=()=>{flock.start=undefined;flock.next=t+10+Math.random()*26;body.position.set(50000,245,0)}
+ flock.reset=()=>{flock.start=undefined;flock.next=Math.random()<.45?t+108+Math.random()*50:Infinity;body.position.set(50000,245,0)}
  flock.reset()
  flock.travel=()=>{
-  if(logbook.started&&!secured&&t>=flock.next){
+  if(logbook.started&&logbook.elapsed>90&&!secured&&t>=flock.next&&speed>2&&
+     !pacing.occupied&&!incident&&!flight.body.visible&&!pod.length&&t>=pacing.breather&&
+     t>=pacing.rest&&(!mission||leg<goal)&&!(plan.rescue&&!logbook.requests&&rescueReady())){
+   pacing.flockUntil=t+36
+   pacing.patrolAfter=Math.max(pacing.patrolAfter,t+90)
    const side=Math.random()<.5?-1:1
    flock.heading=yaw+side*PI/2
    body.rotation.y=-flock.heading
    flock.origin.set(x+sin(yaw)*1110,230+70*Math.random(),z-cos(yaw)*1110)
-   flock.start=t;flock.start=undefined;flock.next=t+104+Math.random()*98
+   flock.start=t;flock.next=t+158+Math.random()*98
   }
   if(flock.start!==undefined){
    const d=(t-flock.start)*112-2380
@@ -626,7 +699,7 @@ function crewRig(people,surface=(x,z,y)=>y){
  const offset=Math.floor(Math.random()*6)
  const wardrobe=people.map((p,i)=>{
   const task=p[8]
-  const kind=task==='cap'?4:task==='mix'?3:task==='haul'?1:(first+i)%4
+  const kind=task==='spa'?0:task==='cap'?4:task==='mix'?3:task==='haul'?1:(first+i)%4
   // Alternate crew assignments independently of who is working the gear.
   const woman=(offset+i)%2===0
   const height=(woman?.94:.99)+.05*sin(mesh.id+3*i)
@@ -662,7 +735,7 @@ function crewRig(people,surface=(x,z,y)=>y){
  function pose(time,roll=0,pitch=0,hornAge=10,rescueBearing=0){
   n=0
   for(let i=0;i<people.length;i++){
-   const [x,y,z,facing,coat,vest,skin,cap,task]=people[i]
+   const [x,y,z,facing,coat,vest,skin,cap,task,size=1]=people[i]
    const phase=seed+4.71*i,clock=time*(.92+.09*cos(phase))+phase
    const dj=task==='mix',work=task==='haul'||task==='trim'
    const side=i%2?1:-1
@@ -681,7 +754,7 @@ function crewRig(people,surface=(x,z,y)=>y){
     feet[side<0?0:1]=surface(x+u*cos(facingNow)+v*sin(facingNow),z-u*sin(facingNow)+v*cos(facingNow),y)
    }
    const floor=(feet[0]+feet[1])*.5
-   deck.makeRotationY(facingNow).scale(scale.set(build,height,1)).setPosition(x,floor,z)
+   deck.makeRotationY(facingNow).scale(scale.set(build*size,height*size,size)).setPosition(x,floor,z)
    chest.makeRotationFromEuler(angles.set(-lean,.19*side*glance-.1*check,-shift*.21-.55*roll,'YXZ'))
    let hips=3.27+.035*breath-.11*pull
    if(sos){
@@ -729,6 +802,11 @@ function crewRig(people,surface=(x,z,y)=>y){
      wrist.lerp(centre.set(s*.64,3.55,-1.28),adjust)
      elbow.lerp(centre.set(s*1.37,2.12,-1.48),adjust)
     }
+    if(task==='spa'){
+     // Rest elbows on the coping while turning to talk across the water.
+     elbow.set(s*2.17,1.48,1.08)
+     wrist.set(s*1.26,.17+.14*breath,.59)
+    }
     if(task==='sos'){
      // Stagger two-handed distress signals and brief rests at the rail.
      const beat=time*(3.4+.39*i)+i*2.13
@@ -739,7 +817,7 @@ function crewRig(people,surface=(x,z,y)=>y){
      wrist.lerp(centre.set(s*1.39*sin(angle),1.39*cos(angle),-.33),call)
     }
     limb(chest,shoulder,elbow,.42,coat)
-    limb(chest,elbow,wrist,.35,coat)
+    limb(chest,elbow,wrist,.35,task==='spa'?skin:coat)
     part(chest,elbow.x,elbow.y,elbow.z,.37,.37,.37,coat)
     part(chest,wrist.x,wrist.y,wrist.z,.31,.39,.34,task==='sos'?0xffd28a:work?0x29424d:skin)
    }
@@ -808,20 +886,146 @@ function salmonRun(body){
   c.beginPath();c.arc(-108,-6,8,0,2*PI);c.fillStyle=ink;c.fill()
   c.restore()
  }
- fill('M0 126 Q122 26 234 65 Q130 57 0 152 M17 105 Q137 -11 323 26 Q142 25 17 105 M556 139 Q779 -33 1067 93 Q862 40 556 139 M615 151 Q800 73 926 94 Q763 93 615 151 M1003 120 Q1202 -10 1441 61 Q1250 29 1003 120 M1507 134 Q1788 -53 2048 43 Q1796 -12 1507 134',tide)
- fill('M0 64 Q97 -21 224 15 Q103 11 0 64 M930 136 Q1214 61 1438 131 Q1189 93 930 136 M1450 32 Q1609 -23 1736 15 Q1596 3 1450 32',shell)
+ fill('M556 139 Q779 -33 1067 93 Q862 40 556 139 M615 151 Q800 73 926 94 Q763 93 615 151 M1003 120 Q1202 -10 1441 61 Q1250 29 1003 120 M1507 134 Q1788 -53 2048 43 Q1796 -12 1507 134',tide)
+ fill('M930 136 Q1214 61 1438 131 Q1189 93 930 136 M1450 32 Q1609 -23 1736 15 Q1596 3 1450 32',shell)
  fish(626,90,.64,tide);fish(932,67,.7,red);fish(1358,84,1.03,tide);fish(1785,80,.85,red)
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  const mat=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true})
- const geo=new T.PlaneGeometry(301,14)
+ // Crop the bow end of the canvas and start the painted panel at
+ // z=-44, leaving 8.5 units behind the nameboard edge at z=-52.5.
+ const geo=new T.PlaneGeometry(229,14)
+ const uv=geo.attributes.uv
+ for(let i=0;i<uv.count;i++)uv.setX(i,(494+1554*uv.getX(i))/2048)
  const pos=geo.attributes.position
  for(let i=0;i<4;i++){
   const y=pos.getY(i)+10.6
-  pos.setXYZ(i,32*(.92+.08*(y-.5)/21.34)+.16,y,pos.getX(i)+24)
+  pos.setXYZ(i,32*(.92+.08*(y-.5)/21.34)+.16,y,pos.getX(i)+70.5)
  }
  geo.computeVertexNormals()
  for(let side of [-1,1]){
   const art=new T.Mesh(geo,mat)
   art.scale.x=side;body.add(art)
+ }
+}
+
+// Bow lounge. Keep the fixtures in the liner's existing hull and light batches.
+function bowLounge(body,yard,lights,guests){
+ const {tier,tube,cap}=yard
+ const cream=0xfff2cf,blue=0x12485b,jade=0x24a49e,coral=0xf07856,oak=0x955334
+ const brass=0xeab751,ink=0x19283b,water=0x54e8ee
+ const sides=[-1,1]
+ // Timber counter, slatted front, back bar and striped canvas awning.
+ tier(26,5.8,11.4,-155,-152,blue)
+ for(let y of [27.5,29.4,31.3]){
+  tier(y,.2,11,-155.4,-154.9,oak)
+  lights.tier(y+.2,.14,10.8,-155.44,-155.21,0xffc679)
+  for(let i=-9;i<=9;i++){
+   const h=.54+.21*cos(i*7+y)
+   tube([i,y+.2,-155.1],[i,y+.4+h,-155.1],.23,[jade,brass,coral,cream][(i+10)%4])
+   tube([i,y+.4+h,-155.1],[i,y+.69+h,-155.1],.11,cream)
+  }
+ }
+ tier(26,3,11,-161.7,-159.2,oak)
+ for(let x=-10.5;x<=10.5;x+=1.5)tier(26,2.78,.55,-161.86,-161.69,blue,0,x)
+ tier(29,.32,11.5,-162.15,-159,cream)
+ lights.tier(28.74,.18,11,-161.97,-161.86,0xffb15b)
+ for(let i=-5;i<=5;i++){
+  const x=i*2.18
+  tier(34.1,.39,1.09,-161.86,-152,i%2?cream:jade,0,x)
+  tier(33.63,.48,1.09,-161.86,-161.64,i%2?cream:jade,0,x)
+ }
+ for(let s of sides){
+  tube([s*10.5,26,-160],[s*10.5,34.1,-160],.28,brass)
+  for(let i=0;i<3;i++){
+   const x=s*(2+i*3.45)
+   tube([x,26,-163.7],[x,27.7,-163.7],.21,brass)
+   tube([x,27.7,-163.7],[x,28.1,-163.7],.81,coral,10)
+   tube([x,29.33,-161],[x,30,-161],.29,i===1?jade:0xffba45)
+   tube([x,29.84,-161],[x+.34,30.5,-161],.05,cream)
+   tube([x,34.1,-161],[x,32.2,-161],.07,ink)
+   tube([x,32.2,-161],[x,31.73,-161],.59,brass)
+   lights.tube([x,31.79,-161],[x,31.46,-161],.38,0xffde93)
+  }
+  tier(26,4.7,1.25,-162,-159,ink,0,s*13.8)
+  for(let y of [27.3,29.4])tube([s*13.8,y,-162],[s*13.8,y,-162.21],.89,0x48505b,12)
+  // Side banquettes and low drinks tables.
+  for(let i=0;i<2;i++){
+   const z=-171-i*9
+   tier(26,1,1.74,z-4,z+4,oak,0,s*17)
+   tier(27,.54,1.74,z-4,z+4,cream,0,s*17)
+   tier(27.5,1.47,.47,z-4,z+4,jade,0,s*18.2)
+   for(let k of [-2.85,2.85])tier(27.5,1.23,.51,z+k-.68,z+k+.68,coral,.13,s*17.36)
+   tube([s*13,26,z],[s*13,27.44,z],.29,brass)
+   tube([s*13,27.44,z],[s*13,27.63,z],1.64,cream,12)
+  }
+  // Suspended warm bulbs between the bar and spa.
+  const cable=i=>[s*(21-i*.56),35-1.42*sin(i*PI/6)**2,-156-3*i]
+  for(let i=0;i<=12;i++){
+   const point=cable(i),[x,y,z]=point
+   if(i%6===0)tube([x,26,z],point,.15,blue)
+   if(i)tube(cable(i-1),point,.066,ink)
+   tube(point,[x,y-.61,z],.33,cream)
+   lights.tube([x,y-.5,z],[x,y-.96,z],.35,i%4?0xffdf99:0xff8474)
+  }
+ }
+ // A raised teak spa with a moulded coping, twin hand rails and steps.
+ const centre=-196
+ for(const [y,h,r,tint] of [[26,2.97,8.55,oak],[28.97,.46,8.94,cream],[29.43,.12,8.26,jade]]){
+  tube([0,y,centre],[0,y+h,centre],r,tint,40)
+ }
+ for(let i=0;i<32;i++){
+  const x=8.51*sin(i*PI/16),z=centre+8.51*cos(i*PI/16)
+  tube([x,26,z],[x,28.94,z],.14,0x693927,4)
+ }
+ for(let k=0;k<4;k++)tier(26,.68*(k+1),2.9,-184.2-k,-183.18-k,oak)
+ for(let s of sides){
+  tube([s*2.64,26,-184],[s*2.64,28.7,-184],.14,cream)
+  tube([s*2.64,28.7,-184],[s*2.64,31.4,-188.5],.14,cream)
+  tube([s*2.64,31.4,-188.5],[s*2.64,29.4,-188.5],.14,cream)
+ }
+ const jets={value:0}
+ const surface=new T.MeshBasicMaterial({color:water})
+ surface.onBeforeCompile=shader=>{
+  shader.uniforms.jets=jets
+  shader.uniforms.night=weather.night
+  shader.uniforms.grain={value:grain}
+  shader.vertexShader='varying vec2 pool;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n pool=position.xy;')
+  shader.fragmentShader='varying vec2 pool;uniform float jets,night;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 p=pool*.012;
+   float r=length(pool);
+   vec2 churn=texture2D(grain,p+vec2(.014,-.009)*jets).rg;
+   float spray=texture2D(grain,p*3.1+.018*churn-.011*jets).b;
+   float foam=smoothstep(.46,.83,spray*.7+churn.r*.3)*smoothstep(2.,7.,r);
+   diffuseColor.rgb=mix(vec3(.008,.19,.24),vec3(.04,.67,.73),.63*churn.g+.14*night);
+   diffuseColor.rgb+=vec3(.68,.66,.54)*(foam+.065*sin(9.*r-4.*jets+churn.g*13.));
+  `)
+ }
+ const spa=new T.Mesh(new T.CircleGeometry(8.04,40),surface)
+ spa.rotation.x=-PI/2;spa.position.set(0,29.61,centre);body.add(spa)
+ // Passengers face one another across the water, with their legs hidden.
+ for(let i=0;i<4;i++){
+  const a=i*PI/2+.61
+  const suit=[coral,blue,0xffca57,0x7395c5][i]
+  guests.push([6.97*sin(a),26.54,centre+6.97*cos(a),a,suit,suit,i%2?0x965634:0xe1a371,cream,'spa',.7])
+ }
+ guests.push([0,26,-157.85,0,cream,blue,0x955737,blue,'mix',.71],
+  [5.9,26,-165.38,PI,coral,coral,0xc38451,cream,'watch',.7],
+  [-4,26,-165.29,2.71,cream,cream,0x995e3d,jade,'watch',.69],
+  [-7.3,26,-165,-2.64,jade,jade,0xe2a97d,blue,'cap',.72],
+  [20.4,26,-179,-1.6,blue,blue,0xd19870,cream,'watch',.71],
+  [-19.7,26,-182,1.55,coral,coral,0xe3a57c,cream,'watch',.69])
+ const stage=new T.Group()
+ stage.position.set(0,26.1,-169);stage.rotation.y=PI;stage.scale.setScalar(.69)
+ body.add(stage)
+ const dance=danceFloor(stage)
+ for(let i=-7;i<=7;i++){
+  tier(26.01,.08,.54,-181,-169,i%2?0xb98051:0xca9767,0,i*1.1)
+ }
+ for(let s of sides)lights.tier(26.1,.09,.13,-181,-169,0xffaa63,0,s*8.38)
+ body.userData.lounge=time=>{
+  jets.value=time
+  const clock=audio?.state==='running'&&!muted?audio.currentTime:time
+  dance(clock*.8)
  }
 }

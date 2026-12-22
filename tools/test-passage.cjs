@@ -12,7 +12,7 @@ function voyage(sequence,sceneKey,level='challenging',roll=0){
  const difficultyLevels={standard:{},challenging:{},relaxed:{}}
  const context={
   difficultyLevels,difficulty:difficultyLevels[level],mission:true,
-  logbook:{started:true,sequence,requests:0,events:0},t:30,leg:2,goal:5,
+  sailing:{},logbook:{started:true,sequence,requests:0,events:0,elapsed:120},t:30,leg:2,goal:5,
   sceneKey,weather:{rainfall:{value:0},mistLevel:{value:0}},
   yaw:0,x:0,z:0,speed:20,glimpse:null,route:[[0,0],[0,-5000]],traffic:[],
   timber:hazard(),trouble:hazard(),muted:true,tell(){},course:()=>0,
@@ -21,7 +21,7 @@ function voyage(sequence,sceneKey,level='challenging',roll=0){
   PI:Math.PI,max:Math.max,min:Math.min,cos:Math.cos,sin:Math.sin
  }
  vm.runInNewContext(startIncident,context)
- context.plan={rescue:context.planRescue(level,roll)}
+ context.plan={rescue:context.planRescue(level,roll),rescueFraction:.35}
  return context
 }
 test('One rescue draw per scheduled voyage, including night substitutions',()=>{
@@ -95,4 +95,90 @@ test('Relaxed Roam Around waits three minutes even on the normal incident rotati
  trip.logbook.elapsed=180
  assert.ok(trip.startIncident())
  assert.equal(trip.incident.ship,trip.trouble)
+})
+
+
+test('Tsawwassen SOS needs elapsed time and route progress in either direction',()=>{
+ for(const reverse of [false,true]){
+  const trip=voyage(0,'sunset')
+  trip.sailing.fast=true
+  trip.route=[[0,0],[0,2000],[0,17000],[0,38000],[0,40000]]
+  if(reverse)trip.route.reverse()
+  trip.goal=4
+  const at=d=>trip.z=reverse?40000-d:d
+  at(2200)
+  trip.logbook.elapsed=200
+  assert.equal(trip.startIncident(),false)
+  at(14000)
+  trip.logbook.elapsed=89.9
+  assert.equal(trip.rescueReady(),false)
+  trip.logbook.elapsed=90
+  assert.equal(trip.rescueReady(),true)
+  trip.plan.rescueFraction=.4
+  assert.equal(trip.rescueReady(),false)
+  at(16000)
+  assert.equal(trip.rescueReady(),true)
+  trip.leg=trip.goal
+  assert.equal(trip.rescueReady(),false)
+ }
+})
+
+
+function crossingSchedule(roll){
+ const sailing={},events=[]
+ const context={
+  sailing,sailings:[sailing],mission:true,t:0,logbook:{started:false,elapsed:0,events:0},
+  Math:Object.assign(Object.create(Math),{random:()=>roll}),abs:Math.abs,max:Math.max,min:Math.min,
+  difficulty:{interval:23,crossing:75,recovery:7},difficultyLevels:{},
+  route:Array(6).fill([0,-5000]),leg:3,goal:5,course:()=>0,angleDiff:()=>0,
+  x:0,z:0,turn:0,yaw:0,rad:Math.PI/180,speed:0,intro:0,secured:false,
+  berthFrame:()=>({distance:5000}),highlight:null,incidentUntil:0,incident:null,
+  traffic:[],glimpse:null,pod:[],frenzy:null,plan:{},answerShip:null,hornAt:-10,
+  weather:{rainfall:{value:0}},recent:[],shuffled:a=>a.slice(),
+  flight:{body:{visible:false}},plane:{body:{}},guard:{body:{}},
+  flyBy(){context.flight.body.visible=true;events.push(['flight',context.t])},
+  surface(){context.pod.push({});events.push(['pod',context.t]);return true},
+  startOrcaRun:()=>false,rescueReady:()=>true,
+  startIncident(){events.push(['rescue',context.t]);return true}
+ }
+ vm.runInNewContext(source.slice(source.indexOf('let previousLead'),source.indexOf('function updateLife(')),context)
+ function at(time){
+  context.t=time
+  context.logbook.elapsed=Math.max(0,time-120)
+  context.scheduleEncounter()
+ }
+ return {context,events,at}
+}
+test('Waiting at the terminal does not consume the quiet departure window',()=>{
+ for(const roll of [.1,.8]){
+  const {context,events,at}=crossingSchedule(roll)
+  at(0);at(119)
+  context.logbook.started=true;context.speed=16
+  at(120);at(141)
+  assert.deepEqual(events,[])
+  at(152)
+  assert.deepEqual(events,[[roll<.35?'flight':'pod',152]])
+  at(185)
+  context.flight.body.visible=false;context.pod.length=0
+  at(192)
+  assert.equal(events.length,1)
+  at(194)
+  assert.deepEqual(events[1],[roll<.35?'pod':'flight',194])
+ }
+})
+test('A rescue waits for a flyby and goes before queued wildlife',()=>{
+ const {context,events,at}=crossingSchedule(.1)
+ context.logbook.started=true;context.speed=16
+ at(120);at(131)
+ context.plan.rescue=true
+ at(138)
+ assert.equal(events.length,0)
+ context.plan.rescue=false
+ at(145)
+ context.plan.rescue=true
+ at(171)
+ assert.deepEqual(events,[['flight',145]])
+ context.flight.body.visible=false
+ at(172)
+ assert.deepEqual(events[1],['rescue',172])
 })

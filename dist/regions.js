@@ -232,7 +232,7 @@ function sandstone([a,b,name]){
 // All dimensions below are local to the vessel. The tow and hull share
 // one course and one collision envelope including the taut towline.
 function tugAndBoom(){
- const group=new T.Group(),{tier,tube,bridge,cap,mesh}=shipyard()
+ const group=new T.Group(),{tier,tube,bridge,cap,mesh,door}=shipyard()
  const deck=0x293735,orange=0xe26d31,paint=0xffedda,ink=0x182331
  const outline=(y,w)=>[[-w,y,-91],[-w,y,-148],[-w*.67,y,-161],[0,y,-166],[w*.67,y,-161],[w,y,-148],[w,y,-91]]
  const top=outline(10,16)
@@ -274,7 +274,7 @@ function tugAndBoom(){
    tier(14,4,.25,z-2.65,z+2.65,ink,0,12*s)
    tier(14.4,3.2,.26,z-2.27,z+2.27,0x53818a,0,12.03*s)
   }
-  tier(10,8.6,.22,-124,-118,orange,0,s*12)
+  door(s*12,10,-121,s,8.6,"steel")
   for(let y of [15.4,17.2,23.7,25.4]){
    const x=y<20?15.7:13.42
    tube([s*x,y,-149],[s*x,y,-116],.19,paint)
@@ -340,7 +340,7 @@ function tugAndBoom(){
  return group
 }
 function tallShip(){
- const group=new T.Group(),{tier,tube,bridge,cap,triangle,mesh}=shipyard()
+ const group=new T.Group(),{tier,tube,bridge,cap,triangle,mesh,door}=shipyard()
  const wood=0x623723,brass=0xc99751,canvas=0xffefca
  function hull(y,k){
   return [[-10,49],[-14,25],[-14,-22],[-9,-44],[0,-64],[9,-44],[14,-22],[14,25],[10,49]].map(([a,b])=>[a*k,y+.0012*b*b,b*k])
@@ -360,6 +360,7 @@ function tallShip(){
   for(let j=0;j<n;j++)tube(rail(j/n,0),rail(j/n,3),.19,ivory,4)
  }
  tier(8,5.5,8,25,44,wood)
+ door(0,8,25,"bow",5.45,"wood")
  tier(13.5,.88,8.8,24,45,ivory)
  tier(14.38,.5,7,26,43,oak)
  tier(7.5,2,5,-20,-4,wood)

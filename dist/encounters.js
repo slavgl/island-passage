@@ -406,17 +406,19 @@ function airLayers(){
     vec2 cell=(q+vec2(p.y*.36,-p.y*.22))/256.;
     vec2 cloud=texture2D(grain,cell/395.).rg;
     float curl=texture2D(grain,cell/113.+cloud*.0042).b;
-    float height=p.y+18.*(curl-.5);
+    float height=p.y+32.*(curl-.5)+9.*sin(.012*q.x+.007*q.y);
     float bank=(1.-smoothstep(2.,26.+123.*cloud.r,height))*smoothstep(.29,.71,.74*cloud.g+.26*curl);
     float storm=smoothstep(.32,.72,.78*cloud.r+.22*curl);
     float streak=texture2D(grain,cell/vec2(17.,22.)+weatherTime*.001).g;
-    float sheet=storm*(.56+.44*streak)*smoothstep(-45.,64.,p.y)*(1.-smoothstep(290.,620.,p.y));
+    float thread=texture2D(grain,vec2((q.x+.63*q.y+.42*p.y)*.00011,.38+weatherTime*.0006)).g;
+    float sheet=storm*(.27+.41*streak+.58*thread)*smoothstep(-45.,64.,p.y)*(1.-smoothstep(290.,620.,p.y));
     float field=fogBank(p.xz,weatherTime);
     float drift=field*(1.-smoothstep(14.,67.+108.*cloud.r,height));
-    float opacity=foreground*mistLevel*(.38*bank+.58*drift)+rainfall*.41*sheet;
+    float ribbon=field*exp(-abs(height-29.)*.048)*smoothstep(.25,.68,curl);
+    float opacity=foreground*mistLevel*(.38*bank+.53*drift+.37*ribbon)+rainfall*.46*sheet;
     // Dissolve before the layer intersects the sea or ends above the camera.
     // Keep the fade broad even when the camera is almost at water level.
-    float feather=smoothstep(0.,62.+42.*cloud.g,p.y)*(1.-smoothstep(490.,630.,p.y));
+    float feather=smoothstep(0.,34.+48.*cloud.g,p.y)*(1.-smoothstep(490.,630.,p.y));
     gl_FragColor=vec4(haze*(1.14-.58*rainfall+.11*curl),opacity*feather);
     #include <colorspace_fragment>
    }`})

@@ -62,6 +62,31 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
  function cracking(pan,gain){
   for(let i=0;i<6;i++)click(pan,gain*(.024+.045*Math.random()),1750+Math.random()*1200,Math.random()*1.3)
  }
+ // A separate 96 bpm lounge tune. Derive the beat from the same audio
+ // clock as the dancers so sailing past or reopening the lens stays in time.
+ let loungeStep=-1
+ const chords=[[110,277.18,329.63,415.3],[92.5,220,277.18,329.63],
+  [73.42,220,277.18,369.99],[82.41,246.94,293.66,369.99]]
+ function lounge(pan,level,now){
+  const tick=Math.floor(now*3.2)
+  if(level<=.01||tick===loungeStep)return
+  loungeStep=tick
+  const step=tick%8,[bass,low,mid,high]=chords[(tick>>3)%4]
+  const night=weather.night.value,gain=level*(.75+.25*night)
+  if(step===0||step===3||step===6){
+   const note=step===3?bass*1.5:bass
+   call(0,pan,[1,.48,.13],gain*.039,[[0,0,note],[.018,1,note],[.28,.45,note],[.52,0,note]])
+  }
+  if(step===0||step===5)for(const note of [low,mid,high]){
+   call(0,pan,[1,.22,.08],gain*.016,[[0,0,note],[.028,1,note],[.25,.55,note],[.84,0,note]])
+  }
+  if(step===2||step===7){
+   const note=(tick%16<8?mid:high)*(step===2?2:1)
+   call(0,pan,[1,.17,.09],gain*.018,[[0,0,note],[.012,1,note],[.17,.42,note],[.51,0,note]])
+  }
+  if(step%2)call(0,pan,null,gain*.011,[[0,0,3100],[.012,1,3600],[.095,0,2700]])
+  else call(0,pan,[1,.19],gain*(.021+.018*night),[[0,0,122],[.014,1,76],[.16,0,49]])
+ }
  function party(pan,gain,now){
   if(now<nextParty||weather.night.value<.5)return
   const step=beat++%16,hz=[110,82.41,98,73.42][step>>2]
@@ -130,6 +155,11 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    const gain=focus?1:1-smooth(90,/Ferry|Cruise ship|Container ship/.test(ship.kind)?1150:590,d)
    if(gain<=0)continue
    if(ship.kind==='Superyacht'){if(!quiet)party(pan,gain,now);continue}
+   if(ship.kind==='Cruise ship'&&!quiet){
+    const p=ship.body.position,a=ship.body.rotation.y
+    const u=p.x-175*sin(a),v=p.z-175*cos(a)
+    lounge(focus?0:panAt(u,v),focus?1:1-smooth(110,750,Math.hypot(u-x,v-z)),now)
+   }
    if(!ship.pace&&!focus)continue
    if(/Ferry|Cruise ship|Container ship|Tug and log boom/.test(ship.kind)){
     if(gain>large){large=gain;largePan=pan;rumble=56+ship.pace*.16}
