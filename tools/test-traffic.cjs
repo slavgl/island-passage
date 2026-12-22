@@ -70,3 +70,37 @@ test('a disabled boat holds its position until traffic clears',()=>{
  for(let i=0;i<200;i++)sim.advanceFleet(.05)
  assert.ok(a.q>0)
 })
+
+test('circuit scheduling avoids a busy stretch without changing speed or direction',()=>{
+ const path=Array.from({length:129},(_,i)=>{
+  const theta=i*Math.PI/64
+  return {x:2000*Math.cos(theta),z:2000*Math.sin(theta),heading:-theta}
+ })
+ const ferry=craft(0,{path,q:0,end:4000*Math.PI,length:120,cruise:60})
+ const tow=craft(0,{pose:{x:2000,z:0},u:2000,q:0,end:0,cruise:0,length:167})
+ const sim=simulation([tow,ferry])
+ sim.spaceCircuit(ferry,[tow])
+ assert.equal(ferry.path,path)
+ assert.equal(ferry.cruise,60)
+ for(let t=0;t<=120;t+=4){
+  const p=sim.courseAt(ferry,t)
+  assert.ok(Math.hypot(p.x-2000,p.z)>850)
+ }
+})
+
+test('racers retain separate lanes from start through finish on both courses',()=>{
+ const passage=fs.readFileSync(path.join(__dirname,'../dist/passage.js'),'utf8')
+ const race=vm.runInNewContext('const {sin,cos,PI}=Math;'+passage.slice(passage.indexOf('function raceLane('),passage.indexOf('function raceCrew('))+';raceLane')
+ for(const outer of [true,false]){
+  const fleet=Array.from({length:4},(_,i)=>{
+   const [,u,v,bearing,cruise,q,end]=race(i,outer)
+   return craft(bearing,{u,v,cruise,q,end})
+  })
+  const sim=simulation(fleet)
+  for(let t=0;t<=100;t+=2){
+   const poses=fleet.map(s=>sim.courseAt(s,t))
+   for(let i=0;i<4;i++)for(let j=0;j<i;j++)
+    assert.ok(Math.hypot(poses[i].x-poses[j].x,poses[i].z-poses[j].z)>170)
+  }
+ }
+})

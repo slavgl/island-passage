@@ -555,19 +555,26 @@ function rescueFlight(){
  return {body,prop,tail,side:1,kind:'Coast Guard'}
 }
 
-// Project submerged bodies onto the sea surface in their true world
-// positions. Keep the small uniform arrays fixed for mobile WebGL.
+// Give the silhouette and disturbed water different lifetimes. Compute
+// the fades from the pose, so capturing a still never advances them.
 function syncSeaLife(uniforms){
- let count=0
+ let count=0,left=Infinity,right=-Infinity,near=Infinity,far=-Infinity
  for(const animal of pod){
-  if(animal.dove||!animal.body.visible||count===5)continue
+  if(animal.dove||!animal.body.visible||count>=uniforms.divers.value.length)continue
   const p=animal.body.position
-  const depth=max(0,-p.y)
-  if(depth>=32||p.y>7)continue
+  const depth=max(0,-p.y),air=max(0,p.y)
+  const silhouette=(1-smooth(10,32,depth))*(1-smooth(0,9,air))
+  const dolphin=animal.kind==='dolphin'
+  const trail=(1-smooth(4,23,depth))*(1-smooth(1,dolphin?26:14,air))
+  if(!silhouette&&!trail)continue
+  const reach=animal.length*1.62
+  left=min(left,p.x-reach);right=max(right,p.x+reach)
+  near=min(near,p.z-reach);far=max(far,p.z+reach)
   uniforms.divers.value[count].set(p.x,p.z,sin(animal.heading),-cos(animal.heading))
-  uniforms.dives.value[count].set(animal.length,depth,animal.kind==='dolphin'?1:0)
+  uniforms.dives.value[count].set(animal.length,depth,silhouette,trail*(dolphin?1.27:1))
   count++
  }
+ if(count)uniforms.diverBounds.value.set((left+right)/2,(near+far)/2,(right-left)/2,(far-near)/2)
  uniforms.diverCount.value=count
  let best=Infinity,second=Infinity
  const zone=uniforms.rip.value
@@ -1166,4 +1173,134 @@ function tsawwassen({block,lanes,label,hall,parked}){
  label('VEHICLE CHECK-IN',-67,40,943,126,12)
  // A low operations building at the departure end of the apron.
  hall(-242,959,100,59,29)
+}
+
+// Fictional cedar carvings. Each form is assembled as one wood mesh.
+// The water-facing side is local +Z, with relief above the round shaft.
+function cedarCarving(design){
+ const yard=shipyard(),{cap,bridge,tube,triangle,tier}=yard
+ const wood=0xac673d,pale=0xe5ae73,cut=0x6c3826,black=0x211e20,
+  vermilion=0xb93723,green=0x21847c,bone=0xffe6bb
+ const sides=[-1,1]
+ function form(rows,paint,x=0,n=20){
+  let last
+  for(const [y,w,d,z=0] of rows){
+   const ring=Array.from({length:n},(_,i)=>[x+w*sin(2*PI*i/n),y,z+d*cos(2*PI*i/n)])
+   if(last)bridge(last,ring,paint);else cap(ring,paint)
+   last=ring
+  }
+  cap(last,paint)
+ }
+ function oval(x,y,z,w,h,paint,tilt=0){
+  const rim=Array.from({length:20},(_,i)=>{
+   const u=w*cos(PI*i/10)
+   return [x+u,y+h*sin(PI*i/10)+u*tilt,z]
+  })
+  cap(rim,paint)
+  bridge(rim,rim.map(([x,y,z])=>[x,y,z-.45]),paint)
+ }
+ function feather(a,b,w,paint){
+  const [x,y,z]=a,[dx,dy]=[b[0]-x,b[1]-y],d=Math.hypot(dx,dy)
+  const rim=Array.from({length:16},(_,i)=>{
+   const f=(1+cos(i*PI/8))/2,h=w*sin(i*PI/8)*(1.3-.76*f)/d
+   return [x+dx*f-dy*h,y+dy*f+dx*h,z]
+  })
+  cap(rim,paint);bridge(rim,rim.map(([x,y,z])=>[x,y,z-.58]),paint)
+ }
+ function eyes(y,accent){
+  for(const s of sides){
+   oval(3.34*s,y,6.42,3.58,2.55,black,.23*s)
+   oval(3.34*s,y,6.57,3.04,1.96,accent,.23*s)
+   oval(3.19*s,y,6.73,2.21,1.38,bone,.21*s)
+   oval(3.02*s,y,6.89,1.23,1.23,black)
+   oval(2.75*s,y+.42,7.02,.29,.29,pale)
+   feather([.24*s,y+1.93,6.52],[7.18*s,y+4.22],.77,black)
+  }
+ }
+ function mask(y,bird){
+  form([[y-7,5,4],[y-5,7.2,6],[y+2,7.72,6.5],[y+5,7,5.8],[y+6,5,5]],wood)
+  eyes(y+1,bird?green:vermilion)
+  for(let s of sides){
+   oval(5.19*s,y-2,5.43,1.83,1.4,bird?vermilion:green)
+   oval(5.19*s,y-2,5.61,.88,.76,cut)
+  }
+  if(bird){
+   form([[y-6,.22,.47,11],[y-4,1.13,3.8,8.4],[y-2,2.17,4.36,7.78],[y+.4,1.86,2.74,6.83],[y+2,.86,1.3,6]],pale)
+   form([[y-6,.25,.3,11],[y-4,1,1,11.32],[y-2,1.55,1.35,10.85]],black)
+   for(let s of sides)tube([s*.83,y-.89,10.05],[s*1.54,y-.91,9.89],.26,cut)
+  }else{
+   for(let s of sides){
+    oval(s*5.23,y+5.1,2.15,2.42,3.05,wood)
+    oval(s*5.23,y+5.1,2.32,1.62,2.18,black)
+    oval(s*5.23,y+5.1,2.49,.91,1.42,vermilion)
+   }
+   form([[y-6.6,3.3,2,5.6],[y-4.1,5.36,3.76,6.1],[y-1.7,4.6,3.7,6.35],[y-.44,2.2,2.2,6.5]],pale)
+   oval(0,y-4.22,9.95,4.5,1.78,vermilion)
+   oval(0,y-4.22,10.1,3.88,1.18,black)
+   for(let j=-3;j<=3;j++)tier(y-4.58,.87,.39,9.95,10.33,bone,0,j*.99)
+   oval(0,y-1.83,10.18,2.73,1.24,black)
+   for(let s of sides)oval(s*1.25,y-1.9,10.36,.58,.39,cut)
+  }
+ }
+ function wings(y,wide){
+  for(let s of sides){
+   const reach=wide?30:10,drop=wide?4:21
+   const front=[[4,y+4],[reach,y+drop*.18+4],[reach-1,y-drop],[6,y-12]].map(([x,h])=>[s*x,h,2])
+   cap(front,black)
+   const back=front.map(([x,h])=>[x,h,-2])
+   bridge(front,back,wood);cap(back,cut)
+   if(wide){
+    for(let i=0;i<6;i++){
+     const x=8+i*3.72,h=y-11+i*1.37
+     feather([s*x,y+1,2.7],[s*(x+2),h],1.8,i%2?green:vermilion)
+     feather([s*x,y,2.92],[s*(x+1.75),h+.84],.78,bone)
+    }
+    feather([s*7,y+2,2.67],[s*29,y+3],1,pale)
+   }else{
+    for(let i=0;i<3;i++)feather([s*(6.2+i*1.28),y+2,2.64],[s*(5.5+i*1.5),y-13-i*3],.63,i===1?bone:green)
+   }
+  }
+ }
+ form([[-14,7.6,7.6],[0,7.28,7],[13,6.6,6.38],[27,6,5.7],[49,5.63,5.4]],wood)
+ for(let y of [1,4,21,24,39])form([[y,7.06,6.83],[y+.94,7.06,6.83]],y%2?black:vermilion)
+ for(let s of sides){
+  for(let j=0;j<3;j++)feather([s*(1+j*1.95),4.8,7],[s*(2+j*1.95),design===1?8.3:10.3],.99,[cut,green,black][j])
+  oval(4*s,31,5.77,2.6,6.4,cut)
+  for(let j=0;j<3;j++)oval(s*(2.5+j*1.58),29,6.18,.59,2.98,pale)
+ }
+ if(design===0){
+  mask(17,false);wings(43,true);mask(48,true)
+  oval(0,32,6.62,4.65,5.3,black);oval(0,32,6.8,3.85,4.42,green)
+  oval(0,32,7,2.85,3.31,pale);oval(0,32,7.15,1.93,2.4,vermilion)
+ }else if(design===1){
+  mask(15,true);mask(46,false)
+  // A salmon clasped across the front of the shaft.
+  oval(0,31,7.46,10.6,3.39,black)
+  oval(-.4,31,7.63,9.26,2.8,green)
+  for(let s of sides)feather([7.5,31,7.51],[14,31+s*4],1.73,vermilion)
+  oval(-6.16,31.42,7.8,1.67,1.27,bone);oval(-6.16,31.42,8,.86,.88,black)
+  for(let j=0;j<4;j++)feather([-3+j*2.31,33,7.89],[-1+j*2.31,29],.66,pale)
+  for(let s of sides)for(let j=0;j<3;j++)oval(s*(3+j*1.34),34,8.15,.61,2,pale,.15*s)
+ }else{
+  mask(17,false);wings(41,false);mask(36,true)
+  form([[41,6.5,5.6],[48,7,6],[50,6,5]],black)
+  for(let s of sides){
+   feather([s*6,43,5.8],[s*1,48],1.3,bone)
+   feather([s*.5,48,6.1],[s*5,49],.87,green)
+  }
+  form([[49,4.7,4],[55,3.5,3],[63,1.64,2],[68,.32,.73]],cut)
+  feather([0,50,4.18],[0,62],1.83,vermilion)
+ }
+ const pole=yard.mesh()
+ pole.material.onBeforeCompile=shader=>{
+  shader.uniforms.grain={value:grain}
+  shader.vertexShader='varying vec3 cedar;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncedar=position;')
+  shader.fragmentShader='varying vec3 cedar;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 uvWood=vec2(cedar.x+.38*cedar.z,cedar.y*.083);
+   float vein=texture2D(grain,uvWood*.062).g;
+   diffuseColor.rgb*=(.73+.50*vein)*(.78+.22*smoothstep(-1.,6.,cedar.y));
+  `)
+ }
+ return pole
 }

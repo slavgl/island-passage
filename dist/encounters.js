@@ -108,30 +108,61 @@ function otterFamily(scene){
   m.setMatrixAt(i,matrix);m.instanceMatrix.needsUpdate=true
  }
 }
+// A steep stoop levels off just as the feet meet the wave crest.
+function fishingPass(age){
+ const dive=smooth(-2.55,-.06,age),up=smooth(.04,2.93,age)
+ const low=dive*(1-up)
+ const pitch=-.71*smooth(-2.5,-1,age)*(1-smooth(-.72,-.06,age))+
+  .54*smooth(-.04,.54,age)*(1-smooth(1.43,2.94,age))
+ const effort=smooth(-.41,.09,age)*(1-smooth(1.57,2.7,age))
+ const flare=smooth(-.47,-.05,age)*(1-smooth(.24,.64,age))
+ return {low,pitch,effort,flare}
+}
 function eagleCatch(bird){
  bird.kind="Bald eagle";bird.eye=0
  const catchGroup=new T.Group(),fish=salmon(),feet=shipyard()
  for(const side of [-1,1]){
   feet.tube([side*.57,-.75,.31],[side*.79,-2.01,-.54],.166,0xd7a328)
-  for(const d of [-.22,.22])feet.tube([side*.79,-2.01,-.54],[side*.79+d,-2.43,-.87],.079,0x513622)
+  for(const d of [-.22,.22]){
+   feet.tube([side*.79,-2.01,-.54],[side*.79+d,-2.29,-1.19],.096,0xeab438)
+   feet.tube([side*.79+d,-2.29,-1.19],[side*.79+d,-2.64,-1.07],.074,0x382c22)
+  }
+  feet.tube([side*.79,-2.01,-.54],[side*.79,-2.42,-.12],.094,0x39281e)
  }
  fish.position.set(0,-2.31,-.66)
  catchGroup.add(feet.mesh(),fish);bird.body.add(catchGroup);catchGroup.visible=false
  bird.materials.push(fish.material,catchGroup.children[0].material)
  const ring=ripples(S)
  bird.fish=fish;bird.talons=catchGroup
+ let spray
  bird.hunt=(clock,q,lift)=>{
-  const age=(clock+6)%33-11,descent=smooth(-5,0,age)*(1-smooth(0,5,age))*(1-lift)
-  const p=bird.body.position
-  p.y+=(3.83-p.y)*descent
-  bird.body.rotation.x+=.71*sin(age*.77)*descent
-  bird.body.rotation.z*=1-descent
-  catchGroup.visible=age> -1.6&&age<10
-  catchGroup.scale.setScalar(smooth(-1.6,-.4,age)*(1-smooth(8,10,age)))
+  const age=(clock+6)%33-11,{low,pitch,effort,flare}=fishingPass(age)
+  const p=bird.body.position,weight=low*(1-lift)
+  const lead=.19*age*Math.exp(-age*age*.66)*(1-lift)
+  p.x+=(sin(q+lead)-sin(q))*bird.radius
+  p.z+=(cos(q+lead)-cos(q))*bird.radius
+  p.y+=(seaLevel(p.x,p.z,clock)+3.73-p.y)*weight
+  bird.body.rotation.y+=lead
+  bird.body.rotation.x=bird.body.rotation.x*(1-weight)+pitch*(1-lift)
+  bird.body.rotation.z*=1-weight
+  bird.effort=effort*(1-lift);bird.flare=flare*(1-lift)
+  catchGroup.visible=age> -1.35&&age<10&&!lift
+  catchGroup.scale.setScalar(smooth(-1.35,-.19,age)*(1-smooth(8,10,age)))
   fish.visible=age>=0
   fish.rotation.z=.23*sin(clock*12)
   const impact=q-age*.28
-  ring(bird.a+sin(impact)*bird.radius,bird.c+cos(impact)*bird.radius,lift?-1:age/1.86,15)
+  const X=bird.a+sin(impact)*bird.radius,Z=bird.c+cos(impact)*bird.radius
+  ring(X,Z,lift?-1:age/1.39,12)
+  if(!lift&&age>=0&&age<.94&&bird.body.visible){
+   if(!spray){
+    spray=bird.spray=breachSpray('Bald eagle')
+    spray.scale.set(.21,.34,.24)
+   }
+   spray.visible=true
+   spray.position.set(X,.35,Z)
+   spray.rotation.y=impact-PI/2
+   spray.material.uniforms.age.value=age/.94
+  }else if(spray)spray.visible=false
  }
 }
 function workDeck(body){

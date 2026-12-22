@@ -48,18 +48,68 @@ function passageShip(kind){
   hull(0,w,l,26,cruise?navy:ink)
   for(const s of [-1,1]){
    fence(s*(w-1),26,-114,174)
-   for(let z=-120;z<174;z+=8)tube([s*(w-.9),18,z],[s*w,18,z],.88,cruise?glass:rail)
+   for(let z=-120;z<174;z+=8)tube([s*(w-.9),18,z],[s*w,18,z],.88,cruise?0x294554:rail)
   }
   if(cruise){
+   salmonRun(body)
+   // Recessed suites. Share the existing two meshes even at full occupancy.
+   const shadow=0x193547,trim=0x668895
+   function windowBay(x,y,z,width,height,side,id,publicRoom=false){
+    // Side 0 faces aft, 2 faces forward, ±1 face the two promenades.
+    const point=(u,v)=>[x+(abs(side)===1?0:u),y+v,z+(abs(side)===1?u:0)]
+    const value=Math.sin(id*73.19+side*17.7)*43758.5453
+    const roll=value-Math.floor(value)
+    const lit=publicRoom||roll<.41
+    const tone=publicRoom?0xffdc9a:roll<.11?0xffebb9:roll<.26?0xffbd75:0xca8850
+    function panel(a,b,top,tint,mesh){
+     mesh.cap([point(a,0),point(b,0),point(b,top),point(a,top)],tint)
+    }
+    const edge=width*.5
+    for(const [a,b] of [[-edge,-.12],[.12,edge]]){
+     panel(a,b,height,roll>.77?0x627980:0x325264,yard)
+     if(lit)panel(a,b,height*(roll<.06&&!publicRoom ? .64 : 1),tone,lamps)
+    }
+   }
    tier(26,11,31,-151,196,white,1)
+   // The lounge wraps around the stern above the open mooring deck.
+   tier(29,5,31.14,137,196.3,shadow)
+   for(let i=-4;i<=4;i++)windowBay(i*6.6,29.5,196.42,5.9,3.9,0,i,true)
+   for(const s of [-1,1]){
+    for(let i=0;i<8;i++)windowBay(s*31.27,29.5,141+i*7,6,3.9,s,i,true)
+    for(let i=0;i<30;i++)windowBay(s*30.39,33.6,-124+i*8,5.7,2.1,s,i+100)
+   }
    for(let d=0;d<7;d++){
     let y=37+d*6.5,a=-146+d*2,b=193-d*7
-    tier(y,5.8,27,a,b,glass)
+    tier(y,5.8,27,a,b,shadow)
     tier(y+5.8,.7,31,a-2,b+2,white)
+    const n=Math.floor((b-a)/9),step=(b-a)/n
     for(let s of [-1,1]){
      tier(y,1.48,.24,a,b,0x87b6bf,0,s*30.5)
-     for(let z=a;z<b;z+=9)tier(y,5.8,1.94,z,z+.49,white,0,s*28.7)
+     tier(y+1.48,.18,.25,a,b,teak,0,s*30.5)
+     for(let i=0;i<n;i++){
+      const z=a+i*step
+      tier(y,5.8,1.94,z,z+.46,white,0,s*28.7)
+      windowBay(s*27.12,y+.35,z+step*.52,step*.72,4.67,s,60*d+i)
+     }
     }
+    for(let i=-4;i<=4;i++){
+     windowBay(i*5.9,y+.4,b+.12,4.9,4.5,0,10*d+i+6)
+     windowBay(i*5.9,y+.7,a-.12,4.8,3.9,2,10*d+i+6)
+    }
+    const aft=b+(d?8.5:3)
+    tier(y,1.6,30,aft-.32,aft,0x85a9b4)
+    tier(y+1.6,.2,30,aft-.36,aft,teak)
+    for(const s of [-1,1])tier(y,1.6,.16,b,aft,rail,0,s*30)
+    if(d)for(let x=-24;x<=24;x+=12){
+     tier(y,.79,2.4,b+3,b+5.4,teak,0,x)
+     tier(y+.79,.94,2.4,b+3,b+3.5,sea,0,x)
+    }
+   }
+   tier(29,5,23,-151.3,-149,shadow)
+   for(let i=-4;i<=4;i++)windowBay(i*4.95,29.4,-151.42,4.4,4.2,2,i,true)
+   for(let x of [-19,19]){
+    tube([x,26,-155],[x,30,-155],.8,white)
+    tube([x,30,-155],[x,30,-161],.8,white)
    }
    // Foredeck mooring gear, rails and bridge glazing.
    for(let s of [-1,1]){
@@ -75,10 +125,12 @@ function passageShip(kind){
     for(let z=-103;z<123;z+=24){
      tier(28,3,3.6,z,z+20,orange,1,s*32)
      tier(31,2,2.6,z+1,z+19,white,.72,s*32)
+     tier(31.25,1.18,.14,z+3,z+17,shadow,0,s*34.56)
+     for(let k of [5,10,15])tier(31.25,1.18,.18,z+k,z+k+.38,rail,0,s*34.6)
      for(let k of [2,18])tube([s*30,36,z+k],[s*34,32,z+k],.33,rail)
     }
-    fence(s*30,82.5,-130,149)
-    for(let z=-111;z<138;z+=12){
+    fence(s*30,82.5,-109,149)
+    for(let z=-99;z<138;z+=12){
      tier(82.6,1,2,z,z+7,z%8===1?white:sea,0,s*22)
      tier(83.6,1.5,2,z+5,z+7,sea,.3,s*22)
      // Leave open stretches between couples at the promenade rail.
@@ -91,32 +143,58 @@ function passageShip(kind){
     for(let z of [-146+d*2,193-d*7])tier(y,5.8,.3,z-.28,z+.28,rail,0,x)
    }
    for(let x=-30;x<=30;x+=6)tube([x,87.5,-142],[x,91.5,-140],.32,white)
-   tier(82.5,5,35,-140,-110,white,1);tier(87.5,4,35,-142,-112,glass,2);tier(91.5,1,36,-143,-110,white)
+   tier(82.5,5,35,-140,-110,white,1);tier(87.5,4,35,-142,-112,shadow,2);tier(91.5,1,36,-143,-110,white)
+   // Bridge wings and a raked signal mast.
+   for(const s of [-1,1]){
+    for(let z=-139;z<-112;z+=5)tube([s*35,87.5,z],[s*33,91.5,z],.27,rail)
+    tier(86.5,.6,2,-140,-131,ink,0,s*35)
+    tube([s*9,92,-116],[0,107,-113],.45,rail)
+   }
+   tube([0,92,-116],[0,115,-112],.59,white)
+   for(let y of [103,109])tube([-8,y,-113],[8,y,-113],.36,rail)
    for(let x of [-17,17])tube([x,92,-122],[x,99,-122],1.3,rail)
    body.add(figure(add=>{for(let x of [-17,17])add(x,100,-122,6,6,6,white)}))
    tier(83,23,12,27,57,sea,4);tier(106,4,9,31,53,ink)
+   for(let s of [-1,1]){
+    for(let i=0;i<4;i++)tier(86+i*1.3,.65,.36,34,51,ink,0,s*(11.6-i*.22))
+    for(let i=0;i<3;i++)tube([s*(10.2-i*.4),94+i*2,33],[s*(9.6-i*.4),97+i*2,49],.64,i===1?white:navy)
+   }
+   tier(104,2.1,8.6,30,54,white)
    for(let x of [-5,5])tube([x,108,42],[x,115,44],3,ink)
    for(let z of [-57,104]){
     tier(82.5,1.2,14,z-20,z+20,white)
     tier(83.7,.28,12,z-18,z+18,0x25cfe4)
+    for(const s of [-1,1]){
+     for(let j of [-12,0,12]){
+      const x=s*18
+      tube([x,82.5,z+j],[x,89,z+j],.15,rail)
+      cap(Array.from({length:8},(_,k)=>[x+4.36*cos(k*PI/4),88,z+j+4.36*sin(k*PI/4)]),sea)
+      for(let k=0;k<8;k++){
+       const rim=i=>[x+4.36*cos(i*PI/4),88,z+j+4.36*sin(i*PI/4)]
+       triangle(rim(k),rim(k+1),[x,89.7,z+j],k%2?white:sea)
+      }
+     }
+     for(let k of [8,10])tube([s*k,84,z-17],[s*k,86,z-17],.17,rail)
+     tube([s*8,86,z-17],[s*10,86,z-17],.17,rail)
+    }
     lamps.tier(84,.1,11.9,z-17,z+17,0x16d8ff)
    }
    // Corkscrew slide with a central support, landing beside the aft pool.
    tube([0,82,73],[0,103,73],1.2,white)
    const slide=i=>[11*cos(i*.24),104-i*.41,73+11*sin(i*.24)]
    for(let i=0;i<45;i++)tube(slide(i),slide(i+1),1.7,i%9<5?orange:0xffce44)
-   for(let s of [-1,1])for(let i=0;i<48;i++){
-    let z=-130+i*6
+   for(let s of [-1,1])for(let i=0;i<43;i++){
+    let z=-108+i*6
     lamps.tube([s*30,87+3*cos(i*PI/8),z],[s*30,88+3*cos(i*PI/8),z],.64,i%2?0xffbc65:0xff608b)
     if(i%8===0)tube([s*30,82,z],[s*30,91,z],.18,white)
     if(i)tube([s*30,88+3*cos((i-1)*PI/8),z-6],[s*30,88+3*cos(i*PI/8),z],.1,ink)
    }
    const lights=lamps.mesh()
-   lights.material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
+   lights.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})
    body.add(lights)
-   body.userData.stroke=clock=>{
+   body.userData.stroke=()=>{
     lights.visible=weather.night.value>.01
-    lights.material.opacity=weather.night.value*(.86+.14*sin(clock*2))
+    lights.material.opacity=weather.night.value*.92
    }
   }else{
    const palette=[0xb14b35,0x346284,0xb66a36,0x397877,0xe5d7bb,0x963833,0x355070]
@@ -468,10 +546,27 @@ function crabber(){
 }
 
 // Four independent hulls can yield, be photographed and be struck individually.
+// Two open-water courses clear of the shipping lanes. Keep the lanes
+// parallel but stagger the start and finish, including when hove to.
 function raceLane(index,outer){
- const [u,v]=outer?[11100,-17300]:[6700,-12800]
- const offset=(index-1.5)*86
- return ['Sailing regatta',u+offset,v-offset,PI/4,32+index,-1370+index*78,1420]
+ const [u,v,a]=outer?[9600,-19050,PI*.75]:[4950,-11050,PI*.25]
+ const offset=[-282,-96,77,285][index]
+ return ['Sailing regatta',u+offset*sin(a),v-offset*cos(a),a,32+index,
+  [-1260,-888,-1370,-1085][index],[1280,1410,990,1180][index]]
+}
+
+function raceCrew(team,surface,colour){
+ // Keep the side decks clear of the shrouds and the aft benches.
+ const stations=[
+  [[-3,-15,.48,'watch'],[3.8,13,-1.92,'trim'],[-1.6,18,.24,'strap']],
+  [[3.6,-10,-.73,'cap'],[-4,13,1.94,'trim']],
+  [[1.8,18,-.23,'watch'],[-3.6,-11,.8,'cap'],[2.4,-16,-.2,'strap'],[-3.8,13,1.88,'trim']],
+  [[-1.7,-17,.05,'watch'],[2,13,-.4,'strap'],[-3.4,14,1.42,'trim']]
+ ][team]
+ return crewRig(stations.map(([x,z,facing,task],i)=>[
+  x,6,z,facing,i%2?white:navy,i===1?0xff942b:colour,
+  [0xe4aa74,0xb77a50,0x905738,0xe7b58f][(team+i)%4],i%2?colour:white,task
+ ]),surface)
 }
 
 // Use the same triangle fan as shipyard.cap. Sample once in vessel space
@@ -564,30 +659,45 @@ function crewRig(people,surface=(x,z,y)=>y){
   matrix.compose(centre.lerpVectors(a,b,.5),rotation,scale.set(r,length*.5+r*.56,r))
   put(parent,colour)
  }
- function pose(time,roll=0,pitch=0,hornAge=10){
+ function pose(time,roll=0,pitch=0,hornAge=10,rescueBearing=0){
   n=0
   for(let i=0;i<people.length;i++){
    const [x,y,z,facing,coat,vest,skin,cap,task]=people[i]
    const phase=seed+4.71*i,clock=time*(.92+.09*cos(phase))+phase
-   const dj=task==='mix',work=task==='haul'
+   const dj=task==='mix',work=task==='haul'||task==='trim'
    const side=i%2?1:-1
    const breath=sin(clock*1.78),shift=.15*sin(clock*.87)+.06*sin(clock*.37)
    const glance=smooth(.35,.88,sin(clock*.69))
    const greet=task==='watch'&&i===0?smooth(.38,1,hornAge)*(1-smooth(2,2.72,hornAge)):0
    const check=(1-greet)*smooth(.54,.96,cos(clock*.51))
    const brim=task==='cap'?smooth(.895,.991,sin(clock*.48)):0
-   const pull=work?.5-.5*cos(2*PI*(time%18)/9):0
+   const pull=task==='trim'?smooth(.12,.94,sin(clock*.72))*(.6+.4*cos(clock*3)):work?.5-.5*cos(2*PI*(time%18)/9):0
    const lean=.03+.16*check+.21*pull+.023*breath-.5*pitch
    const {feet,kind,hair,shades,locks,woman,height,build}=wardrobe[i]
+   const sos=task==='sos'
+   const facingNow=sos?rescueBearing+.12*(i-1):facing
+   if(sos)for(const side of sides){
+    const u=side*.99*build,v=side*.52-.19
+    feet[side<0?0:1]=surface(x+u*cos(facingNow)+v*sin(facingNow),z-u*sin(facingNow)+v*cos(facingNow),y)
+   }
    const floor=(feet[0]+feet[1])*.5
-   deck.makeRotationY(facing).scale(scale.set(build,height,1)).setPosition(x,floor,z)
+   deck.makeRotationY(facingNow).scale(scale.set(build,height,1)).setPosition(x,floor,z)
    chest.makeRotationFromEuler(angles.set(-lean,.19*side*glance-.1*check,-shift*.21-.55*roll,'YXZ'))
-   chest.setPosition(shift,3.27+.035*breath-.11*pull,0).premultiply(deck)
+   let hips=3.27+.035*breath-.11*pull
+   if(sos){
+    // The shoes follow the flooded deck. Bend the knees and counter
+    // its local X/Z tilt before turning the upper body towards help.
+    hips-=.53+.12*i+.09*sin(clock)
+    chest.makeRotationFromEuler(angles.set(-pitch,0,-roll,'ZXY'))
+    chest.multiply(matrix.makeRotationY(facingNow)).scale(scale.set(build,height,1))
+    chest.multiply(matrix.makeRotationX(-.085+.046*breath))
+    chest.setPosition(centre.set(shift,hips,0).applyMatrix4(deck))
+   }else chest.setPosition(shift,hips,0).premultiply(deck)
    for(const s of sides){
-    hip.set(shift+s*.48,3.33-.09*pull,0)
+    hip.set(shift+s*.48,sos?hips+.06:3.33-.09*pull,0)
     const sole=(feet[s<0?0:1]-floor)/height
-    ankle.set(s*.77,sole+.46,s*.31)
-    knee.lerpVectors(hip,ankle,.49);knee.z-=.19+.43*pull+.1*s*sin(clock*.87)
+    ankle.set(s*(sos?.99:.77),sole+.46,s*(sos?.52:.31))
+    knee.lerpVectors(hip,ankle,.49);knee.z-=(sos?.84:.19)+.43*pull+.1*s*sin(clock*.87)
     limb(deck,hip,knee,.51,0x263646);limb(deck,knee,ankle,.4,0x263646)
     part(deck,ankle.x,sole+.37,ankle.z-.19,.48,.33,.84,0x20262b)
     part(deck,ankle.x,sole+.12,ankle.z-.19,.51,.12,.88,0x131b21)
@@ -619,14 +729,23 @@ function crewRig(people,surface=(x,z,y)=>y){
      wrist.lerp(centre.set(s*.64,3.55,-1.28),adjust)
      elbow.lerp(centre.set(s*1.37,2.12,-1.48),adjust)
     }
+    if(task==='sos'){
+     // Stagger two-handed distress signals and brief rests at the rail.
+     const beat=time*(3.4+.39*i)+i*2.13
+     const call=i===0?1:smooth(-.98,-.49,sin(phase+time*.84))
+     const reach=.78+.57*sin(beat)
+     elbow.lerp(centre.set(s*(1.1+1.52*sin(reach)),1.86+1.52*cos(reach),-.18),call)
+     const angle=.51+.81*sin(beat+.53)
+     wrist.lerp(centre.set(s*1.39*sin(angle),1.39*cos(angle),-.33),call)
+    }
     limb(chest,shoulder,elbow,.42,coat)
     limb(chest,elbow,wrist,.35,coat)
     part(chest,elbow.x,elbow.y,elbow.z,.37,.37,.37,coat)
-    part(chest,wrist.x,wrist.y,wrist.z,.31,.39,.34,work?0x29424d:skin)
+    part(chest,wrist.x,wrist.y,wrist.z,.31,.39,.34,task==='sos'?0xffd28a:work?0x29424d:skin)
    }
    part(chest,0,.37,-.08,1.26,.16,.99,navy)
    head.makeRotationFromEuler(angles.set(-.07-.31*check-.19*pull+.058*sin(clock*1.3),
-    side*(.58*glance+.12*sin(clock*.81)),.055*cos(clock*.9)-.25*roll,'YXZ'))
+    side*((sos?.14:.58)*glance+.12*sin(clock*.81)),.055*cos(clock*.9)-(sos?0:.25*roll),'YXZ'))
    head.setPosition(0,3.11,-.06).premultiply(chest)
    part(head,0,0,0,.82,1,.83,skin)
    if(!woman&&i%3===0)part(head,0,-.55,-.16,.75,.52,.59,hair)
@@ -671,4 +790,38 @@ function crewRig(people,surface=(x,z,y)=>y){
  mesh.boundingSphere.radius+=3
  mesh.userData.pose=pose
  return mesh
+}
+// Original salmon run, drawn in hull coordinates. The two sides share a
+// texture and the fish face the bow on both. Leave the nameboard clear.
+function salmonRun(body){
+ const canvas=document.createElement('canvas')
+ canvas.width=2048;canvas.height=160
+ const c=canvas.getContext('2d'),shell='#fff0cb',red='#ef6648',tide='#42c7bf',ink='#112d44'
+ function fill(path,colour){c.fillStyle=colour;c.fill(new Path2D(path))}
+ function fish(x,y,k,colour){
+  c.save();c.translate(x,y);c.scale(k,k)
+  fill('M-170 6 Q-116 -72 -4 -51 Q17 -80 54 -69 Q32 -56 31 -42 Q97 -27 134 3 Q163 -38 205 -37 Q165 3 197 60 Q153 47 131 18 Q54 -9 -16 38 Q-83 72 -157 24 L-103 17Z',shell)
+  fill('M-154 4 Q-99 -58 -10 -43 Q35 -36 103 1 Q52 -5 -25 31 Q-94 56 -130 28 L-79 16Z',colour)
+  fill('M-103 -27 Q-49 -47 -38 -16 Q-32 12 -72 29 Q-42 -8 -103 -27 M-25 -34 Q-2 -28 7 -8 Q-9 -4 -29 15 Q-14 -14 -25 -34 M10 -25 Q49 -4 76 -2 Q51 0 15 11 Q31 -6 10 -25',ink)
+  fill('M-134 -5 Q-108 -29 -82 -6 Q-105 17 -134 -5',shell)
+  fill('M143 11 Q162 -21 184 -27 Q161 7 184 44 Q158 33 143 11',red)
+  c.beginPath();c.arc(-108,-6,8,0,2*PI);c.fillStyle=ink;c.fill()
+  c.restore()
+ }
+ fill('M0 126 Q122 26 234 65 Q130 57 0 152 M17 105 Q137 -11 323 26 Q142 25 17 105 M556 139 Q779 -33 1067 93 Q862 40 556 139 M615 151 Q800 73 926 94 Q763 93 615 151 M1003 120 Q1202 -10 1441 61 Q1250 29 1003 120 M1507 134 Q1788 -53 2048 43 Q1796 -12 1507 134',tide)
+ fill('M0 64 Q97 -21 224 15 Q103 11 0 64 M930 136 Q1214 61 1438 131 Q1189 93 930 136 M1450 32 Q1609 -23 1736 15 Q1596 3 1450 32',shell)
+ fish(626,90,.64,tide);fish(932,67,.7,red);fish(1358,84,1.03,tide);fish(1785,80,.85,red)
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+ const mat=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true})
+ const geo=new T.PlaneGeometry(301,14)
+ const pos=geo.attributes.position
+ for(let i=0;i<4;i++){
+  const y=pos.getY(i)+10.6
+  pos.setXYZ(i,32*(.92+.08*(y-.5)/21.34)+.16,y,pos.getX(i)+24)
+ }
+ geo.computeVertexNormals()
+ for(let side of [-1,1]){
+  const art=new T.Mesh(geo,mat)
+  art.scale.x=side;body.add(art)
+ }
 }
