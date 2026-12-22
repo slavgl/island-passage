@@ -368,3 +368,119 @@ function beachParty(scene,index){
   kids.visible=Math.random()<.56;kayaks.visible=Math.random()<.67
  }
 }
+
+// Working vessels remain at their stations. Their deck equipment is animated
+// on the same clock in the sailing view and in the field camera.
+function diveCharter(){
+ const boat=smallCraft(false),kit=shipyard(),{tier,tube,triangle}=kit
+ const aluminium=0xc2cfce,ink=0x192534,yellow=0xffc533
+ for(const side of [-1,1]){
+  for(let i=0;i<3;i++){
+   const x=side*6,z=12+i*2.36
+   tube([x,6,z],[x,11,z],.94,i===1?yellow:aluminium,12)
+   for(const y of [7,10])tube([x,y,z],[x,y+.39,z],1,ink,12)
+   tube([x,11,z],[x,11.9,z],.26,ink)
+   tube([x-.5,11.9,z],[x+.5,11.9,z],.17,green)
+  }
+  tube([side*8,8.7,21],[side*8,8.7,26],.16,aluminium)
+  tube([side*8,8.7,26],[side*8,-2,26],.16,aluminium)
+ }
+ for(let i=-1;i<=7;i+=1.4)tube([5.8,i,26],[8,i,26],.14,aluminium)
+ tube([0,16,8],[0,31,8],.19,aluminium)
+ // Diver-down flag with its white diagonal stripe.
+ for(let j=0;j<10;j++){
+  const corner=(i,h)=>[i*.9,30.5-6*h,8+sin(i*.82)*.9+i*.43]
+  for(let k=0;k<10;k++){
+   const a=corner(j,k/10),b=corner(j+1,k/10),c=corner(j+1,(k+1)/10),d=corner(j,(k+1)/10)
+   const tint=abs(j-k)<2?white:0xe71d24
+   triangle(a,b,c,tint);triangle(a,c,d,tint)
+  }
+ }
+ // Float, trailing line and second flag clear of the outboards.
+ tube([0,6.6,24],[0,1,43],.08,white)
+ tube([0,.2,43],[0,1.7,43],2.4,0xf17122,12)
+ tube([0,1,43],[0,7,43],.13,ink)
+ triangle([0,7,43],[3.5,6,44],[0,4,43],red)
+ boat.add(kit.mesh())
+ const diver=figure(add=>{
+  add(0,0,0,1.9,1.5,3.4,ink)
+  add(0,1.12,0,.98,1,2.69,yellow)
+  add(0,.45,-3.51,1.25,1.3,1.34,ink)
+  add(0,.46,-4.6,1.13,.55,.37,0x59c7cf)
+  for(const side of [-1,1]){
+   add(side*1.8,0,-2,.52,.6,2.38,ink)
+   add(side*.84,0,4,.73,.63,2.71,ink)
+   add(side*.99,.15,7.4,.91,.35,1.9,yellow)
+  }
+ })
+ const bubbles=figure(add=>{for(let i=0;i<30;i++)add(0,0,0,1,1,1,0xc0fcff)})
+ bubbles.material=new T.MeshBasicMaterial({transparent:true,opacity:.61,depthWrite:false})
+ bubbles.frustumCulled=false
+ boat.add(diver,bubbles)
+ const m=new T.Matrix4()
+ boat.userData.stroke=time=>{
+  const u=time*.73
+  diver.position.set(7+3*sin(.54*u),-.39-3.5*smooth(-.3,.58,cos(u)),37+3*cos(.54*u))
+  diver.rotation.x=.2*sin(u)-.1
+  for(let i=0;i<30;i++){
+   const f=(time*.84+i*.237)%1,r=(.14+.24*sin(i*9)**2)*sin(PI*f)
+   bubbles.setMatrixAt(i,m.makeScale(r,r,r).setPosition(diver.position.x+2.3*sin(i+f),-1+3.4*f,diver.position.z-3+2*cos(i+3*f)))
+  }
+  bubbles.instanceMatrix.needsUpdate=true
+ }
+ return boat
+}
+
+function crabber(){
+ const boat=coastalVessel(false),kit=shipyard(),ink=0x223333,rope=0xd6ac6a
+ const trap=shipyard()
+ for(let i=0;i<16;i++){
+  const point=(j,y,r=4)=>[r*sin(j*PI/8),y,r*cos(j*PI/8)]
+  for(let y of [-1.5,0,1.5])trap.tube(point(i,y),point(i+1,y),.13,ink,4)
+  trap.tube(point(i,-1.5),point(i+1,1.5),.1,0x387563,4)
+  trap.tube(point(i,1.5),point(i,.4,1.36),.11,ink,4)
+  if(i%4===0)trap.tube(point(i,1.5),[0,5,0],.11,rope)
+ }
+ const pot=trap.mesh(),line=shipyard()
+ line.tube([0,0,0],[0,1,0],.13,rope)
+ const cable=line.mesh()
+ kit.tube([9,29,29],[20,28,31],.55,0xfbb633)
+ kit.tube([9,18,29],[20,28,31],.38,white)
+ kit.tube([20,28,30],[20,28,32],1.18,ink)
+ for(let i=0;i<2;i++){
+  const spare=new T.Mesh(pot.geometry,pot.material)
+  spare.position.set(-6,10+3.1*i,30);boat.add(spare)
+ }
+ for(let i=0;i<5;i++){
+  const x=-10+3.3*i
+  kit.tube([x,9,36],[x,13,36],1.25,i%2?white:0xff6b23,9)
+  kit.tube([x,10,36],[x,11,36],1.32,navy,9)
+ }
+ const hand=figure(add=>{
+  for(let s of [-1,1]){
+   add(s*.64,1.9,0,.64,2,.7,navy)
+   add(s*1.49,5,1.39,.52,.61,1.94,0xf9a433)
+   add(s*1.49,5,3,.59,.55,.7,0x325858)
+  }
+  add(0,4.8,0,1.58,2.13,1.05,0xf9a433)
+  add(0,7.4,0,1.09,1.17,1.02,0xba825e)
+  add(0,8.16,0,1.2,.7,1.21,navy)
+ })
+ hand.position.set(6,8.4,32);hand.rotation.order='YXZ';hand.rotation.y=1.6
+ boat.add(kit.mesh(),pot,cable,hand)
+ boat.userData.stroke=time=>{
+  const phase=time%18,lift=smooth(1,8,phase)-smooth(11,17,phase)
+  const h=-6+18*lift
+  pot.position.set(20,h,31);pot.rotation.y=.27*sin(time)
+  cable.position.set(20,h+5,31);cable.scale.y=23-h
+  hand.rotation.x=.14+.17*lift+.1*sin(time*3)
+ }
+ return boat
+}
+
+// Four independent hulls can yield, be photographed and be struck individually.
+function raceLane(index,outer){
+ const [u,v]=outer?[11100,-17300]:[6700,-12800]
+ const offset=(index-1.5)*86
+ return ['Sailing regatta',u+offset,v-offset,PI/4,32+index,-1370+index*78,1420]
+}
