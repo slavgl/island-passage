@@ -354,16 +354,13 @@ function paintPassage(body,model,B){
 function portraitFerry(body,restore){
  const spec=body.userData.ferry
  if(!spec)return
- const {length:L,width:W,bridgeY:H,bridgeZ:Z,wing}=spec
+ const {length:L,width:W,bridgeY:H,bridgeZ:Z}=spec
  const fittings=shipyard()
  for(let side of [-1,1]){
-  // Tension cables, grab rails and glazing wipers resolve in close-ups.
+  // Tension cables and grab rails resolve in close-ups.
   for(let z of Z?[Z,-Z]:[0]){
    fittings.tube([0,H+12,z],[side*11,H+1,z+6],.065,steel)
-   for(let j=-3;j<=3;j++){
-    const x=j*(wing-4.5)/3.5
-    fittings.tube([x-1,H-4.8,z+side*10.35],[x+.5,H-1.6,z+side*10.68],.085,navy)
-   }
+
   }
   const x=side*(W-2)
   for(let z of [-L+26,L-39]){

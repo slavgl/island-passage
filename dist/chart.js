@@ -111,17 +111,6 @@ const voyageAtlas=(()=>{
   label(g,km>=1?km+' km':km*1000+' m',len/2,-23,'bold 25px Georgia')
   g.restore()
  }
- function vessel(g,u,b,heading,color,kind='',size=1){
-  g.save();g.translate(u,b);g.rotate(heading||0);g.scale(size,size)
-  const sail=/sail|schooner|regatta|catamaran/i.test(kind)
-  const long=/ferry|cruise|container|frigate/i.test(kind)
-  const hull=new Path2D(sail?'M0 -18L12 12L-12 12Z':long?'M0 -19L8 -12V14L5 18H-5L-8 14V-12Z':'M0 -15L9 1L7 12H-7L-9 1Z')
-  g.fillStyle=color;g.strokeStyle=ink;g.lineWidth=3;g.lineJoin='round';g.stroke(hull);g.fill(hull)
-  g.fillStyle=ink
-  if(sail)g.fillRect(-1,-7,2,16)
-  else {g.fillRect(-5,-3,10,3);if(long)g.fillRect(-4,4,8,6)}
-  g.restore()
- }
  function trafficLayer(g,v,big){
   if(R)for(const ship of encounters()){
    if(!ship.body.visible)continue
@@ -129,9 +118,11 @@ const voyageAtlas=(()=>{
    if(u<0||b<0||u>v.n||b>v.n)continue
    const danger=highlight?.ship===ship&&highlight.danger
    if(ship.q===undefined)disk(g,u,b,big?7:6,danger?'#ff5848':mint,ink)
-   else vessel(g,u,b,ship.heading,danger?'#ff5848':'#ffa697',ship.kind,big?1:.78)
+   else disk(g,u,b,big?9:8,danger?'#ff5848':'#ffa697',ink,2.5)
   }
-  vessel(g,...v.xy([x,z]),yaw,'#ffb443','ferry',big?1.55:1.34)
+  const here=v.xy([x,z]),r=big?16:14
+  disk(g,...here,r+3,ink,paper,2.5)
+  disk(g,...here,r,'#ffb443')
  }
 
  function names(g,v,reserved){
@@ -253,12 +244,6 @@ const voyageAtlas=(()=>{
   names(g,v,reserved);compass(g,v)
   ctx.drawImage(backing,0,0)
   if(!live)return
-  const flow=[]
-  for(const [a,b,,dx,dz] of streams){
-   const [u,w]=v.xy([a,b])
-   if(u<30||u>970||w<30||w>970||dry(a,b)||reserved.some(([p,q,h,l])=>abs(p-u)<h+24&&abs(q-w)<l+24))continue
-   flow.push([u,w,Math.atan2(dz*tidePhase,dx*tidePhase)])
-  }
   clearTimeout(timer)
   const still=reduced.matches
   function animate(){
@@ -266,11 +251,6 @@ const voyageAtlas=(()=>{
    const time=still?0:performance.now()/1000
    ctx.drawImage(backing,0,0)
    pulse(ctx,v,time)
-   for(const [u,w,angle] of flow){
-    ctx.save();ctx.translate(u,w);ctx.rotate(angle)
-    ctx.translate(5*sin(time*2),0);ctx.strokeStyle='#ade7dd9c';ctx.lineWidth=3
-    ctx.stroke(new Path2D('M-20 0H17L8 -7M17 0L8 7'));ctx.restore()
-   }
    if(!still)timer=setTimeout(animate,100)
   }
   animate()

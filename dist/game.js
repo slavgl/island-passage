@@ -3,6 +3,17 @@ const T=THREE,$=id=>document.getElementById(id),V=T.Vector3, S=new T.Scene(),gl=
 const {sin,cos,PI,abs,min,max}=Math
 // Respond to sustained slow windows only. Keep the HUD and photographs
 // at their own resolution. Recovery is deliberately slower than backoff.
+let opening=true
+// Give the harbour a separate pixel budget. On dense phone displays the
+// voyage can trade detail for frame time without softening the title scene.
+function displayRatio(){
+ if(!handheld)return min(devicePixelRatio,1.6)
+ const pixels=innerWidth*innerHeight
+ if(opening)return min(devicePixelRatio,2.5,Math.sqrt(2000000/pixels))
+ const top=min(devicePixelRatio,1.65,Math.sqrt(1050000/pixels))
+ const floor=min(top,min(devicePixelRatio,1.25)*.72)
+ return max(floor,top*sailingScale)
+}
 let sailingScale=1,sampleMs=0,slowMs=0,cleanWindows=0
 function adaptResolution(ms){
  if(!handheld||!R||ms<=0||ms>200)return
@@ -15,12 +26,16 @@ function adaptResolution(ms){
  sampleMs=slowMs=0
  if(!step)return
  cleanWindows=0
- const next=max(.72,min(1,sailingScale+.07*step))
+ const next=max(.54,min(1,sailingScale+.09*step))
  if(abs(next-sailingScale)<.01)return
  sailingScale=next
- R.setPixelRatio(min(devicePixelRatio,1.25)*sailingScale)
+ if(abs(R.getPixelRatio()-displayRatio())>.001)R.setPixelRatio(displayRatio())
 }
-function resize(){if(!R){$('sea').width=innerWidth;$('sea').height=innerHeight;return}R.setPixelRatio(min(devicePixelRatio,handheld?1.25:1.6)*sailingScale);R.setSize(innerWidth,innerHeight,false);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}
+function resize(){
+ if(!R){$('sea').width=innerWidth;$('sea').height=innerHeight;return}
+ R.setDrawingBufferSize(innerWidth,innerHeight,displayRatio())
+ C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()
+}
 resize()
 S.background=new T.Color(0xb7e8ef);S.fog=new T.FogExp2(0xb7e8ef,.000127)
 const ambient=new T.HemisphereLight(0xfff8ec,0xbaddf5,1.76);S.add(ambient)
@@ -1642,20 +1657,13 @@ function markBows(centre){
  bowCount.value=n
 }
 const seaLifeSlots=12
-const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
- uniforms:{...weather,...seaUniforms,
-  bows,beams,bowCount,lensPower:{value:0},photoTarget:{value:false},divers:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
-  divePose:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
-  diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
-  rip:{value:new T.Vector4()},ripDir:{value:new T.Vector2()},
-  kelp:{value:R?kelpCanopy():null},hullPose:{value:new T.Vector4()},t:{value:0},grain:{value:grain},reflected:{value:reflection.texture},shoals:{value:shoals},shoalOrigin:{value:shoalOrigin},shoalSpan:{value:span},checkpoint:{value:checkpoint}},
- vertexShader:washGLSL+swellShader+`uniform vec4 bows[${bowSlots}],beams[${bowSlots}];uniform int bowCount;varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
- void main(){
-  p=(modelMatrix*vec4(position,1.)).xyz;
-  sea=surfaceAt(p.xz);
+// Use identical hull displacement for the ocean and its foam overlay.
+const pressureShader=`uniform vec4 bows[${bowSlots}],beams[${bowSlots}];uniform int bowCount;
+ vec4 hullSurface(vec2 point){
+  vec4 sea=surfaceAt(point);
   for(int i=0;i<${bowSlots};i++){
    if(i>=bowCount)break;
-   vec2 q=p.xz-bows[i].xy,fwd=bows[i].zw;
+   vec2 q=point-bows[i].xy,fwd=bows[i].zw;
    float beam=beams[i].x,aft=-dot(q,fwd);
    if(aft< -beam*1.3||aft>beams[i].y*2.4)continue;
    vec2 across=vec2(-fwd.y,fwd.x);
@@ -1670,6 +1678,20 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    sea.z+=crest-hollow;
    sea.xy+=(across*sign(side)+.24*fwd)*(-2.*u*crest+2.8*(u+1.35)*hollow)/width;
   }
+  return sea;
+ }
+`
+const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
+ uniforms:{...weather,...seaUniforms,
+  bows,beams,bowCount,lensPower:{value:0},photoTarget:{value:false},divers:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
+  divePose:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
+  diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
+  rip:{value:new T.Vector4()},ripDir:{value:new T.Vector2()},
+  kelp:{value:R?kelpCanopy():null},hullPose:{value:new T.Vector4()},t:{value:0},grain:{value:grain},reflected:{value:reflection.texture},shoals:{value:shoals},shoalOrigin:{value:shoalOrigin},shoalSpan:{value:span},checkpoint:{value:checkpoint}},
+ vertexShader:washGLSL+swellShader+pressureShader+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
+ void main(){
+  p=(modelMatrix*vec4(position,1.)).xyz;
+  sea=hullSurface(p.xz);
   washHeight=distance(p.xz,seaCentre)<1230.?passingWash(p.xz):0.;
   p.y+=sea.z+1.44*washHeight;
   clipPos=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -2535,9 +2557,11 @@ function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
  const {box,passenger}=ferryKit(parts)
  const h=ceiling-floor,centre=floor+h/2,front=z+face*depth
  const dark=0x142b38,trim=0x28485b
- function pane(a,b){
+ function pane(a,b,columns){
   const point=([x,z],y)=>[x,y,z]
   const A=point(a,floor),B=point(b,floor),C=point(b,ceiling),D=point(a,ceiling)
+  panes.frames??=[]
+  panes.frames.push([panes.length/3,columns])
   panes.push(...A,...B,...C,...A,...C,...D)
  }
  function lit(x,y,z,w,h,d,c,level=3){
@@ -2545,25 +2569,16 @@ function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
   item.userData.lamp=level
   return item
  }
- pane([-face*w,front],[face*w,front])
+ pane([-face*w,front],[face*w,front],7)
  box(0,centre,z-face*depth,2*w,h,.35,dark)
  box(0,floor+.34,front,2*w,.68,.32,trim)
  box(0,ceiling-.28,front,2*w,.56,.4,trim)
- // Top-mounted wipers pivot between mullions. The blade stays parallel
- // to the glass and the motor returns to its parked angle as rain eases.
- for(let i=-3;i<=3;i++){
-  const u=w*i*2/7,y=ceiling-.26,v=front+face*.32
-  box(u,y,v,.54,.38,.35,rubber)
-  for(const [length,offset,width,paint] of [[h*.42,0,.09,steel],[h*.36,-h*.38,.145,rubber]]){
-   const blade=box(u,y-length*.5+offset,v+face*.15,width,length,.12,paint)
-   blade.userData.arm=40
-   blade.userData.person=[u,y,v,h]
-  }
- }
- for(let i=0;i<=7;i++)box(w*(2*i/7-1),centre,front,.32,h,.42,navy)
+ // Only the corner posts need solid geometry. Filter thin dividers and
+ // moving wipers at the pixel scale of each pane in fitGlazing.
+ for(const side of [-1,1])box(side*w,centre,front,.4,h,.43,navy)
  for(const side of [-1,1]){
-  pane([side*w,z+side*depth],[side*w,z-side*depth])
-  for(let i=0;i<4;i++)box(side*w,centre,z+depth*(i*.5-1),.36,h,.32,navy)
+  pane([side*w,z+side*depth],[side*w,z-side*depth],4)
+  box(side*w,centre,z-face*depth,.36,h,.32,navy)
   box(side*w,floor+.35,z,.33,.7,2*depth,trim)
   box(side*w,ceiling-.27,z,.36,.54,2*depth,trim)
   lit(side*w*.5,ceiling-.26,z,w*.74,.19,.69,0xffcc89,4)
@@ -2987,12 +3002,6 @@ const passengerVertex=`
    local.y+=.058*stride*stride;
    return local+vec3(person.xy,way*(distanceWalked-person.z));
   }
-  if(stance==40.){
-   vec3 w=p-person.xyz;
-   float sweep=.5+.5*sin(watchTime*4.9+.015*person.x);
-   w.xy=rotateDeck(.54-1.08*sweep*smoothstep(.04,.73,rainfall))*w.xy;
-   return person.xyz+w;
-  }
   if(stance>30.){
    vec3 offset=p-person.xyz;
    if(stance>32.5){
@@ -3142,19 +3151,28 @@ function fitGlazing(boat,paneVertices){
  const panes=new T.BufferGeometry()
  panes.setAttribute('position',new T.Float32BufferAttribute(paneVertices,3))
  panes.computeVertexNormals()
+ const frames=new Float32Array(paneVertices.length)
+ for(const [index,n] of paneVertices.frames||[]){
+  frames.set([0,0,n, n,0,n, n,1,n, 0,0,n, n,1,n, 0,1,n],3*index)
+ }
+ panes.setAttribute('frameUV',new T.BufferAttribute(frames,3))
  const glazing=new T.ShaderMaterial({
   transparent:true,depthWrite:false,side:T.FrontSide,
-  uniforms:{night:weather.night,dusk:weather.dusk},
+  uniforms:{night:weather.night,dusk:weather.dusk,rainfall:weather.rainfall,watchTime:clothClock},
   vertexShader:`
-   varying vec3 sight,plane;
+   attribute vec3 frameUV;
+   varying vec3 sight,plane,panes;
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
-    sight=-p.xyz;plane=normalMatrix*normal;
+    sight=-p.xyz;plane=normalMatrix*normal;panes=frameUV;
     gl_Position=projectionMatrix*p;
    }`,
   fragmentShader:`
-   uniform float night,dusk;
-   varying vec3 sight,plane;
+   uniform float night,dusk,rainfall,watchTime;
+   varying vec3 sight,plane,panes;
+   float lineCover(float d,float width,float pixel){
+    return clamp((width+.5*pixel-abs(d))/pixel,0.,min(1.,2.*width/pixel));
+   }
    void main(){
     vec3 eye=normalize(sight);
     float grazing=pow(1.-abs(dot(eye,normalize(plane))),3.);
@@ -3166,7 +3184,30 @@ function fitGlazing(boat,paneVertices){
     float farGlass=smoothstep(85.,320.,length(sight));
     tint+=vec3(.047,.061,.072)*(1.-smoothstep(.0,.22,abs(ray.y)));
     float opacity=.29+.12*sky+.31*grazing-.1*night;
-    gl_FragColor=vec4(tint*(1.-night*.87),mix(opacity,.79-night*.17,farGlass));
+    tint*=1.-night*.87;
+    vec2 pixel=max(fwidth(panes.xy),vec2(.0001));
+    if(panes.z>.5){
+     // Projected size works in both chase view and a zoomed-in photograph.
+     // Suppress undersampled cabin detail while retaining a warm interior.
+     float distant=smoothstep(.016,.052,max(pixel.x,pixel.y));
+     float y=panes.y;
+     vec3 cabin=mix(vec3(.013,.035,.044),vec3(.098,.148,.165),smoothstep(.15,.89,y));
+     cabin=mix(cabin,vec3(.098,.059,.029)+vec3(.055,.034,.01)*y,night);
+     tint=mix(tint,cabin,.54*distant);
+     opacity=mix(opacity,.995,distant);
+     float x=fract(panes.x)-.5;
+     float frame=lineCover(.5-abs(x),.025,pixel.x);
+     if(panes.z>6.){
+      float angle=.48*mix(1.,sin(watchTime*4.9),smoothstep(.04,.73,rainfall));
+      float u=x*cos(angle)+(y-.95)*sin(angle);
+      float v=(.95-y)*cos(angle)+x*sin(angle);
+      float blade=lineCover(u,mix(.007,.012,step(.36,v)),pixel.x+abs(sin(angle))*pixel.y);
+      frame=max(frame,blade*smoothstep(.02,.09,v)*(1.-smoothstep(.71,.78,v))*(1.-distant));
+     }
+     tint=mix(tint,vec3(.005,.016,.026),frame);
+     opacity=mix(opacity,1.,frame);
+    }else opacity=mix(opacity,.79-night*.17,farGlass);
+    gl_FragColor=vec4(tint,opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`
@@ -3282,10 +3323,10 @@ for(let i=0;i<wakeSegments;i++)for(let j=0;j<wakeCols-1;j++){
 wakeGeometry.setIndex(indices)
 const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
  transparent:true,depthWrite:false,side:T.DoubleSide,
- uniforms:{...weather,...seaUniforms,grain:{value:grain},clock:{value:0},crossCount:{value:0},
+ uniforms:{...weather,...seaUniforms,bows,beams,bowCount,grain:{value:grain},clock:{value:0},crossCount:{value:0},
   crossPose:{value:Array.from({length:3},()=>new T.Vector4())},
   crossScale:{value:Array.from({length:3},()=>new T.Vector4())}},
- vertexShader:washGLSL+swellShader+`attribute vec4 profile;
+ vertexShader:washGLSL+swellShader+pressureShader+`attribute vec4 profile;
  uniform float clock;
  varying vec4 flow;varying vec2 world;
  void main(){
@@ -3297,9 +3338,11 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
   float lift=profile.w*curl*crest*(3.1+.72*sin(run*.17-clock*4.+sign(profile.x)));
   // Follow the displaced sea behind the stern, including the spreading
   // pressure wave. Otherwise its crest cuts a dark arc through the foam.
-  float swell=surfaceAt(world).z;
+  float swell=hullSurface(world).z;
   float wash=distance(world,seaCentre)<1230.?passingWash(world):0.;
   gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(0.,swell+1.44*wash+lift,0.),1.);
+  // Allow for differences between the two triangulations on wave crests.
+  gl_Position.z-=projectionMatrix[3][2]*(-.0035)*smoothstep(0.,100.,profile.y);
  }`,
  fragmentShader:`uniform sampler2D grain;uniform float clock,dusk,rainfall,mistLevel,night,bloom;
  uniform int crossCount;
@@ -3408,13 +3451,13 @@ function restoreWeatherOptions(){
  }
 }
 restoreWeatherOptions()
-let opening=true
 function menuOpen(){return opening||$('postcard').open||settingsScreen.open||$('print').open||routeScreen.open||weatherScreen.open||$('journal').open}
 function chooseTrip(trip){
  if(!opening)leaveVoyage()
  const chosen=routeScreen.querySelector('[data-scene][aria-pressed=true]').dataset.scene
  if(chosen!==sceneKey)applyScene(chosen)
- opening=false;harbour.classList.remove("harbour")
+ if(opening){opening=false;resize()}
+ harbour.classList.remove("harbour")
  applyDifficulty()
  sailing=trip;mission=trip!==roam
  inbound=mission&&pendingInbound
