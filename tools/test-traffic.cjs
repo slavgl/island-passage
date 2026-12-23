@@ -160,3 +160,44 @@ test('racers retain separate lanes from start through finish on both courses',()
   }
  }
 })
+
+test('shore alerts require continuous risk unless urgent, other alerts are immediate',()=>{
+ const el={lastElementChild:{},classList:{toggle(){}}}
+ const ctx={R:true,intro:0,secured:false,failed:false,logbook:{started:true},$:()=>el,predictImpact:()=>ctx.risk}
+ const warn=vm.runInNewContext(section('let forecastAt=', 'function overlapShip(')+';impactWarning',ctx)
+ function sample(t,kind,seconds=8){
+  ctx.t=t;ctx.risk=kind&&{kind,seconds};warn()
+  return el.hidden?null:el.lastElementChild.textContent
+ }
+ assert.equal(sample(0,'Shore'),null)
+ assert.equal(sample(2.5,null),null)
+ assert.equal(sample(3,'Shore'),null)
+ assert.equal(sample(5.75,'Shore'),null)
+ assert.equal(sample(6,'Shore',5),'Shore · 5s')
+ assert.equal(sample(6.5,null),null)
+ assert.equal(sample(7,'Shore',3),'Shore · 3s')
+ assert.equal(sample(7.25,'Shore',4),'Shore · 4s')
+ assert.equal(sample(7.5,'Ferry'),'Ferry · 8s')
+ assert.equal(sample(8,'Shore'),null)
+ assert.equal(sample(8.5,'Whale'),'Whale · 8s')
+})
+
+test('camera pins ignore small bobbing but track real movement and urgent alerts',()=>{
+ let now=100
+ const move=vm.runInNewContext(section('function moveTag(', 'function markerClearance(')+';moveTag',
+  {performance:{now:()=>now},reduceMotion:{matches:false},abs:Math.abs,min:Math.min})
+ const tag={compact:true,style:{},classList:{contains:()=>false}}
+ move(tag,100,100)
+ for(let i=1;i<=90;i++){
+  now+=16
+  move(tag,100+2*Math.sin(i),100+4*Math.cos(i))
+  assert.deepEqual(tag.style,{left:'100px',top:'100px'})
+ }
+ now+=16
+ move(tag,200,104)
+ assert.ok(tag.px>=190)
+ assert.equal(tag.py,100)
+ tag.classList.contains=()=>true
+ move(tag,210,101)
+ assert.deepEqual(tag.style,{left:'210px',top:'101px'})
+})

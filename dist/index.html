@@ -141,9 +141,12 @@ header svg{width:66px}
 header h1{font:700 28px/1.25 Georgia,serif;font-variant:small-caps;letter-spacing:.3px;margin:0}
 header small{display:block;font:700 9px system-ui;letter-spacing:2.2px;color:#b3e5df;text-transform:uppercase}
 aside{justify-items:center}
-.tools{display:grid;width:min(136px,var(--map-size));grid-template-columns:repeat(3,1fr);gap:6px}
-.tools button{position:relative;display:grid;place-items:center;width:100%;min-width:0;aspect-ratio:1;padding:0;border-radius:50%;pointer-events:auto;background:#082f43ed;color:#fff9e8;border:1px solid #ffffff54;box-shadow:0 3px 9px #032c4933}
-.tools svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tools{display:grid;width:min(136px,var(--map-size));grid-template-columns:repeat(3,1fr);background:#062d3aed;border:1px solid #acdcd694;border-radius:6px;box-shadow:0 3px 9px #032c4933;box-sizing:border-box}
+.tools button{position:relative;display:grid;place-items:center;width:100%;min-width:0;aspect-ratio:1;padding:0;border:0;border-radius:4px;pointer-events:auto;background:transparent;color:#cef5ec;box-shadow:none}
+.tools button+button:after{content:"";position:absolute;left:0;top:24%;height:52%;width:1px;background:#a1d9d459;pointer-events:none}
+.tools svg{width:55%;height:55%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.tools button:hover{background:#195464;color:white}}
+.tools button:focus-visible{outline:2px solid #bcfff0;outline-offset:-2px}
 #sceneHint{right:calc(-100% - 4px);top:calc(100% + 10px);white-space:nowrap}
 #sceneHint:after{top:auto;bottom:100%;right:calc(1.5 * min(42px,(var(--map-size) - 6px)/3) - 3px);border-color:transparent transparent #b3e1d48c}
 .tools button:active{background:#23586a}
@@ -153,7 +156,7 @@ aside{justify-items:center}
  header h1{font-size:21px}
  header small{font-size:7px;letter-spacing:1.55px}
  main:before{background:radial-gradient(ellipse 350px 158px at 0 0,#031d30fa 4%,#05253bcc 52%,transparent 100%)}
- .tools button:before{content:"";position:absolute;inset:-5px -1px}
+ .tools button:before{content:"";position:absolute;inset:-5px 0}
 }
 @media(max-width:375px){header svg{width:41px}header h1{font-size:18px}header small{letter-spacing:1px}}
 @media(max-height:450px){main:before{display:none}}
@@ -280,7 +283,6 @@ body:has(#departures[open]) main>:not(header){visibility:hidden}
 #weatherMenu h2{margin:0}
 #chart{border:3px double #e7cf99;background:#144657}
 #map{border-radius:1px;background:#144657;border:1px solid #b0b898}
-.tools button{border-color:#d3b881;color:#ffebbd;background:#092f3bd9}
 #voyage{border-radius:3px;border-color:#dbc79762;background:#06253599}
 #lever{background:#071f2cc4;border:1px solid #d2c39788;border-radius:4px;box-shadow:inset 0 0 0 3px #081f2c70,0 3px 8px #00182e40}
 
@@ -631,7 +633,6 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 #sound[aria-pressed=true] #soundState:after{background:radial-gradient(circle at 27px center,#fff1ce 7px,transparent 8px),#24847a}
 @media(max-width:700px),(max-height:540px){
  aside{justify-items:end}
- .tools{gap:3px}
  #voyage{max-width:calc(100vw - 172px)}
  #panel{font-size:17px;padding:6px 10px 10px;width:min(96vw,calc(95dvh - 46px))}
 }

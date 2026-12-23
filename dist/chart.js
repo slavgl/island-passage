@@ -126,9 +126,19 @@ const voyageAtlas=(()=>{
    if(ship.q===undefined)disk(g,u,b,big?7:6,danger?'#ff5848':mint,ink)
    else disk(g,u,b,big?9:8,danger?'#ff5848':'#ffa697',ink,2.5)
   }
-  const here=v.xy([x,z]),r=big?16:14
-  disk(g,...here,r+3,ink,paper,2.5)
-  disk(g,...here,r,'#ffb443')
+ }
+ // North is up on both live charts. Follow the bow, independent of camera orbit.
+ const arrow=new Path2D('M0 -32 L23 21 L0 12 L-23 21 Z')
+ const facet=new Path2D('M0 -32 L23 21 L0 12 Z')
+ function ownShip(g,v){
+  g.save()
+  g.translate(...v.xy([x,z]));g.rotate(yaw)
+  g.lineJoin='round'
+  g.lineWidth=9;g.strokeStyle=ink;g.stroke(arrow)
+  g.fillStyle='#55ccff';g.fill(arrow)
+  g.fillStyle='#1274da';g.fill(facet)
+  g.lineWidth=4;g.strokeStyle='#f1fbff';g.stroke(arrow)
+  g.restore()
  }
 
  function names(g,v,reserved){
@@ -243,7 +253,7 @@ const voyageAtlas=(()=>{
    })
   }
   if(live){
-   reserved.push([...v.xy([x,z]),28,28])
+   reserved.push([...v.xy([x,z]),36,36])
    if(rescuing()){
     const p=trouble.body.position
     reserved.push([...v.xy([p.x,p.z]),32,32])
@@ -268,7 +278,7 @@ const voyageAtlas=(()=>{
    if($('panel').hidden)return
    const time=still?0:performance.now()/1000
    ctx.drawImage(backing,0,0)
-   pulse(ctx,v,time)
+   pulse(ctx,v,time);ownShip(ctx,v)
    if(!still)timer=setTimeout(animate,100)
   }
   animate()
@@ -287,6 +297,7 @@ const voyageAtlas=(()=>{
   g.drawImage(cache.layer,(cache.cx-x)*k-n/2,(cache.cz-z)*k-n/2)
   labelIslands(g,n,k)
   voyage(g,v,false);pulse(g,v,reduced.matches?0:performance.now()/1000)
+  ownShip(g,v)
   label(g,'N',n/2,27,'bold 27px Georgia')
  }
  return {mini,full,fit,base,trace,disk}

@@ -7961,9 +7961,9 @@ function updateIncident(dt){
  if(incident&&(t>=incident.end||secured||leg===goal&&incident.ship)){
   incident=null;pacing.rest=max(pacing.rest,t+5)
  }
- el.hidden=!incident||!!highlight?.danger||secured||sceneKey==='night'&&!incident.ship
+ el.hidden=!incident||!!incident.ship||!!highlight?.danger||secured||sceneKey==='night'
  if(el.hidden)return
- let label=incident.ship===timber?'Floating log · Keep clear':'Fog bank · Check chart'
+ const label='Fog bank · Check chart'
  if(el.textContent!==label)el.textContent=label
 }
 function closestPass(ship,dx,dz,A){
@@ -8051,15 +8051,22 @@ function predictImpact(cruise,limit){
   }
  }
 }
-let forecastAt=0
+let forecastAt=0,shoreSince=null
 function impactWarning(cruise,limit){
  const el=$('impactWarning')
  if(!R||intro||secured||failed||!logbook.started){
-  el.hidden=true;forecastAt=0;return
+  el.hidden=true;forecastAt=0;shoreSince=null;return
  }
  if(t<forecastAt)return
  forecastAt=t+.2
  const risk=predictImpact(cruise,limit)
+ // Ignore brief shoreline crossings while turning. Once urgent, keep
+ // the warning visible until the course clears, even if the ETA rises.
+ if(risk?.kind==='Shore'){
+  shoreSince??=t
+  if(risk.seconds<=3)shoreSince=-Infinity
+  if(t-shoreSince<3){el.hidden=true;return}
+ }else shoreSince=null
  el.hidden=!risk
  if(!risk)return
  const label=risk.kind+' · '+Math.ceil(risk.seconds)+'s'
@@ -8945,15 +8952,19 @@ function sightingTag(actor,compact){
  return tag
 }
 function moveTag(tag,left,top){
- // Filter small wave and camera movements without dragging labels
- // far behind a fast orbit. Time-based easing is frame-rate independent.
+ // Hold each axis independently so a moving boat can slide horizontally
+ // without its marker bobbing. Release the hold during a fast pan.
  const now=performance.now()
- if(tag.lastMove&&!reduceMotion.matches&&!tag.classList.contains('danger')){
-  const distance=Math.hypot(left-tag.px,top-tag.py)
-  const blend=1-Math.exp(-(now-tag.lastMove)/75)
-  const lag=min(1-blend,12/max(.01,distance))
-  left+=(tag.px-left)*lag
-  top+=(tag.py-top)*lag
+ if(tag.lastMove&&!tag.from&&!tag.classList.contains('danger')){
+  const dx=left-tag.px,dy=top-tag.py
+  const lag=reduceMotion.matches?0:Math.exp(-(now-tag.lastMove)/110)
+  function follow(delta,hold){
+   const d=abs(delta)
+   if(d<=hold)return 0
+   return Math.sign(delta)*(d-min(10,hold+(d-hold)*lag))
+  }
+  left=tag.px+follow(dx,tag.compact?3:2)
+  top=tag.py+follow(dy,tag.compact?5:3)
  }
  tag.lastMove=now;tag.px=left;tag.py=top
  tag.style.left=Math.round(left)+'px'
@@ -9601,7 +9612,7 @@ $('chart').onkeydown=e=>{
  }
 }
 function restart(approach=false,rewinding=false){
- $('impactWarning').hidden=true;forecastAt=0
+ $('impactWarning').hidden=true;forecastAt=0;shoreSince=null
  flareCamera?.end()
  for(const ship of traffic)ship.resumeClear=false
  clearTimeout(dockingTail);dockingTail=0
@@ -10209,7 +10220,7 @@ const impactSpray=R?new T.InstancedMesh(new T.PlaneGeometry(1,1),
  new T.MeshBasicMaterial({map:beaconGlow,color:0xe1f7ff,transparent:true,depthWrite:false}),520):null
 if(impactSpray){impactSpray.visible=false;impactSpray.frustumCulled=false;S.add(impactSpray)}
 function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
- $('impactWarning').hidden=true
+ $('impactWarning').hidden=true;forecastAt=0;shoreSince=null
  let {fore,side}=contactPoint(X,Z,A,ship,reason==='Pier collision')
  let swimming=reason==='Entered swimming area'
  let strength=swimming?0:.14+.86*min(1,Math.hypot(speed*sin(A)-(ship?ship.pace*sin(ship.heading)/metresPerKnotSecond:0),
