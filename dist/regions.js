@@ -511,7 +511,7 @@ function rescueFlight(){
  const body=new T.Group(),red=0xd82a22,cream=0xf6f1df,ink=0x192b36
  const {bridge,cap,tier,tube,triangle,mesh}=shipyard()
  function ring(z,y,w,h){
-  return Array.from({length:12},(_,i)=>[w*cos(i*PI/6),y+h*sin(i*PI/6),z])
+  return Array.from({length:24},(_,i)=>[w*cos(i*PI/12),y+h*sin(i*PI/12),z])
  }
  let last=ring(-21,-2,2,1.5)
  cap(last,ink)
@@ -773,6 +773,24 @@ function eagleBody(yard){
    rim(a,-1.98+.18*sin(i*7),1.51,1.35,.24),i%3?0xfbf7ea:0xe7e3d9)
  }
 }
+// A gull's culmen runs nearly straight before curving over the lower bill.
+function gullBill(yard,point,young=false,upperOnly=false){
+ for(const lower of upperOnly?[false]:[false,true]){
+  let last
+  const rows=lower?[[.8,-.31,.27,.137],[1.42,-.32,.235,.107],[2.08,-.35,.18,.13],[2.32,-.31,.128,.075],[2.53,-.27,.035,.024]]:
+   [[.74,-.08,.34,.21],[1.21,-.081,.277,.176],[1.98,-.11,.207,.143],[2.28,-.126,.174,.146],[2.49,-.18,.127,.113],[2.63,-.294,.061,.061],[2.65,-.38,.014,.01]]
+  for(const [x,y,w,h] of rows){
+   const row=Array.from({length:12},(_,j)=>point(x,y+h*cos(j*PI/6),w*sin(j*PI/6)))
+   if(last)yard.bridge(last,row,young?0x654f40:lower?0xe79922:0xf6b536)
+   last=row
+  }
+ }
+ for(const j of [-1,1]){
+  yard.tube(point(1.26,-.013,j*.247),point(1.59,-.039,j*.223),.035,0x80501e)
+  yard.tube(point(1.03,-.235,j*.265),point(2.35,-.258,j*.127),.022,0x784216)
+  if(!upperOnly)yard.tube(point(1.99,-.375,j*.166),point(2.19,-.375,j*.151),.067,0xc33e22)
+ }
+}
 function seabird(eagle){
  const body=new T.Group(),wings=[],materials=[],wrist={value:0}
  const umber=0x3a2b24,black=0x201e21,white=0xfcf9ef,grey=0xa7b5c1
@@ -786,15 +804,15 @@ function seabird(eagle){
  const torso=shipyard()
  let last
  if(eagle)eagleBody(torso)
- else for(let [z,y,w,h,c] of [[-7,.28,.04,.04,0xeeab26],[-6.4,.42,.42,.32,0xeeab26],[-5.06,.62,.59,.46,0xffc13b],
- [-4.65,.73,1.06,1.02,white],[-3.95,.7,1.21,1.17,white],[-2.9,.32,1.19,1.12,white],
+ else for(let [z,y,w,h,c] of [[-5.27,.56,.13,.18,white],[-5.17,.6,.55,.51,white],[-4.99,.68,.85,.81,white],
+ [-4.65,.73,1.06,1.02,white],[-4.28,.74,1.155,1.14,white],[-3.95,.7,1.21,1.17,white],[-3.54,.56,1.19,1.12,white],[-2.9,.32,1.19,1.12,white],
  [-1.6,.1,1.54,1.37,coat],[.2,0,1.6,1.47,coat],[2.5,.02,1.05,.79,coat],[4,.24,.34,.24,coat]]){
   const section=Array.from({length:12},(_,i)=>[w*cos(i*PI/6),y+h*sin(i*PI/6),z])
   if(last)torso.bridge(last,section,c)
   last=section
  }
  for(let s of [-1,1]){
-  if(!eagle)torso.tube([s*.93,.96,-4.46],[s*1.15,.96,-4.46],.21,black,9)
+  if(!eagle)torso.tube([s*.93,.96,-4.46],[s*1.106,.96,-4.46],.164,0x643928,16)
   const wing=new T.Group(),yard=shipyard()
   body.add(wing);wings.push(wing)
   last=null
@@ -853,6 +871,7 @@ function seabird(eagle){
   }
   mount(wing,yard)
  }
+ if(!eagle)gullBill(torso,(u,y,z)=>[z,.74+y,-4.12-.91*u])
  mount(body,torso)
  body.scale.setScalar(eagle?1.65:.85);S.add(body)
  return {body,wings,eagle,materials,wrist}

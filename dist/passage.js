@@ -335,29 +335,75 @@ function gooseFlight(){
    add(x,y+.55,z-3.54,.53,.55,2.35,black,0,.19)
    add(x,y+1,z-5.72,.71,.73,.96,black)
    add(x,y+.8,z-6.76,.44,.28,.75,black)
-   add(x,y+.68,z-5.79,.745,.38,.46,white)
+   add(x,y+.59,z-5.83,.745,.31,.46,white)
+   for(const side of [-1,1]){
+    add(x+.644*side,y+1.19,z-6.04,.091,.144,.157,0x583c29)
+    add(x+.709*side,y+1.2,z-6.05,.063,.108,.105,0x090d10)
+    add(x+.76*side,y+1.24,z-6.1,.026,.035,.035,white)
+   }
   }
  }))
- const wing=shipyard()
- const points=[[0,-1.7],[4,-2.2],[7,-1.45],[8.8,.5],[6,1.2],[3,2.4],[0,2]]
- wing.cap(points.map(([x,z])=>[x,.24*x,z]),back)
- for(let j=0;j<6;j++){
-  const x=5+j*.6
-  wing.triangle([x,.24*x,-1],[x+.87,.24*(x+.87),.08],[x+2.4,1.45,3.1-j*.37],black)
- }
- const part=wing.mesh(),wings=new T.InstancedMesh(part.geometry,part.material,offsets.length*2)
- wings.frustumCulled=false;body.add(wings);body.visible=false;S.add(body)
- const matrix=new T.Matrix4(),mirror=new V()
- flock.animate=(time=t)=>{
-  offsets.forEach(([x,y,z],i)=>{
-   const beat=.49*sin(time*10+i*1.4)*smooth(-.8,.22,sin(time*.83+i*.31))
-   for(let j=0;j<2;j++){
-    const s=j?1:-1
-    wings.setMatrixAt(2*i+j,matrix.makeRotationZ(s*beat).scale(mirror.set(s,1,1)).setPosition(x,y+.49,z))
+ // Both wings use outward-facing geometry. A bent wrist trails the
+ // shoulder on the upstroke and extends again on the downstroke.
+ const wing=shipyard(),beatClock={value:0}
+ for(const side of [-1,1]){
+  const pt=(x,y,z)=>[side*x,y,z]
+  let prev
+  for(const [x,y,lead,trail,h] of [[.6,0,-1.86,2.1,.49],[2.6,.23,-2.31,2.28,.4],[4.9,.53,-2.1,1.68,.32],[6.5,.6,-1.77,1.27,.26],[8,.57,-.91,1.17,.23],[9.1,.44,.18,1.4,.1],[10.35,.28,1.65,1.79,.04]]){
+   const rim=Array.from({length:12},(_,j)=>{
+    const a=PI*j/6
+    return pt(x,y+h*sin(a),(lead+trail)*.5+(trail-lead)*.5*cos(a))
+   })
+   if(prev)wing.bridge(prev,rim,x>8?0x302c29:back)
+   prev=rim
+  }
+  function feather(x,y,z,u,v,w,width,tone){
+   const len=Math.hypot(u-x,w-z)
+   let last
+   for(const [f,k] of [[0,.61],[.5,1],[.84,.78],[.98,.35],[1,.05]]){
+    const r=width*k
+    const row=[-1,0,1].map(j=>pt(x+(u-x)*f+j*r*(w-z)/len,y+(v-y)*f-.036*abs(j),z+(w-z)*f-j*r*(u-x)/len))
+    if(last)for(let j=0;j<2;j++){
+     wing.triangle(last[j],row[j],row[j+1],tone)
+     wing.triangle(last[j],row[j+1],last[j+1],tone)
+    }
+    last=row
    }
-  })
-  wings.instanceMatrix.needsUpdate=true
+  }
+  for(let j=0;j<10;j++){
+   const x=1.05+j*.57,y=.12*x
+   feather(x,y,.31,x+.48,y-.18,3.18-.067*j,.41,j%2?0x4b413b:0x433933)
+   feather(x,y+.23,-.94,x+.42,y+.13,1.72-.08*j,.38,j%2?0x786858:0x716050)
+  }
+  for(let j=0;j<8;j++){
+   const f=j/7
+   feather(6.18,.6,-1.18+f*2.51,10.82-3.69*f*f,.22+.19*f,1.75+1.57*f,.37-.091*f,j%2?0x292727:0x35302e)
+  }
  }
+ const part=wing.mesh(),wings=new T.InstancedMesh(part.geometry,part.material,offsets.length)
+ part.material.onBeforeCompile=shader=>{
+  shader.uniforms.beatTime=beatClock
+  shader.vertexShader='uniform float beatTime;\n'+shader.vertexShader.replace('#include <beginnormal_vertex>',`
+   #include <beginnormal_vertex>
+   float id=float(gl_InstanceID),span=abs(position.x);
+   float beat=beatTime*(8.3+.34*sin(id*4.))+id*1.41;
+   float effort=smoothstep(-.82,.14,sin(beatTime*.83+id*.31));
+   float shoulder=.045+effort*.53*sin(beat);
+   float wrist=-.09+effort*(.48*sin(beat-.94)-.13);
+   float turn=sign(position.x)*(shoulder+wrist*smoothstep(4.5,7.5,span));
+   objectNormal.xy=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*objectNormal.xy;
+  `).replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   float tip=max(0.,span-5.75);
+   vec2 wingPos=vec2(span-tip,position.y)+tip*vec2(cos(wrist),sin(wrist));
+   wingPos=mat2(cos(shoulder),sin(shoulder),-sin(shoulder),cos(shoulder))*wingPos;
+   transformed.xy=vec2(sign(position.x)*wingPos.x,wingPos.y);
+   transformed.z+=.16*tip*effort*(1.+cos(beat));
+  `)
+ }
+ offsets.forEach(([x,y,z],i)=>wings.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y+.49,z)))
+ wings.frustumCulled=false;body.add(wings);body.visible=false;S.add(body)
+ flock.animate=(time=t)=>{beatClock.value=time}
  flock.reset=()=>{flock.start=undefined;flock.next=Math.random()<.45?t+108+Math.random()*50:Infinity;body.position.set(50000,245,0)}
  flock.reset()
  flock.travel=()=>{
@@ -465,20 +511,18 @@ function gullRock(site){
    const head=figure(part=>{
     part(0,0,0,1.23,1.24,1.12,0xfcfaf3)
     part(.46,-.37,0,1.03,.74,.91,0xf5f3e9)
-    part(1.74,-.09,0,1.11,.237,.289,young?0x735e52:0xe7a120,-.048)
-    part(2.67,-.26,0,.234,.139,.2,0xeaa42b,-.63)
     for(const j of [-1,1]){
      for(let n=0;n<6;n++)part(-.68+.12*n,.05-.09*n,j*(.93+.025*n),.29,.063,.052,young?0xab9580:0xe4e3db,.33)
-     part(1.86,-.22,j*.244,.82,.028,.036,0x814b1f,-.043)
-     part(1.68,-.014,j*.269,.136,.047,.033,0x865d31)
      part(.48,.23,j*1.007,.234,.219,.118,0xb74c23)
      part(.48,.23,j*1.057,.19,.186,.114,0xe5c369)
      part(.49,.23,j*1.127,.126,.136,.078,0x131519)
      part(.54,.29,j*1.197,.043,.044,.023,white)
     }
    })
+   const topBill=shipyard()
+   gullBill(topBill,(x,y,z)=>[x,y,z],young,true);head.add(topBill.mesh())
    const jaw=figure(add=>{
-    add(.67,0,0,.99,.135,.25,young?0x634e43:0xf5b637)
+    add(.67,0,0,.86,.1,.217,young?0x634e43:0xf5b637)
     for(const side of [-1,1])add(1.23,-.023,side*.17,.18,.105,.062,young?0x392b26:0xc23f1c)
    })
    jaw.position.set(1.08,-.33,0);head.add(jaw)
@@ -521,7 +565,7 @@ function gullRock(site){
   })
   const call=max(0,cos(time*.89+i*4))**36*(1-lift)
   const preen=max(0,sin(time*.54+i*2.9))**12*(1-lift)*(1-call)
-  jaw.rotation.z=-.06-.44*call
+  jaw.rotation.z=-.014-.36*call
   head.position.y=16.38+.08*sin(time*2+i)+.19*call-.13*preen
   head.rotation.y=(s<0?PI:0)+.64*sin(time*(1.02+.1*i)+i*3)+preen*2.13
   head.rotation.z=.41*call-.37*preen+.12*sin(time*3+i)-.65*max(0,sin(time+i*2))**12*(1-lift)
@@ -690,7 +734,7 @@ function hairShape(style,covered){
 // One instanced mesh per crew. Feet stay in deck space, while the hips,
 // chest and head have separate pivots. Each hand follows its own forearm.
 function crewRig(people,surface=(x,z,y)=>y){
- const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*56)
+ const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*62)
  mesh.name='Crew'
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  const deck=new T.Matrix4(),chest=new T.Matrix4(),head=new T.Matrix4()
@@ -845,7 +889,9 @@ function crewRig(people,surface=(x,z,y)=>y){
    const sun=shades?smooth(.42,.86,weather.dusk.value):0
    const blink=1-.89*smooth(.995,1,cos(clock*1.46+.37*sin(clock*.81)))
    for(const s of sides){
-    part(head,s*.31,.105,-.757,.093,.096*blink,.067,0x292326)
+    part(head,s*.31,.105,-.754,.125,.074*blink,.047,0xc7b39d)
+    part(head,s*.31,.11,-.787,.074,.076*blink,.042,0x2b2220)
+    part(head,s*.31-.017,.105+.03*blink,-.825,.019,.019*blink,.012,0xfff5d9)
     part(head,s*.31,.29,-.722,.16,.044,.056,hair)
     part(head,s*.81,0,.01,dj?.3:.13,dj?.54:.23,dj?.53:.17,dj?0x65eced:skin)
     if(shades){

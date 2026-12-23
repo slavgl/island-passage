@@ -328,9 +328,10 @@ function hauloutPortrait(site,restore,updates){
   const eyes=[]
   for(const s of [-1,1]){
    const eye=figure(add=>{
-    add(0,0,0,.41,.435,.36,0x342923)
-    add(0,.01,-.07,.389,.384,.36,0x0d1115)
-    add(.086,.15,-.394,.085,.077,.043,0xfff8de)
+    add(0,0,0,.448,.411,.36,0x46352a)
+    add(0,.01,-.07,.382,.342,.36,0x0d1115)
+    add(.086,.132,-.395,.067,.058,.043,0xfff8de)
+    add(-.091,-.119,-.389,.069,.021,.022,0x70828d)
    })
    eye.geometry=photoSphere;eye.position.set(s*1.64,.42,-2.24);face.add(eye);eyes.push(eye)
   }

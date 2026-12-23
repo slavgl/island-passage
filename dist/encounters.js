@@ -49,8 +49,8 @@ function otterFamily(scene){
   add(0,0,0,1.58,1.42,1.49,cream)
   for(const s of [-1,1]){
    add(1.39*s,.31,.35,.38,.39,.31,brown)
-   add(.69*s,.24,1.22,.247,.241,.233,0x150f0c)
-   add(.69*s-.05,.34,1.43,.063,.06,.06,white)
+   add(.69*s,.24,1.22,.252,.221,.222,0x211812)
+   add(.69*s-.05,.327,1.421,.054,.046,.044,white)
    add(.42*s,-.28,1.37,.53,.42,.43,0xf4e1bd)
   }
   add(0,-.01,1.75,.39,.23,.2,0x231916)
@@ -125,8 +125,8 @@ function otterFamily(scene){
   const blink=1-.91*max(0,sin(clock*1.64))**122
   for(const index of [2,3,6,7]){
    head.getMatrixAt(index,eye)
-   eye.elements[5]=(index%2?.06:.241)*blink
-   eye.elements[13]=.24+(index%2?.1:0)*blink
+   eye.elements[5]=(index%2?.046:.221)*blink
+   eye.elements[13]=.24+(index%2?.087:0)*blink
    head.setMatrixAt(index,eye)
   }
   head.instanceMatrix.needsUpdate=true
