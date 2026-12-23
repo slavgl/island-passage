@@ -188,6 +188,25 @@ test('shore alerts require continuous risk unless urgent, other alerts are immed
  assert.equal(el.urgent,true)
 })
 
+test('expanded captions keep their slot for three seconds without extending it every frame',()=>{
+ let now=100
+ const photoPins=new Map(),actor={},rival={kind:'Catamaran'}
+ const ctx={photoPins,photoGroup:a=>a,freePins:[],reduceMotion:{matches:true},performance:{now:()=>now},
+  photoTag:()=>({classList:{toggle(){}},style:{}}),cedarScene:{}}
+ vm.runInNewContext(section('function captionHeld(', 'function moveTag(')+
+  section('const priority=({ship,danger,held})', '// Keep existing captions')+';this.rank=priority',ctx)
+ const tag=ctx.sightingTag(actor,true)
+ assert.equal(ctx.captionHeld(tag,now),false)
+ ctx.sightingTag(actor,false)
+ now+=2999
+ ctx.sightingTag(actor,false)
+ const rank=()=>ctx.rank({ship:actor,held:ctx.captionHeld(tag,now)})
+ assert.ok(rank()<ctx.rank({ship:rival}))
+ assert.ok(rank()>ctx.rank({ship:rival,danger:true}))
+ now++
+ assert.ok(rank()>ctx.rank({ship:rival}))
+})
+
 test('camera pins ignore small bobbing but track real movement and urgent alerts',()=>{
  let now=100
  const move=vm.runInNewContext(section('function moveTag(', 'function markerClearance(')+';moveTag',
@@ -239,6 +258,15 @@ test('both photo marker sizes ignore waves but follow aircraft altitude and a mo
  assert.deepEqual(ctx.regattaMarker(ships,point),[40,28,125])
  ships[1].body.position.z+=10
  assert.deepEqual(ctx.regattaMarker(ships.reverse(),point),[40,28,130])
+})
+
+test('distance labels use tenths of a kilometre and docking retains fine guidance',()=>{
+ const ctx={abs:Math.abs}
+ vm.runInNewContext(section('function distanceText(', 'const reduceMotion='),ctx)
+ assert.deepEqual([0,49,50,250,958,1000,1250,44900].map(ctx.distanceText),
+  ['0.0km','0.0km','0.1km','0.3km','1.0km','1.0km','1.3km','44.9km'])
+ assert.deepEqual([.4,-5,25,150].map(ctx.berthPosition),
+  ['Centred','Slightly left','Too far right','0.2km right'])
 })
 
 test('feeding grounds avoid all terminals and circling orcas share one photo target',()=>{

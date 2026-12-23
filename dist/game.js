@@ -3622,8 +3622,8 @@ for(let trip of choices){
  if(trip===roam){
   row.innerHTML='<span>'+trip.name+'</span>'
  }else{
-  let km=trip.points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)/1000
-  row.innerHTML='<span>'+trip.name+'<small>'+trip.island+'</small></span><em>'+km.toFixed(1)+' km<small></small></em>'
+  const length=trip.points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)
+  row.innerHTML='<span>'+trip.name+'<small>'+trip.island+'</small></span><em>'+distanceText(length)+'<small></small></em>'
  }
  row.dataset.port=trip===roam?'∞':sailings.indexOf(trip)+1
  row.onclick=()=>selectDestination(trip)
@@ -3665,7 +3665,13 @@ for(const btn of document.querySelectorAll('[data-scene]')){
   else applyScene(btn.dataset.scene)
  }
 }
-const distanceText=d=>d>=1000?(d/1000).toFixed(1)+' km':Math.round(d)+' m'
+function distanceText(metres){return (Math.round(metres/100)/10).toFixed(1)+'km'}
+function berthPosition(offset){
+ const d=abs(offset),side=offset>0?'right':'left'
+ if(d<1)return 'Centred'
+ if(d<50)return (d<=24?'Slightly ':'Too far ')+side
+ return distanceText(d)+' '+side
+}
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 let stormMotion=0,heel=0
 let sceneHintTime=0
@@ -3799,7 +3805,7 @@ function captainReport(offset,error){
   if(l.budget)row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),mark(onTime))
  }
  l.docking=mark(precision)
- row(scores,'Docking',abs(offset).toFixed(1)+' m off centre · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry',l.docking)
+ row(scores,'Docking',berthPosition(offset)+' · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry',l.docking)
  $('notes').textContent=l.practice?'Practice scores count docking only.':l.sightings.size+(l.sightings.size===1?' sighting · ':' sightings · ')+l.photos.length+(l.photos.length===1?' photo':' photos')+(l.requests?' · '+l.helped+' of '+l.requests+' rescues':'')
 }
 function record(name){
@@ -4543,7 +4549,7 @@ function guidance(dt){
  berth.visible=mission&&!secured
  if(!mission){
   if(tick%12===0||returning){
-   $('phase').textContent=(logbook.metres/1000).toFixed(1)+' km sailed'
+   $('phase').textContent=distanceText(logbook.metres)+' sailed'
    $('orders').textContent=logbook.sightings.size+' spotted · '+logbook.photos.length+' photos'
   }
   return
@@ -4587,7 +4593,7 @@ function guidance(dt){
   let stopped=abs(speed)<=1&&throttle===0
   if(!inside||!stopped)holdTime=0
   if(lined&&gap<135)delta=error
-  info=max(0,Math.ceil(gap-38))+' m to stop zone'
+  info=gap<88?'Approaching stop zone':distanceText(gap-38)+' to stop zone'
   if(gap<70&&!lined||gap< -12){
    instruction='Back out to align';info='Set REV until clear'
    prompt='Reverse, then line up with the berth'
@@ -4624,7 +4630,7 @@ function guidance(dt){
  $('dockTip').hidden=!prompt||secured
  $('lever').classList.toggle('ready',instruction==='Set neutral · N'&&!secured)
  if(leg===goal&&distance<420&&!secured){
-  let side=abs(offset)<1?'Centred':Math.round(abs(offset))+' m '+(offset>0?'right':'left')
+  let side=berthPosition(offset)
   let heading=abs(error)<1?'Aligned':Math.round(abs(error))+'° '+(error<0?'left':'right')
   let trim=side+' · '+heading
   if($('trim').textContent!==trim)$('trim').textContent=trim
@@ -7895,10 +7901,10 @@ function guideRescue(dt){
  $('destination').textContent='DISTRESS CALL'
  $('phase').textContent='Rescue crew'
  const turn=abs(delta)<3?'Ahead':(delta<0?'Left ':'Right ')+Math.round(abs(delta))+'°'
- $('orders').textContent=turn+' · '+distanceText(max(0,gap))
+ $('orders').textContent=near?'Alongside':turn+' · '+(gap<50?'Move closer':distanceText(gap))
  $('incident').hidden=false
  $('incident').textContent=incident.transfer?'Taking aboard · '+Math.floor(incident.transfer/1.5*100)+'%':
-  near?'Slow to 3 kn':gap<95?'Within 30 m · ≤ 3 kn':'Sailboat · Get within 30 m'
+  near?'Slow to 3 kn':gap<95?'Ease closer · ≤ 3 kn':'Approach the sailboat'
  return true
 }
 function hazard(kind,body,length,width){
@@ -9038,17 +9044,22 @@ function photoTag(){
  return tag
 }
 // Keep a single tap target through expansion, priority swaps and collapse.
+function captionHeld(tag,now){
+ return tag?.compact===false&&!tag.hidden&&now<tag.holdUntil
+}
 function sightingTag(actor,compact){
  const key=photoGroup(actor)
  let tag=photoPins.get(key)
+ const expanding=!compact&&(!tag||tag.compact||tag.hidden)
  if(!tag){
   tag=freePins.pop()||photoTag()
-  tag.lastMove=0;tag.expandAfter=0
+  tag.lastMove=0;tag.expandAfter=0;tag.holdUntil=0
   photoPins.set(key,tag)
  }else if(tag.compact!==compact&&!reduceMotion.matches&&!tag.hidden){
   tag.from=tag.badge.getBoundingClientRect()
  }
  tag.subject=actor
+ if(expanding)tag.holdUntil=performance.now()+3000
  if(compact&&!tag.compact)tag.expandAfter=performance.now()+400
  if(compact)tag.style.width=''
  tag.compact=compact
@@ -9193,6 +9204,7 @@ function smallPhotoTags(bounds){
 }
 function showLookout(){
  const cues=[],occupied=[]
+ const now=performance.now()
  if(!failed&&!secured&&intro<=.01&&t>=incidentUntil&&$('panel').hidden){
   if(highlight?.danger)cues.push(highlight)
   else{
@@ -9254,6 +9266,15 @@ function showLookout(){
    }
    if(highlight&&!(rescuing()&&highlight.ship===trouble)&&!pod.includes(highlight.ship)&&!cues.some(c=>c.ship===highlight.ship))cues.push(highlight)
    for(let ship of nearby)if(ship.kind==='Waterfront estate'&&ship.distance<540)cues.push({ship,d:ship.distance})
+   // A turn can move a subject out of the forward invitation zone while
+   // it is still in the camera frame. Keep its caption through that turn.
+   for(const [key,tag] of photoPins){
+    if(!captionHeld(tag,now)||tag.classList.contains('danger')||cues.some(c=>photoGroup(c.ship)===key))continue
+    const ship=tag.subject
+    if(ship.dove||ship.circling||!pinItems.some(item=>item.actor===ship))continue
+    const p=(ship.anchor||ship.body).position
+    cues.push({ship,d:hullToPoint(p.x-x,p.z-z,yaw),retained:true})
+   }
   }
  }
  // Resolve the camera side before dividing by depth. A point behind
@@ -9267,8 +9288,9 @@ function showLookout(){
   const anchor=danger?point:markerPosition(ship,point)
   cue.screen=lookoutProjection(anchor,danger?subjectHeight(ship,point):anchor.y,C)
   if(danger)return true
-  if(cue.screen.behind||abs(cue.screen.y)>1)return false
+  if(cue.screen.behind||abs(cue.screen.y)>1||(cue.retained&&abs(cue.screen.x)>1))return false
   if(!inSight(ship))return false
+  cue.held=captionHeld(photoPins.get(photoGroup(ship)),now)
   if(ship.racer>=0){
    if(raceShown)return false
    raceShown=true
@@ -9277,8 +9299,9 @@ function showLookout(){
  })
  // Leave the departure instructions readable. Direct taps still use subjects().
  // Give fleeting subjects an invitation before persistent background landmarks.
- const priority=({ship,danger})=>{
+ const priority=({ship,danger,held})=>{
   if(danger)return 0
+  if(held)return .5
   if(ship.big)return 1
   if(ship===cedarScene||ship.kind==='Black bears')return 2
   if(ship.kind==='Harbour porpoises'||ship.kind==='Catamaran')return 3
@@ -9292,7 +9315,7 @@ function showLookout(){
  const bounds=visible.length||logbook.started?tagBounds():[]
  lookouts.length=0
  for(const cue of visible){
-  if(lookouts.length>=limit&&!cue.danger)break
+  if(lookouts.length>=limit&&!cue.danger&&!cue.held)break
   if(lookouts.some(tag=>photoGroup(tag.subject)===photoGroup(cue.ship)))continue
   placeLookout(cue,occupied,bounds)
  }
@@ -9307,7 +9330,7 @@ function lookoutProjection(point,height,camera){
  p.applyMatrix4(camera.projectionMatrix)
  return {behind:false,x:p.x,y:p.y,depth}
 }
-function placeLookout({ship,danger=false,d,screen:p},occupied,bounds){
+function placeLookout({ship,danger=false,d,screen:p,held},occupied,bounds){
  const unshootable=danger&&!inSight(ship)
 
  let label=ship.kind[0].toUpperCase()+ship.kind.slice(1)
@@ -9333,8 +9356,11 @@ function placeLookout({ship,danger=false,d,screen:p},occupied,bounds){
  if(!danger&&!off){
   const current=photoPins.get(photoGroup(ship))
   const pad=current&&!current.compact?2:8
-  anchored=clearTagTop(bounds,left,target,w,pad)
-  if(abs(projected-left)>24||target-anchored>30||anchored<23||anchored>innerHeight-23||
+  const top=held?max(23,min(innerHeight-23,target)):target
+  anchored=clearTagTop(bounds,left,top,w,pad)
+  if(held&&abs(target-current.py)<80&&(anchored<23||abs(target-anchored)>80||clearTagTop(bounds,left,anchored,w,1)<anchored))
+   anchored=current.py
+  if((!held&&abs(projected-left)>24)||abs(target-anchored)>(held?80:30)||anchored<23||anchored>innerHeight-23||
      clearTagTop(bounds,left,anchored,w,1)<anchored)return
  }
  const previous=photoPins.get(photoGroup(ship))
@@ -9817,7 +9843,7 @@ $('finishRoam').onclick=()=>{
  $('success').querySelector('h2').textContent='Roam Around'
  $('success').querySelector('p').textContent='From Swartz Bay · '+clockText(l.elapsed)
  scores.replaceChildren()
- row(scores,'Distance sailed','',(l.metres/1000).toFixed(1)+' km')
+ row(scores,'Distance sailed','',distanceText(l.metres))
  row(scores,'Sightings','',l.sightings.size)
  row(scores,'Photos','',l.photos.length)
  $('notes').textContent=l.helped?('Crew rescued · '+(3*l.helped)+' people brought aboard'):'Open the journal to revisit your sightings and save photos.'

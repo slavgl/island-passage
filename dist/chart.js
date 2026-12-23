@@ -114,7 +114,7 @@ const voyageAtlas=(()=>{
   g.save();g.translate(36,958)
   g.fillStyle=ink;g.fillRect(-3,-3,len+6,14)
   g.fillStyle=paper;g.fillRect(0,0,len,8);g.fillStyle=ink;g.fillRect(len/2,2,len/2-2,4)
-  label(g,km>=1?km+' km':km*1000+' m',len/2,-23,'bold 25px Georgia')
+  label(g,distanceText(km*1000),len/2,-23,'bold 25px Georgia')
   g.restore()
  }
  function trafficLayer(g,v,big){

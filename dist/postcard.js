@@ -63,7 +63,7 @@ const voyageCards=(()=>{
   const font=Math.min(56,Math.floor(56*col/g.measureText(title).width))
   textAt(title,left,base,'bold '+font+'px Georgia',ink,'left',col)
   textAt(book.weather,left,base+62,'italic 38px Georgia',teal)
-  const stats=[['Distance',(book.metres/1000).toFixed(1)+' km'],['Time',clockText(book.elapsed)],
+  const stats=[['Distance',distanceText(book.metres)],['Time',clockText(book.elapsed)],
    ['Sightings',String(book.sightings.size)],['Photographs',String(book.photos.length)]]
   for(let i=0;i<stats.length;i++){
    const y=base+139+i*53
