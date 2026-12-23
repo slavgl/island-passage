@@ -544,12 +544,12 @@ main.harbour header svg{width:clamp(64px,10vh,105px)}
 main.harbour h1{font-size:min(11vw,7vh,68px);letter-spacing:.01em;line-height:1.1}
 main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,2.3vw,13px);color:#ebf3df}
 #welcomeActions{position:absolute;left:50%;bottom:calc(max(10%,60px) + env(safe-area-inset-bottom));transform:translateX(-50%)}
-#savedButton{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:10px;padding:13px 5px;white-space:nowrap;background:#062d39d9;color:#fff2cd;border:1px solid #d4dfd69c;border-radius:4px}
+#savedButton,#welcomeSettings{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:10px;padding:13px 5px;white-space:nowrap;background:#062d39d9;color:#fff2cd;border:1px solid #d4dfd69c;border-radius:4px}
 #savedButton[hidden],#savedActions[hidden]{display:none}
 #savedList{width:min(94vw,415px);padding:15px 17px;background:#082e3bf9;border-radius:4px;border:1px solid #8fb5b2}
 #savedRows button{display:grid;grid-template-columns:1fr auto;gap:2px 6px;align-items:center;min-height:52px;width:100%;text-align:left;border-top:1px solid #92c2ca55;padding:8px 2px;border-radius:0;font:700 16px/1.2 Georgia;color:#fff1d0}
 #savedRows button:after{content:'›';grid-column:2;grid-row:1/3;font:22px Georgia;color:#eeca89}
-#savedRows button:hover,#savedButton:hover{background:#174854}
+#savedRows button:hover,#savedButton:hover,#welcomeSettings:hover{background:#174854}
 #savedRows span,#savedInfo{color:#b6d9d9;font:500 12px/1.45 system-ui}
 #savedInfo{margin:8px 0 0}
 #savedList h2{margin:0 0 10px;font-size:24px}
@@ -565,8 +565,6 @@ main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,
 #lostStatus{font:13px system-ui;color:#86472a}
 #savedActions button{padding:11px 4px;border:1px solid #336563;border-radius:3px;font:700 16px Georgia}
 #journal #savedCard{background:#104548;color:#fff3cf}
-#welcomeSettings{display:block;width:100%;min-height:44px;margin-top:4px;background:transparent;color:#fff2cd;font:600 17px Georgia;text-shadow:0 1px 4px #001822}
-#welcomeSettings:hover{text-decoration:underline}
 #paceOptions{margin:0;padding:10px 3px 16px;border:0;border-top:1px solid #bcdad233;color:#f0efdf;font:500 16px system-ui}
 #paceOptions div{display:flex;margin-top:10px}
 #paceOptions label{flex:1;text-align:center;font-size:14px;line-height:42px;cursor:pointer;border:1px solid #bcdad244}
@@ -577,7 +575,7 @@ main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,
 #welcomeActions{width:min(230px,77vw)}
 #newGame{width:min(230px,77vw)}
 #byline{position:absolute;bottom:calc(15px + env(safe-area-inset-bottom));text-align:center;width:100%;margin:0;font:400 12px system-ui;letter-spacing:.02em;color:#e2edecd9;text-shadow:0 1px 3px #001921}
-#newGame,#savedButton{font:700 20px Georgia,serif}
+#newGame,#savedButton,#welcomeSettings{font:700 20px Georgia,serif}
 #newGame{background:#ffdf9f;color:#113e45;border-radius:4px;border:1px solid #fff0c6;padding:15px 50px;box-shadow:0 5px 16px #00182960;white-space:nowrap}
 main:not(.harbour) :is(#welcomeActions,#byline){display:none}
 @media(max-height:520px){main.harbour header{top:5%;flex-direction:row;justify-content:center;gap:14px}main.harbour header svg{width:50px}main.harbour header small{margin-top:2px}#welcomeActions{bottom:calc(40px + env(safe-area-inset-bottom))}#newGame{padding:10px 5px}#byline{bottom:calc(9px + env(safe-area-inset-bottom))}}
@@ -698,7 +696,7 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 </svg>
 <span>Loading the harbour<i aria-hidden="true">.</i><i aria-hidden="true">.</i><i aria-hidden="true">.</i></span></div>
 <canvas id=sea></canvas><main class=harbour hidden><div id=welcomeActions>
-<button id=newGame>New Game</button><button hidden id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Past Voyages</button><button id=welcomeSettings aria-haspopup="dialog">Settings</button></div>
+<button id=newGame>New Game</button><button hidden id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Past Voyages</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
 <p id=byline>Built with <svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px" role="img" aria-label="love"><path fill="#ff454f" d="M12 22C10 20.2 1 14.4 1 8A5.9 5.9 0 0 1 12 5A5.9 5.9 0 0 1 23 8C23 14.4 14 20.2 12 22Z"/></svg> by Slavik Permyakov</p><div id=targetPointer hidden aria-hidden="true">
 <svg viewBox="0 0 44 54" width="100%" height="100%">
  <path class="markerPin" d="M22 52 14 41a20 20 0 1 1 16 0Z" fill="#092e42" stroke="#f7dc9e" stroke-width="2"/>
