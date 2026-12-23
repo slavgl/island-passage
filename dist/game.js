@@ -1941,7 +1941,10 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   c+=mix(gleam,(1.-c)*(1.-exp(-gleam*1.23)),dusk);
   vec3 foamTint=mix(vec3(.75,.89,.86),vec3(.23,.42,.49),night);
   foamTint=mix(foamTint,vec3(.91,.64,.47),dusk);
-  c=mix(c,foamTint,(.51-.25*dusk)*shear*smoothstep(-.18,.37,chop.x+ripple.y)*waveFade);
+  // Keep the current's surface distortion, but break up moonlit foam
+  // into faint flecks instead of continuous bright bands across the pass.
+  float ripFoam=smoothstep(-.18+.26*night,.37+.18*night,chop.x+ripple.y);
+  c=mix(c,foamTint,(.51-.25*dusk-.38*night)*min(shear,1.45)*ripFoam*waveFade);
   // Body, tapered tail and flukes beneath the refracting surface.
   // Reject the water outside the pod before checking individual wakes.
   if(diverCount>0&&all(lessThanEqual(abs(p.xz-diverBounds.xy),diverBounds.zw)))
@@ -6943,8 +6946,8 @@ function localBoats(){
 // One additive sprite batch for running lights, reflected in the same sea pass.
 // A single tapered mesh approximates light scattered in sea air. Fade
 // the edges and the far end, including when looking across the beam.
-function lightShaft(length,width,tint=0xffe8b0){
- const g=new T.CylinderGeometry(width,1.6,length,24,1,true).translate(0,length/2,0)
+function lightShaft(length,width,tint=0xffe8b0,sections=1){
+ const g=new T.CylinderGeometry(width,1.6,length,sections>1?64:24,sections,true).translate(0,length/2,0)
  const mat=new T.ShaderMaterial({
   uniforms:{strength:{value:0},beamTint:{value:new T.Color(tint).convertLinearToSRGB()}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`varying vec3 eye,n;varying float along;
@@ -7256,29 +7259,49 @@ function makeExhaust(){
    let distance=tip.distanceTo(C.position)
    let draw=body.visible&&distance<3500
    let load=body===boat?abs(power):source.cruise?source.pace/source.cruise*.76:0
-   if(!stack.ready||tip.distanceToSquared(last)>900){
-    last.copy(tip);velocity.set(0,0,0);stack.ready=true
-    for(let p of trail)p.age=life
-   }
-   if(dt>0){
-    velocity.subVectors(tip,last).multiplyScalar(1/dt)
-    stack.pulse=min(1,stack.pulse*Math.exp(-dt*1.45)+max(0,load-stack.load)*3.4)
-    stack.load=load
-   }
    if(draw&&distance<closest){nearest=stack;closest=distance}
-   for(let p of trail)p.age+=dt
-   for(let i=0;i<births;i++){
-    let p=trail[(head-i+32)%32]
-    p.age=clock+i*step
-    p.point.copy(tip).lerp(last,p.age/dt)
-    p.velocity.copy(velocity).multiplyScalar(.64)
-    p.load=load;p.pulse=stack.pulse;p.seed=phase+t-p.age
+   // The sailing trail stays in world space while the voyage is paused.
+   if(!shooting){
+    if(!stack.ready||tip.distanceToSquared(last)>900){
+     last.copy(tip);velocity.set(0,0,0);stack.ready=true
+     for(let p of trail)p.age=life
+    }
+    if(dt>0){
+     velocity.subVectors(tip,last).multiplyScalar(1/dt)
+     stack.pulse=min(1,stack.pulse*Math.exp(-dt*1.45)+max(0,load-stack.load)*3.4)
+     stack.load=load
+    }
+    for(let p of trail)p.age+=dt
+    for(let i=0;i<births;i++){
+     let p=trail[(head-i+32)%32]
+     p.age=clock+i*step
+     p.point.copy(tip).lerp(last,p.age/dt)
+     p.velocity.copy(velocity).multiplyScalar(.64)
+     p.load=load;p.pulse=stack.pulse;p.seed=phase+t-p.age
+    }
+    last.copy(tip)
    }
-   last.copy(tip)
    if(!draw)continue
    if(distance<740){
     puff.setXYZW(count,tip.x,tip.y+7,tip.z,16)
     state.setXYZW(count++,-1,0,0,0)
+   }
+   if(shooting){
+    // Reconstruct a continuous plume from the actual outlets on the photo
+    // clock. A shutter replay can return to the exact same instant.
+    const time=t+(photoOrbit?.motion||0)
+    for(let i=0;i<32;i++){
+     const a=(31-i)*step+time%step,seed=time-a+phase
+     const drift=force*a*(1-Math.exp(-a*2.6))
+     const sway=a*(2+load)
+     puff.setXYZW(count,
+      tip.x+wind.x*drift+sway*sin(phase+time*2-a*4),
+      tip.y+stack.scale*(23+9*load)*a,
+      tip.z+wind.y*drift+sway*cos(phase+time*2.4-a*4),
+      stack.scale*(7+a*(18+7*load+6*weather.breeze.value)))
+     state.setXYZW(count++,a/life,load,0,seed*.037)
+    }
+    continue
    }
    for(let i=0;i<32;i++){
     let p=trail[(head+1+i)%32],a=p.age
@@ -8235,7 +8258,7 @@ function lighthouse(site,index){
  }
  const lens=new T.Sprite(new T.SpriteMaterial({map:beaconGlow,transparent:true,depthWrite:false,fog:false,color:0xffdfa0,blending:T.AdditiveBlending}))
  lens.position.set(0,h+10,0);body.add(lens)
- const ray=lightShaft(360,49),direction=new V()
+ const ray=lightShaft(360,49,0xffe8b0,12),direction=new V()
  const pool=new T.Mesh(new T.PlaneGeometry(2,2,8,18),new T.ShaderMaterial({
   uniforms:{...seaUniforms,grain:{value:grain},strength:{value:0}},
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
@@ -8288,8 +8311,9 @@ function lighthouse(site,index){
   // rotating beam is pointed away from the observer.
   const observer=Math.atan2(x-body.position.x,z-body.position.z)-angle
   lens.position.set(8*sin(observer),h+10,8*cos(observer))
-  lens.scale.setScalar(19+strength*12+flash*48)
-  lens.material.opacity=strength*(1.08+1.1*flash)*visibility
+  const diameter=12+flash*8
+  lens.scale.set(diameter,diameter*.76,1)
+  lens.material.opacity=strength*(.64+.47*flash)*visibility
   ray.material.uniforms.strength.value=.65*strength*visibility
   ray.quaternion.setFromUnitVectors(upAxis,direction.set(sin(a)*reachWater,-drop,cos(a)*reachWater).normalize())
   pool.position.set(sin(a)*reachWater,0,cos(a)*reachWater)
@@ -8309,7 +8333,8 @@ function mansion(site,index){
  }
  const {tier,tube,mesh,triangle}=shipyard()
  let stone=[0x676363,0x8b7466,0x363c44][index%3],wood=0x925638,trim=index%2?0xf0e3c5:0xe5ece9
- let glass=0x1d4455,frame=0x233139
+ const panes=[0x193948,0x234453,0x305364,0x375969],frame=0x233139
+ const upperX=index%2?-24:17
  if(index===1){
   // Open lookout beside the house, with the hillside behind the bulbs.
   tier(4,2,18,19,35,wood,0,-80)
@@ -8331,23 +8356,26 @@ function mansion(site,index){
  tier(4,2,65,-26,35,trim)
  function floor(x,z,w,y,wall){
   tier(y,14,w,z-19,z+17,wall,0,x)
-  tier(y+.6,12,w-2,z+17,z+18,glass,0,x)
-  for(let dx=-w+3;dx<w;dx+=7){
-   tier(y,13,.37,z+17,z+18.5,frame,0,x+dx)
-   if(cos(dx)>0)tier(y+1,10,1.2,z+18,z+18.1,0xdba95e,0,x+dx+2)
+  // Group adjacent panes into rooms. Keep the mullions and sills unlit.
+  const bays=Math.round((2*w-4)/7),pitch=(2*w-4)/bays
+  for(let i=0;i<bays;i++){
+   const dx=-w+2+pitch*(i+.5)
+   const tint=panes[(Math.floor(i/2)*3+y+index+(x>0?1:0))%4]
+   tier(y+.7,11.8,pitch*.5-.24,z+17,z+18,tint,0,x+dx)
+   if(i)tier(y,13,.27,z+17,z+18.5,frame,0,x+dx-pitch*.5)
   }
   tier(y+13,2,w+4,z-21,z+22,trim,0,x)
   for(let sign of [-1,1]){
-   tier(y+1,11,.4,z-12,z+12,glass,0,x+sign*w)
+   tier(y+1,11,.4,z-12,z+12,panes[1],0,x+sign*w)
    tier(y-2,17,1,z+17,z+22,wood,0,x+sign*(w-1))
   }
  }
  floor(-22,-4,31,6,wood);floor(30,-7,23,6,stone)
- floor(index%2?-24:17,-5,38,21,trim)
+ floor(upperX,-5,38,21,trim)
  if(index===1)floor(30,-7,23,21,stone)
  if(index%3===1)floor(21,-6,21,36,wood)
  tier(6,.7,26,18,33,0x32b8be,0,-16)
- tier(5,2,26,33,34,glass,0,-16)
+ tier(5,2,26,33,34,0x1d4455,0,-16)
  const party=[0,2,4].includes(index)
  if(!party)for(let i=0;i<3;i++)tier(6,1.4,3,21,31,0xffead2,0,21+i*9)
  for(let x=-63;x<=63;x+=9)if(!party||x<=11||x>=49)tube([x,6,35],[x,10,35],.23,frame)
@@ -8355,7 +8383,7 @@ function mansion(site,index){
  if(party)tube([49,10,35],[63,10,35],.33,frame)
  tier(12,33,3,-12,-4,stone,0,index%2?-44:42)
  if(index%3===0){
-  for(let [bottom,top,r,color] of [[4,33,15,stone],[33,35,18,trim],[35,47,15,glass],[47,49,18,trim]])
+  for(let [bottom,top,r,color] of [[4,33,15,stone],[33,35,18,trim],[35,47,15,panes[1]],[47,49,18,trim]])
    tube([-44,bottom,0],[-44,top,0],r,color,32)
   for(let i=0;i<16;i++){
    let a=i*PI/8,x=-44+15*cos(a),z=15*sin(a)
@@ -8368,13 +8396,31 @@ function mansion(site,index){
   }
   tier(44,.7,16,-12,10,wood,0,-39)
  }else for(let s of [-1,1]){
-  let a=[18+s*42,35,18],b=[18,54,18],c=[18,54,-24],d=[18+s*42,35,-24]
+  // Match both roof pitches to the offset top storey.
+  const a=[upperX+s*42,36,17],b=[upperX,54,17],c=[upperX,54,-26],d=[upperX+s*42,36,-26]
   triangle(a,b,c,frame);triangle(a,c,d,frame)
-  triangle(a,b,[18,35,18],glass)
-  tube(a,b,1,wood)
+  for(const z of [13,-24]){
+   triangle([upperX+s*38,36,z],[upperX,52.3,z],[upperX,36,z],wood)
+   for(let i=1;i<=5;i++){
+    const x=upperX+s*i*6
+    tube([x,36,z],[x,53-i*2.57,z],.38,0x623e30)
+   }
+  }
+  tube(a,b,.85,wood)
  }
  const house=mesh()
- lightWindows(house.geometry,house.material)
+ // Assign a constant brightness per pane so no light bands cross the glass.
+ const colors=house.geometry.attributes.color,levels=new Float32Array(colors.count),color=new T.Color()
+ for(let i=0;i<levels.length;i++){
+  const slot=panes.indexOf(color.fromBufferAttribute(colors,i).getHex())
+  if(slot>=0)levels[i]=[0,.048,.19,.43][slot]
+ }
+ house.geometry.setAttribute('lamp',new T.BufferAttribute(levels,1))
+ house.material.onBeforeCompile=shader=>{
+  shader.uniforms.night=weather.night
+  shader.vertexShader='attribute float lamp;varying float lightLevel;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n lightLevel=lamp;')
+  shader.fragmentShader='uniform float night;varying float lightLevel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=night*lightLevel*vec3(1.,.53,.21);\n #include <opaque_fragment>')
+ }
  scene.body.updateMatrix()
  for(let [x,y,z] of [[-39,13,16],[-14,13,16],[27,13,13],[43,13,13],[index%2?-24:17,28,15]])
   homeLights.push(new V(x,y,z).applyMatrix4(scene.body.matrix))
@@ -10582,11 +10628,11 @@ const bronze=new T.ShaderMaterial({
   gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
  }`,
  fragmentShader:`varying float gleam,depth;
- uniform float rainfall,wash,dusk;
+ uniform float rainfall,wash,dusk,night;
  void main(){
   vec3 metal=mix(vec3(.075,.24,.26),vec3(.67,.68,.43),gleam);
   float alpha=.72*exp(-.045*depth)*(1.-.77*wash)*(1.-.24*dusk)*(1.-.54*rainfall);
-  gl_FragColor=vec4(metal*(1.-.25*dusk),alpha);
+  gl_FragColor=vec4(metal*(1.-.25*dusk)*mix(vec3(1.),vec3(.16,.24,.37),night),alpha*(1.-.81*night));
  }`
 })
 function machinery(parent,geo,x,y,z){
@@ -11726,13 +11772,13 @@ function advancePhotoOrbit(dt){
   const view=composedFrame(shot)
   C.position.copy(view.eye);C.lookAt(view.aim)
   // Fit the selected print aspect inside the centred frame in either orientation.
-  C.fov=2*Math.atan(Math.tan(view.fov*rad/2)*innerHeight/crop.getBoundingClientRect().height)/rad
+  C.fov=2*Math.atan(Math.tan(view.fov*rad/2)*innerHeight/finderHeight())/rad
  }else{
   const a=start+turn*u,back=distance+(min(distance,310)-distance)*u
   const height=max(172,origin.y)
   C.position.set(x-sin(a)*back,origin.y+(height-origin.y)*u,z+cos(a)*back).lerp(frame.eye,v)
   C.lookAt(look.clone().lerp(new V(x,45,z),u).lerp(frame.aim,v))
-  const fit=2*Math.atan(Math.tan(frame.fov*rad/2)*innerHeight/crop.getBoundingClientRect().height)/rad
+  const fit=2*Math.atan(Math.tan(frame.fov*rad/2)*innerHeight/finderHeight())/rad
   C.fov=fov+(fit-fov)*v
  }
  C.near=12-11.5*v;C.updateProjectionMatrix()
@@ -11771,6 +11817,8 @@ function captureExposure(){
 $('cancelShot').onclick=cancelExposure
 $('shutter').onclick=captureExposure
 const formatShot=$('formatShot')
+// Wide crops the top and bottom without moving the camera or changing drag sensitivity.
+function finderHeight(){return crop.getBoundingClientRect().width/1.5}
 function printAspect(){return finder.classList.contains('wide')?2.5:1.5}
 formatShot.onclick=()=>{
  const wide=finder.classList.toggle('wide')
@@ -11807,7 +11855,7 @@ finder.onpointermove=e=>{
   const other=[...lensPointers.values()].find(o=>o!==p)
   lensZoom(shot.zoom*Math.hypot(e.clientX-other.x,e.clientY-other.y)/max(1,Math.hypot(p.x-other.x,p.y-other.y)))
  }else{
-  const k=2/(crop.getBoundingClientRect().height*shot.zoom)
+  const k=2/(finderHeight()*shot.zoom)
   shot.panX=max(-1.25,min(1.25,shot.panX-dx*k))
   shot.panY=max(-.85,min(.85,shot.panY+dy*k))
  }
@@ -12118,7 +12166,7 @@ function takePhoto(item,frame){
  let original=boat.visible,src
  try{
   C.position.copy(eye)
-  C.lookAt(aim);C.aspect=printAspect();C.near=.5;C.fov=fov
+  C.lookAt(aim);C.aspect=printAspect();C.near=.5;C.fov=2*Math.atan(Math.tan(fov*rad/2)*1.5/C.aspect)/rad
   C.updateProjectionMatrix()
   boat.visible=false
   const width=C.aspect>2?2000:1500

@@ -922,7 +922,7 @@ function driftwoodArt(site,index){
   ray.set(top,new V(0,-1,0))
   return (ray.intersectObject(landMesh,false)[0]?.point.y??scene.origin.y)-scene.origin.y
  }
- const centre=[8,-1,6,0][index],half=index===1?18:10
+ const centre=[8,-1,1,0][index],half=index===1?18:index===2?14:10
  const posts=[]
  let level=groundAt(centre,0)
  for(let i=0;i<=4;i++)for(const z of [-5.6,5.6]){
@@ -1081,8 +1081,23 @@ function driftwoodArt(site,index){
    tube([-.96,24.78+lift,7.21],[.96,24.78+lift,7.21],.15,0x49311f)
   }
  }else if(index===2){
+  // Curl the tail stock along the planks, twisting the flukes toward the water.
+  bundle([[5,4,0,3.3,3.1],[1,2.8,.5,2.36,2.7],[-4,2.55,1,1.99,2.16],
+   [-8,3.5,1.8,1.68,1.87],[-11,5.6,2.4,1.45,1.55],[-12,8,3,1.25,1.32]],18,.53,dark)
+  for(const side of [-1,1]){
+   // Laid spars follow the swept leading edge and separate at the centre notch.
+   for(let j=0;j<10;j++){
+    const u=j/9,tone=j===9?bleached[1]:j%3?dark[j%5]:sun[j%5]
+    let last
+    for(const [span,low,high] of [[0,7.3,9],[2,7.8,11.2],[5,8.65,12.2],[8,10.4,12.65],[11,14.1,14.25]]){
+     const point=[-12+side*span,low+u*(high-low)-side*span*.1+.18*random(),3+side*span*.39+.74*sin(PI*u)+.22*random()]
+     if(last)tube(last,point,span===11?.21:.28+.09*random(),tone,6)
+     last=point
+    }
+   }
+  }
   // Humpback rising vertically, pleated throat and long scalloped flippers.
-  bundle([[7,-1,0,3,3],[6,6,0,3.9,3.9],[3,13,0,6,5],[0,21,0,8.2,7],[-3,30,0,7.1,6.5],[-6,36,0,4.9,5],[-8,39,0,1.9,3]],37,.84,a=>cos(a)>.08?bleached:dark,true)
+  bundle([[4,2.8,0,2.9,3],[6,6,0,3.9,3.9],[3,13,0,6,5],[0,21,0,8.2,7],[-3,30,0,7.1,6.5],[-6,36,0,4.9,5],[-8,39,0,1.9,3]],37,.84,a=>cos(a)>.08?bleached:dark,true)
   for(const side of [-1,1]){
    bundle([[-2,24,side*5.5,3,1.9],[4,22,side*8,2.51,1.7],[11,19,side*11,2.28,1.34],[18,18,side*13,1.71,.98],[24,20,side*14,.38,.4]],10,.56,side>0?sun:bleached)
    tube([-5,30,side*5.45],[-5,30,side*7.33],.57,0x1a1714,10)
