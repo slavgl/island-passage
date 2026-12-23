@@ -342,3 +342,19 @@ test('Motion starts at shutter time even after background capture, and resumes i
   shot.clip.finish()
  }
 })
+
+test('Orbit keeps lookout labels on the camera side of the subject',()=>{
+ const T=require('../dist/three.js'),ctx={}
+ vm.runInNewContext(source.slice(source.indexOf('function lookoutProjection('),source.indexOf('function placeLookout(')),ctx)
+ const camera=new T.PerspectiveCamera(55,16/9,.5,5000)
+ for(const angle of [0,Math.PI/2,Math.PI,-1.1]){
+  camera.rotation.y=angle;camera.updateMatrixWorld()
+  for(const x of [-15,15])for(const z of [-80,80]){
+   const point=new T.Vector3(x,4,z).applyMatrix4(camera.matrixWorld)
+   const projected=ctx.lookoutProjection(point,4,camera)
+   assert.equal(projected.behind,z>0)
+   assert.equal(Math.sign(projected.x),Math.sign(x))
+   if(z<0)assert.ok(Math.abs(projected.x-point.clone().project(camera).x)<1e-8)
+  }
+ }
+})

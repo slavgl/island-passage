@@ -935,7 +935,7 @@ ground.onBeforeCompile=shader=>{
  float wet=1.-smoothstep(1.,5.5,site.y+2.6*(rock-.5));
  vec3 facet=normalize(cross(dFdx(site),dFdy(site)));
  if(site.y<8.){
-  float swash=wetEdge(site,skyClock,surfWind,rock);
+  float swash=wetEdge(site,skyClock,surfWind,rock)*(1.-sand);
   coastColor*=1.-wet*.26-.32*swash;
   vec3 reflectedSky=reflect(normalize(site-cameraPosition),facet);
   float sheen=.026+.09*max(reflectedSky.y,0.)+.38*pow(max(dot(reflectedSky,skyLight),0.),12.);
@@ -1749,24 +1749,21 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
   rip:{value:new T.Vector4()},ripDir:{value:new T.Vector2()},
   kelp:{value:R?kelpCanopy():null},hullPose:{value:new T.Vector4()},t:{value:0},grain:{value:grain},reflected:{value:reflection.texture},shoals:{value:shoals},shoalOrigin:{value:shoalOrigin},shoalSpan:{value:span},checkpoint:{value:checkpoint}},
- vertexShader:washGLSL+swellShader+pressureShader+swashGLSL+`
- uniform sampler2D shoals;uniform vec2 shoalOrigin;uniform float shoalSpan,breeze;
+ vertexShader:washGLSL+swellShader+pressureShader+`
+ uniform sampler2D shoals;uniform vec2 shoalOrigin;uniform float shoalSpan;
  varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  void main(){
   p=(modelMatrix*vec4(position,1.)).xyz;
   sea=hullSurface(p.xz);
   washHeight=distance(p.xz,seaCentre)<1230.?passingWash(p.xz):0.;
-  // Flatten the offshore swell over shallow sand. Link the final
-  // shoreward rise to the same advancing crest as the fragment foam.
+  // Let the existing swell settle across sand without a second breaking wave.
   vec2 bankUV=(p.xz-shoalOrigin)/shoalSpan;
   if(max(abs(bankUV.x),abs(bankUV.y))<.49){
    vec2 shore=texture2D(shoals,bankUV+.5).rg;
    float dist=shore.r*96.;
    float sand=shore.g*(1.-smoothstep(5.,36.,dist));
-   float phase=swashPhase(p.xz,seaTime)+2.07*(sqrt(dist+4.)-2.);
    sea.xyz*=1.-.71*sand;
    washHeight*=1.-.72*sand;
-   sea.z+=sand*(.26+.37*breeze)*sin(phase);
   }
   p.y+=sea.z+1.44*washHeight;
   clipPos=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -2063,7 +2060,8 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   float travel=2.07*(sqrt(metres+4.)-2.);
   float incoming=swashPhase(p.xz,t)+travel+.64*swell.x+.31*warp.y;
   float resolved=1.-smoothstep(.56,2.6,fwidth(incoming));
-  if(metres<62.){
+  float rockySurf=1.-smoothstep(.26,.57,beach);
+  if(metres<62.&&rockySurf>0.){
    float breakAt=12.+10.*beach+8.*breeze+6.*swell.y;
    float surf=1.-smoothstep(breakAt*.54,breakAt+17.,metres);
    float lipPhase=sin(incoming);
@@ -2077,19 +2075,18 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float wash=smoothstep(.64,1.,lipPhase+.26*chop.x)*(.25+.75*lace);
    float suds=(wash+.76*trail*lace)*surf*peel*resolved;
    float cling=(1.-smoothstep(1.,6.+4.*beach,metres))*smoothstep(.26,.72,flow.g+.5*chop.x);
-   c+=vec3(.013,.053,.044)*surf*lipPhase*resolved*shoreFade*(1.-night);
+   c+=vec3(.013,.053,.044)*surf*lipPhase*resolved*rockySurf*shoreFade*(1.-night);
    // The return flow pulls strands offshore while bubbles linger in pockets.
    // Broken current seams curl around rocky points.
    float seam=sin(.23*metres+.73*sin(.065*metres-t*.49)+warp.y*7.+swell.x*3.-t*.29);
    float eddy=smoothstep(.72,1.,seam)*lace*resolved*smoothstep(8.,29.,metres)*(1.-smoothstep(40.,61.,metres));
-   c+=vec3(.043,.092,.074)*eddy*shoreFade*(1.-beach)*(1.-night);
+   c+=vec3(.043,.092,.074)*eddy*rockySurf*shoreFade*(1.-beach)*(1.-night);
    float reach=6.+8.*beach+5.*breeze;
    float retreat=metres/reach-.49+.38*sin(swashPhase(p.xz,t)-1.22)+.24*chop.y;
    float strands=(1.-smoothstep(.03,.31,abs(retreat)))*smoothstep(.29,.7,flow.r+.32*detail.y);
    float pocket=(1.-peel)*cling*(.54+.46*flow.r);
-   float runup=(1.-smoothstep(.4,3.6+1.8*breeze,metres))*(.23+.65*lace)*(.71+.29*lipPhase);
-   float froth=.76*abs(washHeight)*surf+max(suds*(1.-.33*beach),max(cling*.51,runup*beach))+.28*strands*resolved+.28*pocket;
-   c=mix(c,foamTint,min(.92,froth*shoreFade*(.61+.29*breeze)));
+   float froth=.76*abs(washHeight)*surf+max(suds,cling*.51)+.28*strands*resolved+.28*pocket;
+   c=mix(c,foamTint,min(.92,froth*rockySurf*shoreFade*(.61+.29*breeze)));
   }
   // Blend directly into the sea so the ring cannot flicker against it.
   if(checkpoint.z>0.){
@@ -8867,10 +8864,15 @@ function updateCoastScenes(){
   scene.nearby=d<scene.range&&dx*sin(yaw)-dz*cos(yaw)>-80&&(!mission||leg!==goal||berthFrame(x,z).distance>540)
  }
 }
-function photoTag(i){
+const lookouts=[],photoPins=new Map(),freePins=[]
+const photoGroup=a=>pod.includes(a)?'pod':a.racer>=0?'regatta':a
+function photoTag(){
  const tag=document.createElement('button')
  tag.type='button';tag.className='lookout';tag.hidden=true
- if(!i)tag.id='lookout'
+ tag.innerHTML='<span class="photoBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 6.8h3.1L8.6 4h6.8l1.7 2.8h3.1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3.8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4.1"/><circle cx="18.9" cy="10" r=".85" fill="currentColor" stroke="none"/></svg><span></span></span>'
+ tag.badge=tag.firstElementChild
+ tag.caption=tag.badge.lastElementChild
+ orbitThrough(tag)
  tag.onclick=e=>{
   if(e.detail&&dragged)return
   expose(subjects().find(o=>o.actor===tag.subject))
@@ -8878,11 +8880,78 @@ function photoTag(i){
  document.querySelector('main').append(tag)
  return tag
 }
-const lookouts=Array.from({length:3},(_,i)=>photoTag(i))
-const photoPins=new Map(),freePins=[]
+// Keep a single tap target through expansion, priority swaps and collapse.
+function sightingTag(actor,compact){
+ const key=photoGroup(actor)
+ let tag=photoPins.get(key)
+ if(!tag){
+  tag=freePins.pop()||photoTag()
+  tag.lastMove=0
+  photoPins.set(key,tag)
+ }else if(tag.compact!==compact&&!reduceMotion.matches&&!tag.hidden){
+  tag.from=tag.badge.getBoundingClientRect()
+ }
+ tag.subject=actor
+ if(compact)tag.style.width=''
+ tag.compact=compact
+ tag.classList.toggle('photoPin',compact)
+ tag.hidden=false
+ return tag
+}
+function moveTag(tag,left,top){
+ // Filter small wave and camera movements without dragging labels
+ // far behind a fast orbit. Time-based easing is frame-rate independent.
+ const now=performance.now()
+ if(tag.lastMove&&!reduceMotion.matches&&!tag.classList.contains('danger')){
+  const distance=Math.hypot(left-tag.px,top-tag.py)
+  const blend=1-Math.exp(-(now-tag.lastMove)/75)
+  const lag=min(1-blend,12/max(.01,distance))
+  left+=(tag.px-left)*lag
+  top+=(tag.py-top)*lag
+ }
+ tag.lastMove=now;tag.px=left;tag.py=top
+ tag.style.left=Math.round(left)+'px'
+ tag.style.top=Math.round(top)+'px'
+ if(!tag.from)return
+ const from=tag.from
+ tag.from=null
+ tag.motion?.cancel()
+ const to=tag.badge.getBoundingClientRect()
+ const dx=from.left-to.left+(from.width-to.width)/2,dy=from.top-to.top
+ if(Math.hypot(dx,dy)>180)return
+ tag.motion=tag.badge.animate([
+  {width:from.width+'px',translate:dx+'px '+dy+'px'},
+  {width:to.width+'px',translate:'0px 0px'}
+ ],{duration:320,easing:'cubic-bezier(.22,.72,.22,1)'})
+}
+function markerClearance(actor){
+ if(actor===flight)return 10
+ if(actor.kind==='Ferry')return actor.body.userData.ferry.mastY-actor.body.userData.ferry.bridgeY*.55
+ return actor.eye??subjectHeights[actor.kind]??10
+}
 const pinPoint=new V()
 let pinRefresh=0,pinItems=[]
-function smallPhotoTags(){
+const tagMeasure=document.createElement('canvas').getContext('2d')
+tagMeasure.font='600 12px system-ui'
+function tagBounds(){
+ const boxes=[]
+ for(const node of [pointer,$('voyage'),$('impactWarning'),$('incident'),$('msg'),$('dockTip'),$('helm'),$('lever'),$('chart').parentElement,harbour.querySelector('header')]){
+  if(node.hidden)continue
+  const box=node.getBoundingClientRect()
+  if(box.width&&box.height)boxes.push(box)
+ }
+ return boxes
+}
+function clearTagTop(bounds,x,y,half,pad){
+ // Slide just above the obstructing item, never down across the subject.
+ let top=y
+ for(const b of bounds){
+  if(x+half+pad>b.left&&x-half-pad<b.right&&y+20+pad>b.top&&y-20-pad<b.bottom)
+   top=min(top,b.top-20-pad)
+ }
+ return top
+}
+function smallPhotoTags(bounds){
  const allowed=controlsLive()&&logbook.started&&intro<=.01&&t>=incidentUntil&&!highlight?.danger&&(!mission||leg!==goal)
  // Limit terrain ray checks on mobile. Reproject every frame and verify
  // visibility again on tap through the normal photo selection path.
@@ -8892,43 +8961,32 @@ function smallPhotoTags(){
   pinItems=subjects(true)
   for(const item of pinItems)if(item.actor.body)item.offset=item.aim.y-item.actor.body.position.y
  }
- const group=a=>pod.includes(a)?'pod':a.racer>=0?'regatta':a
- const shown=new Set(),bounds=[]
- if(pinItems.length){
-  for(const tag of lookouts)if(!tag.hidden)shown.add(group(tag.subject))
-  for(const node of [...lookouts,pointer,$('voyage'),$('impactWarning'),$('incident'),$('msg'),$('dockTip'),$('helm'),$('lever'),$('chart').parentElement]){
-   if(node.hidden)continue
-   const r=node.getBoundingClientRect()
-   if(r.width&&r.height)bounds.push(r)
-  }
- }
- const active=new Set()
- for(const {actor,name,aim,r,offset} of pinItems){
-  const key=group(actor)
+ const shown=new Set(lookouts.map(tag=>photoGroup(tag.subject)))
+ for(const {actor,name,aim,offset} of pinItems){
+  const key=photoGroup(actor)
   if(shown.has(key)||actor.body&&!actor.body.visible||actor.dove)continue
   if(actor.body){aim.copy(actor.body.position);aim.y+=offset}
-  const p=pinPoint.copy(aim).project(C)
+  const p=pinPoint.copy(aim).applyMatrix4(C.matrixWorldInverse)
+  const depth=-p.z
+  if(depth<C.near)continue
+  p.applyMatrix4(C.projectionMatrix)
   if(abs(p.x)>1||abs(p.y)>1||abs(p.z)>1)continue
   const left=(1+p.x)*innerWidth*.5,y=(1-p.y)*innerHeight*.5
   if(left<20||left>innerWidth-20)continue
-  const rise=min(80,r*innerHeight/(2*Math.tan(C.fov*rad/2)*max(1,C.position.distanceTo(aim))))
-  let top=y-21-rise
-  for(let j=0;j<3&&bounds.some(b=>left>b.left-19&&left<b.right+19&&top>b.top-19&&top<b.bottom+19);j++)top-=39
-  if(top<20||top-y< -rise-102)continue
-  let pin=photoPins.get(key)
-  if(!pin){
-   pin=freePins.pop()||photoTag(-1)
-   pin.classList.add('photoPin')
-   orbitThrough(pin)
-   photoPins.set(key,pin)
-  }
-  active.add(key);shown.add(key)
-  pin.hidden=false;pin.subject=actor
+  const rise=min(108,markerClearance(actor)*C.projectionMatrix.elements[5]*innerHeight/(2*depth))
+  const target=y-32-rise
+  const top=clearTagTop(bounds,left,target,19,2)
+  if(top<20||target-top>44||clearTagTop(bounds,left,top,19,1)<top)continue
+  const pin=sightingTag(actor,true)
+  shown.add(key)
+  pin.disabled=false
+  pin.classList.remove('noPhoto','danger')
   if(pin.title!==name){pin.title=name;pin.setAttribute('aria-label','Photograph '+name)}
-  pin.style.transform='translate3d('+left+'px,'+top+'px,0) translate(-50%,-50%)'
+  moveTag(pin,left,top)
   bounds.push({left:left-19,right:left+19,top:top-19,bottom:top+19})
  }
- for(const [key,pin] of photoPins)if(!active.has(key)){
+ for(const [key,pin] of photoPins)if(!shown.has(key)){
+  pin.motion?.cancel()
   pin.hidden=true;pin.subject=null;photoPins.delete(key);freePins.push(pin)
  }
 }
@@ -8997,10 +9055,15 @@ function showLookout(){
    for(let ship of nearby)if(ship.kind==='Waterfront estate'&&ship.distance<540)cues.push({ship,d:ship.distance})
   }
  }
- // One invitation for the race, while retaining individual collision alerts.
+ // Resolve the camera side before dividing by depth. A point behind
+ // the eye would otherwise project onto the opposite side of the frame.
  let raceShown=false
- const visible=cues.filter(({ship,danger})=>{
+ const visible=cues.filter(cue=>{
+  const {ship,danger}=cue
+  const point=(ship.anchor||ship.body).position
+  cue.screen=lookoutProjection(point,subjectHeight(ship,point),C)
   if(danger)return true
+  if(cue.screen.behind||abs(cue.screen.y)>1)return false
   if(!inSight(ship))return false
   if(ship.racer>=0){
    if(raceShown)return false
@@ -9018,20 +9081,29 @@ function showLookout(){
   return 4
  }
  visible.sort((a,b)=>priority(a)-priority(b))
- const limit=mission?(logbook.elapsed<8?0:incident?1:2):3
- for(let [i,tag] of lookouts.entries()){
-  tag.hidden=!visible[i]||i>=limit&&!visible[i].danger
-  if(!tag.hidden)placeLookout(tag,visible[i],occupied)
+ const capacity=innerWidth>=1280?4:innerWidth>=900?3:mission?2:3
+ const limit=mission?(logbook.elapsed<8?0:incident?1:capacity):capacity
+ const bounds=visible.length||logbook.started?tagBounds():[]
+ lookouts.length=0
+ for(const cue of visible){
+  if(lookouts.length>=limit&&!cue.danger)break
+  if(lookouts.some(tag=>photoGroup(tag.subject)===photoGroup(cue.ship)))continue
+  placeLookout(cue,occupied,bounds)
  }
- smallPhotoTags()
+ smallPhotoTags(bounds)
 }
-function placeLookout(lookout,{ship,danger=false,d},occupied){
- lookout.subject=ship
- let unshootable=danger&&!inSight(ship)
- lookout.classList.toggle('noPhoto',unshootable)
- lookout.disabled=unshootable
- let p=(ship.anchor||ship.body).position.clone();p.y=ship.eye!==undefined?p.y+ship.eye+14:ship===flight?p.y:ship.kind==='Cruise ship'?122:ship.kind==='Container ship'?107:ship.kind==='Ferry'?91:ship.kind==='Catamaran'?80:(ship.kind==='Sailboat'||ship.kind==='Sailing regatta')?71:ship.kind==='dolphin'?67:43
- p.project(C)
+function lookoutProjection(point,height,camera){
+ const p=point.clone()
+ p.y=height
+ p.applyMatrix4(camera.matrixWorldInverse)
+ if(p.z>=-camera.near)return {behind:true,x:p.x<0?-1:1,y:0}
+ const depth=-p.z
+ p.applyMatrix4(camera.projectionMatrix)
+ return {behind:false,x:p.x,y:p.y,depth}
+}
+function placeLookout({ship,danger=false,d,screen:p},occupied,bounds){
+ const unshootable=danger&&!inSight(ship)
+
  let label=ship.kind[0].toUpperCase()+ship.kind.slice(1)
  if(ship===timber)label='Floating log'
  if(ship.kind==='Kayak')label='Kayakers'
@@ -9042,13 +9114,46 @@ function placeLookout(lookout,{ship,danger=false,d},occupied){
  if(ship.kind==='orca')label='Pod of orcas'
  if(ship.net)label='Bubble-net feeding'
  if(ship.pair)label='Whale & calf'
- let off=p.z>1||abs(p.x)>.92
- let side=off?(p.x*(p.z>1?-1:1)>0?' →':' ←'):''
- lookout.textContent=label+' · '+distanceText(d)+side
+ const off=p.behind||abs(p.x)>1
+ const side=off?(p.behind?' · Behind':'')+(p.x>0?' →':' ←'):''
+ const text=label+' · '+distanceText(d)+side
+ const width=Math.ceil(tagMeasure.measureText(text).width)+44
+ const w=width/2+6
+ const projected=(1+p.x)*innerWidth/2
+ const left=max(w,min(innerWidth-w,projected))
+ const lift=off?0:min(108,markerClearance(ship)*C.projectionMatrix.elements[5]*innerHeight/(2*p.depth))
+ const target=(1-p.y)*innerHeight/2-lift-32
+ let anchored
+ if(!danger&&!off){
+  const current=photoPins.get(photoGroup(ship))
+  const pad=current&&!current.compact?2:8
+  anchored=clearTagTop(bounds,left,target,w,pad)
+  if(abs(projected-left)>24||target-anchored>30||anchored<23||anchored>innerHeight-23||
+     clearTagTop(bounds,left,anchored,w,1)<anchored)return
+ }
+ const lookout=sightingTag(ship,false)
+ lookouts.push(lookout)
+ if(lookout.caption.textContent!==text)lookout.caption.textContent=text
+ lookout.style.width=width+'px'
+ lookout.removeAttribute('title')
+ lookout.removeAttribute('aria-label')
  lookout.classList.toggle('danger',danger)
- let w=lookout.offsetWidth/2+6
- let left=max(w,min(innerWidth-w,(1+p.x)*innerWidth/2))
- let top=max(innerHeight<500?95:innerWidth<700?202:130,min(innerHeight*.65,(1-p.y)*innerHeight/2+(ship===flight?64:-14)))
+ lookout.classList.toggle('noPhoto',unshootable)
+ lookout.disabled=unshootable
+ if(anchored!==undefined){
+  bounds.push({left:left-w,right:left+w,top:anchored-20,bottom:anchored+20})
+  moveTag(lookout,left,anchored)
+  return
+ }
+ const minTop=innerHeight<500?80:innerWidth<700?202:60
+ let top=max(minTop,min(innerHeight*.82,(1-p.y)*innerHeight/2-lift-12))
+ if(!off){
+  for(const node of [$('voyage'),$('impactWarning'),$('chart').parentElement,harbour.querySelector('header')]){
+   if(node.hidden)continue
+   const box=node.getBoundingClientRect()
+   if(left+w>box.left&&left-w<box.right&&top-lookout.offsetHeight<box.bottom)top=box.bottom+lookout.offsetHeight+6
+  }
+ }
  if(!pointer.hidden){
   let bounds=pointer.getBoundingClientRect()
   if(left+w>bounds.left-16&&left-w<bounds.right+16&&top>bounds.top-18&&top-lookout.offsetHeight<bounds.bottom+18){
@@ -9058,14 +9163,14 @@ function placeLookout(lookout,{ship,danger=false,d},occupied){
  }
  let h=lookout.offsetHeight
  // Keep offscreen alerts above the hull when looking across the beam.
- if(customView())top=min(top,max(innerHeight<500?98:innerWidth<700?202:135,innerHeight*.35))
+ if(off&&customView())top=min(top,max(innerHeight<500?98:innerWidth<700?202:135,innerHeight*.35))
  if((!$('msg').hidden||!$('dockTip').hidden)&&top>innerHeight*.5-27&&top-h<innerHeight*.5+27)top=innerHeight*.5-29
  for(let other of occupied.sort((a,b)=>a.top-b.top)){
   if(abs(left-other.left)<w+other.w&&abs(top-other.top)<h+6)top=other.top+h+6
  }
  occupied.push({left,top,w})
- lookout.style.left=left+'px'
- lookout.style.top=top+'px'
+ bounds.push({left:left-w,right:left+w,top:top-h,bottom:top})
+ moveTag(lookout,left,top-lookout.offsetHeight/2)
 }
 const difficultyLevels={
  relaxed:{radius:160,interval:31,recovery:10,crossing:Infinity},
@@ -9421,7 +9526,6 @@ viewport.onpointermove=e=>{
 }
 viewport.onpointerup=viewport.onpointercancel=viewport.onlostpointercapture=e=>fingers.delete(e.pointerId)
 // A label only consumes a tap. Share drag and pinch tracking with the sea.
-for(const tag of lookouts)orbitThrough(tag)
 function orbitThrough(tag){
  tag.style.touchAction='none'
  tag.onpointerdown=viewport.onpointerdown
@@ -10768,7 +10872,7 @@ function subjects(onScreen=false){
  }
  if(frenzy?.body.visible)add(frenzy,frenzy.kind,frenzy.body.position,18,65)
  for(let s of coastScenes)if(s.body.visible&&s.distance<1600)add(s,s.kind,s.body.position,s.body.position.y+s.eye,s.r)
- for(let b of birds)if(t-b.born>1)add(b,b.eagle?'Bald eagle':'Gull',b.body.position,b.body.position.y,b.eagle?23:12)
+ for(const b of birds)if(b.eagle&&t-b.born>1)add(b,'Bald eagle',b.body.position,b.body.position.y,23)
  for(let s of [...bears,...legends])add(s,s.big?'Bigfoot':'Black bears',s.body.position,s.body.position.y+(s.big?19:11),s.big?23:21)
  for(let p of haulouts)if(Math.hypot(p.x-x,p.z-z)<1800)add(p,p.kind,p,10,26)
  if(flight.body.visible)add(flight,flight.kind,flight.body.position,flight.body.position.y,flight===guard?47:55)
@@ -11245,13 +11349,23 @@ function expose(item){
  photoOrbit.restore.push(()=>{S.fog.density=weather.density.value=density})
  harbour.classList.add('framing')
  harbour.inert=true
- for(let tag of lookouts)tag.hidden=true
+ for(const tag of photoPins.values())tag.hidden=true
  pointer.hidden=true
  $('subjectTitle').textContent=item.name
  $('lensZoom').textContent='1×'
  finder.classList.add('approaching')
  finder.hidden=false
- if(!travel)advancePhotoOrbit(0)
+ // Build detail against the final lens direction, then draw the first
+ // detailed frame from the original viewpoint before the pan starts.
+ const shot=photoOrbit
+ C.position.copy(frame.eye)
+ shot.updates=[];shot.sprays=[]
+ dressSubject(item,shot.restore,shot.updates)
+ shot.pose=subjectMotion(shot)
+ shot.lens=createPhotoLens(shot)
+ if(handheld)R.setPixelRatio(min(devicePixelRatio,2,Math.sqrt(1600000/(innerWidth*innerHeight))))
+ shot.restore.push(()=>shot.lens.dispose())
+ advancePhotoOrbit(0)
 }
 // Pose only the subject. The voyage clock, crossing traffic and collision
 // state never advance while the photographer waits for the shutter.
@@ -11597,18 +11711,7 @@ function advancePhotoOrbit(dt){
  const mist=smooth(0,.32,weather.mistLevel.value)
  const lensDensity=min(shot.airDensity,(.53-.30*mist)/max(1,frame.eye.distanceTo(frame.aim)))
  S.fog.density=weather.density.value=shot.airDensity+(lensDensity-shot.airDensity)*v
- // Stage the bears and their ledge while still distant. Keep the same
- // camera path and animated pose as the viewfinder becomes interactive.
- const bear=shot.item.actor.big===false||shot.item.actor.kind==='Fishing bear'
- if(!shot.lens&&(v===1||(bear&&v>.04))){
-  C.position.copy(frame.eye)
-  shot.updates=[];shot.sprays=[]
-  dressSubject(shot.item,shot.restore,shot.updates)
-  shot.pose=subjectMotion(shot)
-  shot.lens=createPhotoLens(shot)
-  if(handheld)R.setPixelRatio(min(devicePixelRatio,2,Math.sqrt(1600000/(innerWidth*innerHeight))))
-  shot.restore.push(()=>shot.lens.dispose())
- }
+ shot.lens.light(v)
  if(v===1&&!shot.ready){
   shot.ready=true
   if(logbook.voyage.active&&!document.hidden)logbook.voyage.camera(true)
@@ -11903,10 +12006,10 @@ function createPhotoLens({item,frame,restore,sprays}){
  const focus=frame.eye.distanceTo(frame.aim)
  const fill=ambient.color.clone(),strength=ambient.intensity
  restore.push(()=>{ambient.color.copy(fill);ambient.intensity=strength})
- ambient.color.lerp(new T.Color(0xfffbf5),.63-.39*weather.night.value)
+ const portraitFill=fill.clone().lerp(new T.Color(0xfffbf5),.63-.39*weather.night.value)
  const backlit=max(0,frame.aim.clone().sub(frame.eye).normalize().dot(weather.lightDir.value))
  const fillBoost=(pod.includes(item.actor)||item.actor.heads||item.actor.paws)?.24:.08
- ambient.intensity=max(1.86-.61*weather.night.value,strength*1.17)+fillBoost*backlit**4
+ const portraitStrength=max(1.86-.61*weather.night.value,strength*1.17)+fillBoost*backlit**4
  // Depth textures measure distance along the optical axis. Keep the whole
  // animated subject (including companions) in front of the blur transition.
  const actor=item.actor,group=actor===frenzy||pod.includes(actor)
@@ -11957,6 +12060,10 @@ function createPhotoLens({item,frame,restore,sprays}){
  lens.uniforms.radius.value=max(item.r,focus*.055)
  lens.uniforms.protectAlpha.value=overlays.size>0
  return {
+  light(blend){
+   ambient.color.lerpColors(fill,portraitFill,blend)
+   ambient.intensity=strength+(portraitStrength-strength)*blend
+  },
   render(saving,dt=0){
    const size=saving?(handheld?1800:2100):0
    const w=size||R.domElement.width,h=saving?Math.round(size/printAspect()):R.domElement.height
