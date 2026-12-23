@@ -1,5 +1,5 @@
 const handheld=matchMedia('(pointer:coarse)').matches
-const T=THREE,$=id=>document.getElementById(id),V=T.Vector3, S=new T.Scene(),gl=$('sea').getContext('webgl2',{antialias:!handheld}),R=gl?new T.WebGLRenderer({canvas:$('sea'),context:gl}):null,C=new T.PerspectiveCamera(49,1,2,34000)
+const T=THREE,$=id=>document.getElementById(id),V=T.Vector3, S=new T.Scene(),gl=$('sea').getContext('webgl2',{antialias:true}),R=gl?new T.WebGLRenderer({canvas:$('sea'),context:gl}):null,C=new T.PerspectiveCamera(49,1,2,34000)
 const {sin,cos,PI,abs,min,max}=Math
 // Respond to sustained slow windows only. Keep the HUD and photographs
 // at their own resolution. Recovery is deliberately slower than backoff.
@@ -10,15 +10,17 @@ function displayRatio(){
  if(!handheld)return min(devicePixelRatio,1.6)
  const pixels=innerWidth*innerHeight
  if(opening)return min(devicePixelRatio,2.5,Math.sqrt(2000000/pixels))
- const top=min(devicePixelRatio,1.65,Math.sqrt(1050000/pixels))
- const floor=min(top,min(devicePixelRatio,1.25)*.72)
+ const top=min(devicePixelRatio,1.9,Math.sqrt(1250000/pixels))
+ const floor=min(top,1.15,Math.sqrt(560000/pixels))
  return max(floor,top*sailingScale)
 }
 let sailingScale=1,sampleMs=0,slowMs=0,cleanWindows=0
 function adaptResolution(ms){
  if(!handheld||!R||ms<=0||ms>200)return
  sampleMs+=ms
- if(ms>29)slowMs+=ms
+ // A steady 30 Hz display delivers frames about 33 ms apart. Allow for
+ // timer jitter so a capped browser doesn't drift to minimum resolution.
+ if(ms>37)slowMs+=ms
  if(sampleMs<2400)return
  const pressure=slowMs/sampleMs
  cleanWindows=pressure<.045?cleanWindows+1:0
@@ -2743,7 +2745,8 @@ for(let s of [-1,1]){
   box(s*21,47.6,z,4,1.5,11,pearl)
   for(let r of [-6,6])box(s*21,45,z+r,6.2,6.1,.7,rail)
  }
- box(s*12,54,0,10,16,16,blue)
+ // Start at the deck top. The outer face at x = ±17 shares the wall line.
+ box(s*12,54.5,0,10,15,16,blue)
  box(s*12,59,0,10.4,2,16.4,0x32b8c1)
  box(s*12,63,0,10.5,4,16.5,navy)
  for(let j of [-4,4]){
@@ -2766,7 +2769,8 @@ for(let s of [-1,1]){
  }
  // Each wheelhouse faces its loading end. Keep the forward helm clear.
  let end=s<0?-65:40
- box(0,45,end,39,9,26,pearl)
+ // Stop at the slab underside so only the blue floor spans the wheelhouse.
+ box(0,44.75,end,39,7.5,26,pearl)
  for(const side of [-1,1])deckDoor(box,side*19.5,41,end,side,7,'steel')
  deckDoor(box,0,41,end+s*13,s<0?'bow':'aft',7,'glass')
  box(0,49,end,47,1,31,blue)

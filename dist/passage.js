@@ -343,6 +343,26 @@ function gooseFlight(){
    }
   }
  }))
+ // Fold the legs back under the tail, with the webbing nearly closed in flight.
+ const feet=shipyard()
+ offsets.forEach(([x,y,z],i)=>{
+  for(const side of [-1,1]){
+   const tilt=.09*sin(i*2.7+side)
+   const foot=(u,h,d)=>[x+side*(.53+u+.055*d),y-.98+h+tilt*d*.34,z+1.32+d]
+   const ankle=foot(0,-.06,1.52)
+   feet.tube(foot(-.08,.12,0),ankle,.127,0x393432)
+   const toes=[-1,0,1].map(j=>foot(.32*j,.02-.1*j,3.03-.2*abs(j)))
+   for(let j=0;j<3;j++){
+    feet.tube(ankle,toes[j],.067,0x272427)
+    if(j){
+     const web=foot((j-1.5)*.3,-.06,2.64)
+     feet.triangle(ankle,toes[j-1],web,0x3c3534)
+     feet.triangle(ankle,web,toes[j],0x3c3534)
+    }
+   }
+  }
+ })
+ body.add(feet.mesh())
  // Both wings use outward-facing geometry. A bent wrist trails the
  // shoulder on the upstroke and extends again on the downstroke.
  const wing=shipyard(),beatClock={value:0}

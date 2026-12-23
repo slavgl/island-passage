@@ -3,6 +3,22 @@ const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
 const source=fs.readFileSync(require.resolve('../dist/game.js'),'utf8')
+test('mobile sailing stays sharp at 30 Hz, backs off under load and recovers',()=>{
+ let ratio
+ const screen={
+  handheld:true,opening:false,innerWidth:426,innerHeight:784,devicePixelRatio:3,
+  min:Math.min,max:Math.max,abs:Math.abs,
+  R:{getPixelRatio:()=>ratio,setPixelRatio:value=>{ratio=value}}
+ }
+ vm.runInNewContext(source.slice(source.indexOf('function displayRatio('),source.indexOf('function resize(')),screen)
+ const initial=ratio=screen.displayRatio()
+ for(let i=0;i<450;i++)screen.adaptResolution(1000/30+(i%2?1:-1))
+ assert.equal(ratio,initial)
+ for(let i=0;i<420;i++)screen.adaptResolution(45)
+ assert.ok(ratio>=1&&ratio<initial)
+ for(let i=0;i<3400;i++)screen.adaptResolution(16)
+ assert.equal(ratio,initial)
+})
 const startIncident=source.slice(source.indexOf('function planRescue('),source.indexOf('function updateIncident('))
 
 // A straight stretch of open water with no traffic. Exercise every incident
