@@ -578,8 +578,8 @@ function portraitLedge(shore,actor){
   actor.heads.forEach(({u,k,shift,yaw},j)=>shadows[j].set(u,shift,yaw,k))
  }else{
   const eye=actor.body.worldToLocal(C.position.clone())
-  const yaw=Math.atan2(eye.x,eye.z)-.51
-  for(const [i,x] of [7,-15].entries())shadows[i].set(x*cos(yaw),-x*sin(yaw),yaw+PI/2,i?1.12:1.93)
+  const yaw=Math.atan2(eye.x,eye.z)-.33
+  for(const [i,x] of [7,-18].entries())shadows[i].set(x*cos(yaw),-x*sin(yaw),yaw+PI/2,i?1.12:1.93)
  }
  bluff.material.customProgramCacheKey=()=> 'stonePad'
 
@@ -1239,4 +1239,162 @@ function coastalPlants(){
   })
   patch.computeBoundingSphere();patch.userData.range=670;sceneryTiles.push(patch);S.add(patch)
  }
+}
+
+// Surface nets fuse the underlying pose guides into one pelt. Cache the
+// neutral geometry and only move six bones per animal in the viewfinder.
+const bearSkins=[]
+function bearSkin(index){
+ if(bearSkins[index])return bearSkins[index]
+ const guides=shoreAnimal(false),{torso,head,eyes,end,k}=guides.userData.bearJoints[index]
+ const bones=[torso,head,end+2,end+5,end+8,end+11]
+ const inverse=bones.map(i=>{const m=new T.Matrix4();guides.getMatrixAt(i,m);return m.invert()})
+ const x0=index?-18:7,step=.4*k,nx=99,ny=68,nz=48,plane=nx*ny
+ const field=new Float32Array(plane*nz).fill(100),ids=new Int32Array(field.length)
+ const profile=new T.Matrix4(),size=new V(),p=new V(),details=[]
+ const vertex=(x,y,z)=>p.set(x0+(x-43)*step,(y-5)*step+1.32,(z-22)*step)
+ for(let i=torso;i<end+12;i++){
+  const f=i-head
+  if(i>=head&&i<end&&![0,1,2,3,5,6,9,14,17].includes(f)){
+   details.push(i);continue
+  }
+  guides.getMatrixAt(i,profile);size.setFromMatrixScale(profile)
+  const e=profile.elements,r=min(size.x,size.y,size.z),band=(i<head?2.08:i<end?.73:1.04)*k
+  const bounds=(a,b,h)=>[max(0,Math.floor(a-(b+band)/step)),min(h,Math.ceil(a+(b+band)/step))]
+  const [l,u]=bounds(43+(e[12]-x0)/step,max(size.x,size.y),nx)
+  const [b,t]=bounds(5+(e[13]-1.32)/step,size.y+abs(e[1]),ny)
+  const [near,far]=bounds(22+e[14]/step,size.z,nz)
+  profile.invert()
+  for(let z=near;z<far;z++)for(let y=b;y<t;y++)for(let x=l;x<u;x++){
+   const at=x+y*nx+z*plane
+   const d=(vertex(x,y,z).applyMatrix4(profile).length()-1)*r
+   const h=max(0,band-abs(d-field[at]))
+   field[at]=min(d,field[at])-h*h/(4*band)
+  }
+ }
+ guides.dispose()
+ const xyz=[],faces=[],weights=[],joints=[],colors=[]
+ const stride=[1,nx,plane],corners=[0,1,nx,nx+1,plane,plane+1,plane+nx,plane+nx+1]
+ const shadow=new T.Color(),tan=new T.Color(0x946e52)
+ for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){
+  const at=x+y*nx+z*plane,d=field[at]
+  if(abs(d)>step*2)continue
+  let X=0,Y=0,Z=0,n=0
+  for(let i=0;i<8;i++)for(let j=0;j<3;j++){
+   if(i&(1<<j))continue
+   const a=field[at+corners[i]],b=field[at+corners[i]+stride[j]]
+   if((a<0)===(b<0))continue
+   const u=a/(a-b)
+   X+=(i&1)+(j===0?u:0);Y+=((i>>1)&1)+(j===1?u:0);Z+=(i>>2)+(j===2?u:0);n++
+  }
+  if(!n)continue
+  vertex(x+X/n,y+Y/n,z+Z/n)
+  const id=ids[at]=xyz.length/3
+  xyz.push(p.x,p.y,p.z)
+  const A=(p.x-x0)/k,B=(p.y-3)/k,D=p.z/k
+  const muzzle=(A-12.93)*.887+(D-1)*.461
+  const face=smooth(6.3,13.44,A+.26*D+.17*(B-10))*smooth(4,8,B)
+  const leg=(1-smooth(2.1,9.5,B))*(1-face)
+  joints.push(0,1,2+(A>0?2:0)+(D>0?1:0),0)
+  weights.push(1-leg-face,face,leg,0)
+  const mask=smooth(2.52,4.92,muzzle+.36*(12-B))*(1-smooth(12.12,13.25,B))
+  const noise=.92+.15*sin(17*A+7*D)*cos(4*B+12*D)
+  shadow.setRGB(noise,noise,noise).multiplyScalar(.64+.45*smooth(0,12,B))
+  colors.push(shadow.r,mask,1-smooth(9.42,10.12,B))
+  for(let j=0;j<3;j++){
+   if((d<0)===(field[at+stride[j]]<0))continue
+   const a=stride[(j+1)%3],b=stride[(j+2)%3],u=ids[at-a],v=ids[at-b],w=ids[at-a-b]
+   if(d<0)faces.push(id,u,w,id,w,v)
+   else faces.push(id,v,w,id,w,u)
+  }
+ }
+ // Follow the blended surface normals with short tapered guard hairs.
+ // Each tuft inherits the skin weights of its root.
+ const normals=new Float32Array(xyz.length)
+ const edge1=new V(),edge2=new V(),root=new V()
+ for(let j=0;j<faces.length;j+=3){
+  root.fromArray(xyz,faces[j]*3)
+  edge1.fromArray(xyz,faces[j+1]*3).sub(root)
+  edge2.fromArray(xyz,faces[j+2]*3).sub(root)
+  edge1.cross(edge2)
+  for(let l=j;l<j+3;l++){
+   const id=faces[l]*3
+   normals[id]+=edge1.x;normals[id+1]+=edge1.y;normals[id+2]+=edge1.z
+  }
+ }
+ const normalData=[],width=new V(),normal=new V(),tip=new V()
+ for(let v=0;v<normals.length;v+=3){
+  normal.fromArray(normals,v).normalize()
+  normals[v]=normal.x;normals[v+1]=normal.y;normals[v+2]=normal.z
+ }
+ for(let v=0;v<normals.length;v+=3){
+  if(colors[v+1]>.14||xyz[v+1]<2.5)continue
+  normal.fromArray(normals,v);root.fromArray(xyz,v)
+  width.set(normal.z,0,-normal.x).normalize().multiplyScalar(.065*k)
+  tip.copy(root).addScaledVector(normal,k*(.19+.11*sin(v*7.4)))
+  tip.y-=k*(.19+.1*cos(v));tip.x-=k*(.11+.13*sin(v))
+  const start=xyz.length/3,id=4*v/3
+  for(const dir of [-1,1,0]){
+   const site=dir?edge1.copy(root).addScaledVector(width,dir):tip
+   xyz.push(site.x,site.y,site.z);normalData.push(normal.x,normal.y,normal.z)
+   colors.push(colors[v]*(dir?.91:1.52),0,0)
+   for(let j=0;j<4;j++){weights.push(weights[id+j]);joints.push(joints[id+j])}
+  }
+  faces.push(start,start+1,start+2)
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setIndex(faces)
+ geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
+ geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4))
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ geometry.setAttribute('normal',new T.Float32BufferAttribute([...normals,...normalData],3))
+ return bearSkins[index]={geometry,bones,inverse,details,tan}
+}
+function dressBear(mesh,restore,updates,paint){
+ const old=mesh.material
+ const hidden=new T.MeshBasicMaterial({visible:false})
+ mesh.material=hidden
+ restore.push(()=>{mesh.material=old;hidden.dispose()})
+ const keep=[]
+ for(const [i,joint] of mesh.userData.bearJoints.entries()){
+  if(joint.torso>=mesh.count)break
+  const {geometry,bones,inverse,details,tan}=bearSkin(i)
+  keep.push(...details)
+  const tone=new T.Color()
+  mesh.getColorAt(joint.torso,tone)
+  const mat=new T.MeshLambertMaterial({vertexColors:true})
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.coat={value:tone};shader.uniforms.tanFur={value:tan};shader.uniforms.grain={value:grain}
+   shader.vertexShader='varying vec3 root;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n root=position;')
+   shader.fragmentShader='uniform vec3 coat,tanFur;uniform sampler2D grain;varying vec3 root;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    vec2 hair=vec2(root.x+root.z*.59,root.y+.18*root.z);
+    vec3 fibres=texture2D(grain,hair*vec2(.12,.031)).rgb;
+    vec3 fine=texture2D(grain,hair*vec2(.33,.11)).rgb;
+    vec3 muzzle=tanFur*(1.-vColor.b*.74);
+    diffuseColor.rgb=mix(coat,muzzle,vColor.g)*vColor.r*(.35+.81*fibres.r+.54*fine.b);
+   `)
+  }
+  bearFill(mat)
+  const animal=new T.SkinnedMesh(geometry,mat),rig=bones.map(()=>new T.Bone())
+  for(const bone of rig){bone.matrixAutoUpdate=false;animal.add(bone)}
+  const skeleton=new T.Skeleton(rig,bones.map(()=>new T.Matrix4()))
+  animal.bind(skeleton,new T.Matrix4());animal.frustumCulled=false;mesh.add(animal)
+  updates.push(()=>{
+   bones.forEach((part,j)=>{
+    mesh.getMatrixAt(part,rig[j].matrix)
+    rig[j].matrix.multiply(inverse[j]);rig[j].matrixWorldNeedsUpdate=true
+   })
+  })
+  restore.push(()=>{mesh.remove(animal);mat.dispose();skeleton.dispose()})
+ }
+ const face=new T.InstancedMesh(photoSphere,paint,keep.length),m=new T.Matrix4(),c=new T.Color()
+ face.frustumCulled=false
+ keep.forEach((part,j)=>{mesh.getColorAt(part,c);face.setColorAt(j,c)})
+ mesh.add(face)
+ updates.push(()=>{
+  keep.forEach((part,j)=>{mesh.getMatrixAt(part,m);face.setMatrixAt(j,m)})
+  face.instanceMatrix.needsUpdate=true
+ })
+ restore.push(()=>{mesh.remove(face);face.dispose()})
 }

@@ -1164,7 +1164,7 @@ if(R){
    float range=length(cameraPosition.xz-base.xz);
    layer=position.z;
    bool branch=layer>.5;
-   if((branch&&range>620.)||(instanceColor.x>=14.&&range>1400.)){
+   if(branch&&range>620.){
     gl_Position=vec4(2.,2.,2.,1.);return;
    }
    if(branch){
@@ -1204,7 +1204,6 @@ if(R){
     float facing=abs(dot(right,vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x)));
     treeFade=(1.-smoothstep(300.,620.,range))*smoothstep(.24,.65,facing);
    }
-   if(tile>=14.)treeFade=1.-smoothstep(870.,1400.,range);
    mist=1.-exp(-d*d*density*density);
    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
@@ -1260,27 +1259,37 @@ if(R){
   if(!groves.has(id))groves.set(id,[])
   groves.get(id).push(tree)
  }
- // Low salal-like thickets fill gaps between the trunks. Keep taller
- // shrubs out of grassland and reserve the fine fronds for close views.
+ // Keep rooted plants off tree anchors. Small opaque 3D leaves stay
+ // fixed on slopes when the camera turns past a trunk.
  const plane=new T.PlaneGeometry(1,1)
- const pose=new T.Matrix4(),colour=new T.Color()
- for(const {anchors} of lowPlants.values()){
-  groundPlants(anchors.slice(0,320))
-  const shrubs=new T.InstancedMesh(plane,needles,anchors.length*2)
-  shrubs.count=0
-  for(const [i,[x,y,z,gap]] of anchors.entries()){
-   const size=(7+3.3*sin(x*.053+z*.026)+1.65*cos(i*4))*(1-.72*gap)
-   const angle=x*.83+z*.32
-   for(let j=0;j<=(gap<.66&&i%3!==0?1:0);j++){
-    const w=size*(j?.72:1)
-    const offset=j*.63*size
-    const slot=shrubs.count++
-    shrubs.setMatrixAt(slot,pose.makeScale(2.55*w,w,1)
-     .setPosition(x+offset*cos(angle),y-.6-j*.14*w,z+offset*sin(angle)))
-    shrubs.setColorAt(slot,colour.setRGB(gap>.42||(i+j)%5===0?15:14,.82,.83))
-   }
+ const brush=shipyard()
+ for(let i=0;i<9;i++){
+  const a=i*2.4,d=1.8+1.44*sin(i*5),h=2.64+.91*cos(i*4)
+  const stem=[d*cos(a),h,d*sin(a)]
+  brush.triangle([-.29,-1,0],[.29,-1,.15],stem,0x473c27)
+  for(let j=0;j<5;j++){
+   const b=a+j*2.4,l=1.24+.52*cos(i+j*4)
+   const leaf=(u,v,k)=>[stem[0]*(.63+j*.09)+u*cos(b)-v*sin(b),h*(.6+j*.1)+k,stem[2]*(.63+j*.09)+u*sin(b)+v*cos(b)]
+   const root=leaf(0,0,0),tip=leaf(l,0,.27+.24*cos(b)),left=leaf(.48*l,.43,.45),right=leaf(.5*l,-.37,.36)
+   brush.triangle(root,left,right,0x253e28,0x435537,0x355134)
+   brush.triangle(left,right,tip,0x425f37,0x385533,j%2?0x68814c:0x587143)
   }
-  shrubs.computeBoundingSphere();shrubs.userData.range=1500
+ }
+ const sprig=brush.mesh(),pose=new T.Matrix4(),plantScale=new V(),colour=new T.Color()
+ for(const {anchors} of lowPlants.values()){
+  const open=anchors.filter(([x,,z])=>!roots.has(cell(x,z,10)))
+  if(!open.length)continue
+  groundPlants(open.filter((_,i)=>i%3===0).slice(0,225))
+  const plants=open.filter((_,i)=>i%3!==0).slice(0,320)
+  if(!plants.length)continue
+  const shrubs=new T.InstancedMesh(sprig.geometry,sprig.material,plants.length)
+  plants.forEach(([x,y,z,gap],i)=>{
+   const a=x*.83+z*.32,k=(1.3+.48*sin(a))*(1-.45*gap)
+   pose.makeRotationY(a).scale(plantScale.set(k,k*(.84+.21*cos(i)),k)).setPosition(x,y-.33,z)
+   shrubs.setMatrixAt(i,pose)
+   shrubs.setColorAt(i,colour.setHex(i%3?0xb7c6ae:0xd1c781))
+  })
+  shrubs.computeBoundingSphere();shrubs.userData.range=1200
   sceneryTiles.push(shrubs);S.add(shrubs)
  }
  // Sample the graded top triangles so village evergreens only grow on land.
@@ -2536,7 +2545,7 @@ function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
   item.userData.lamp=level
   return item
  }
- pane([-w,front],[w,front])
+ pane([-face*w,front],[face*w,front])
  box(0,centre,z-face*depth,2*w,h,.35,dark)
  box(0,floor+.34,front,2*w,.68,.32,trim)
  box(0,ceiling-.28,front,2*w,.56,.4,trim)
@@ -2553,28 +2562,32 @@ function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
  }
  for(let i=0;i<=7;i++)box(w*(2*i/7-1),centre,front,.32,h,.42,navy)
  for(const side of [-1,1]){
-  pane([side*w,z-depth],[side*w,z+depth])
+  pane([side*w,z+side*depth],[side*w,z-side*depth])
   for(let i=0;i<4;i++)box(side*w,centre,z+depth*(i*.5-1),.36,h,.32,navy)
   box(side*w,floor+.35,z,.33,.7,2*depth,trim)
   box(side*w,ceiling-.27,z,.36,.54,2*depth,trim)
   lit(side*w*.5,ceiling-.26,z,w*.74,.19,.69,0xffcc89,4)
-  lit(side*w*.48,centre,z-face*(depth-.3),w*.88,h*.84,.18,0x674534)
-  for(let i=1;i<=4;i++){
-   const u=side*w*i/5
-   box(u,centre,z-face*(depth-.45),.21,h,.3,trim)
-   lit(u,ceiling-.59,front-face*.9,2.3,.5,.32,0x123449)
-   lit(u,ceiling-.59,front-face*.7,1.53,.14,.08,i%2?0x67c7b9:0xffb361,4)
-  }
+  lit(side*w*.5,centre,z-face*(depth-.31),w-.2,h*.86,.14,0x695441)
  }
- // Glazed chart cabinet and a bank of radio repeaters on the aft bulkhead.
- const back=z-face*(depth-.82)
- box(w*.28,centre,back,5.9,3.7,.3,dark)
- lit(w*.28,centre,back+face*.18,5.55,3.34,.1,0x276376)
- for(let j=-2;j<=2;j++){
-  lit(w*.28+j*.85,centre+.49*sin(j*1.6),back+face*.25,.96,.14,.08,0x85cdb8,4).rotation.z=cos(j*1.6)*.6
-  lit(-w*.48,centre+j*.56,back,3,.36,.41,0x142a3a)
-  lit(-w*.48-.76,centre+j*.56,back+face*.24,.94,.15,.1,0x75d6b0,5)
+ const back=z-face*(depth-.85)
+ // A chart table under a framed coastal chart, radio rack and companionway.
+ box(.39*w,centre,back,7.2,3.36,.27,trim)
+ lit(.39*w,centre,back+face*.19,6.84,3.05,.08,0xb8cfc5)
+ for(let i=0;i<8;i++){
+  lit(.39*w-2.71+i*.76,centre+.7*sin(i*1.51),back+face*.27,.83,.42+.44*cos(i)**2,.07,0x768962).rotation.z=.51*sin(i)
  }
+ box(.39*w,floor+1,back+face*1.21,8.3,2,2.6,0x72553a)
+ lit(.39*w,floor+2.1,back+face*1.21,8.5,.18,2.8,0xc6b797)
+ box(-w*.61,centre,back,4.3,h*.81,.46,trim)
+ for(let j=0;j<3;j++){
+  const y=floor+1.35+j*1.23
+  box(-w*.61,y,back+face*.31,3.92,.98,.41,dark)
+  lit(-w*.61-.55,y,back+face*.56,1.64,.46,.11,j===1?0xe29c54:0x54b7aa,4)
+  box(-w*.61+1.16,y,back+face*.6,.44,.45,.28,steel)
+ }
+ box(-1,centre,back,4.4,h,.38,0xc3bba3)
+ box(-1,centre+.66,back+face*.24,2.93,1.96,.19,0x1e3642)
+ box(.5,centre-.81,back+face*.32,.69,.14,.28,steel)
  const seatY=floor+(h<5.6?.94:1.12)
  for(const side of [-1,1]){
   const wing=side===1
@@ -2590,13 +2603,24 @@ function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
  const consoleZ=front-face*2.2
  box(0,floor+1,consoleZ,w*1.73,2,2.3,dark)
  box(0,floor+2.04,consoleZ,w*1.77,.19,2.52,steel)
- for(let j=-3;j<=3;j++){
-  const x=j*w*.236
-  box(x,floor+2.45,consoleZ,3.3,.95,.51,navy)
-  lit(x,floor+2.45,consoleZ-face*.29,2.98,.76,.08,0x219397,4)
-  lit(x,floor+1.77,consoleZ+face*1.17,2.83,.13,.07,0x328a93,4)
-  for(let k=-1;k<=1;k++)lit(x+k*.69,floor+2.63,consoleZ+face*.28,.38,.16,.08,k?0x51cbb3:0xf2a557,5)
+ // Offset radar and plotter leave a clear view over the central controls.
+ const panel=consoleZ-face*.37
+ for(const side of [-1,1]){
+  const x=side*w*.31
+  box(x,floor+2.76,consoleZ,5.1,1.73,.55,navy)
+  lit(x,floor+2.76,panel,4.66,1.42,.16,side<0?0x064640:0x246185,4)
+  if(side<0){
+   for(let j=0;j<12;j++){
+    const a=j*PI/6
+    lit(x+.62*cos(a),floor+2.76+.61*sin(a),panel-face*.11,.32,.085,.05,0x84d9ad,4).rotation.z=a+PI/2
+   }
+   lit(x+.19,floor+2.99,panel-face*.15,.6,.092,.08,0x96edab,4).rotation.z=.79
+  }else for(let j=0;j<4;j++)lit(x+j-.51,floor+2.73+.31*cos(j*2),panel-face*.14,.93,.49,.09,0xa9b585,4).rotation.z=.32*j
+  box(side*1.17,floor+2.42,consoleZ,.17,.78,.18,steel).rotation.x=-face*.27
+  box(side*1.17,floor+2.84,consoleZ-face*.1,.44,.29,.62,side<0?0x964532:dark)
  }
+ box(0,ceiling-.46,front-face*1.21,5.75,.91,1.32,trim)
+ lit(0,ceiling-.47,front-face*1.94,4,.39,.19,0x7db4a9,4)
  box(w-1.29,floor+1.07,front-face*4.6,1.87,2.14,6.8,dark)
  lit(w-.32,floor+2.2,front-face*4.6,.21,.16,6.8,0x4caea7,4)
 }
@@ -2624,7 +2648,8 @@ function loungeBay(x,z,side,endBay,j,width){
  }
  const pane=(u,y)=>endBay?[x+u,y,z+side*.06]:[x+side*.06,y,z+u]
  const a=pane(-width/2,32.15),b=pane(width/2,32.15),c=pane(width/2,36.85),d=pane(-width/2,36.85)
- paneVertices.push(...a,...b,...c,...a,...c,...d)
+ if(endBay?side>0:side<0)paneVertices.push(...a,...b,...c,...a,...c,...d)
+ else paneVertices.push(...a,...c,...b,...a,...d,...c)
  detail(0,34.5,.08,.135,4.7,.24,0x385465)
  detail(0,34.5,3.78,width,4.7,.38,glass)
  detail(0,36.48,1.95,width,.21,.42,0xffe3aa)
@@ -2814,16 +2839,8 @@ function loadDeck(indices){
   loadedLanes[lane].geometry=laneCache.get(index)
  })
 }
-// Recessed helm and instrument panels below the forward windows.
-box(0,49.5,-77,42,1.5,4,navy)
-for(let j=-2;j<=2;j++){
- box(j*4,50.55,-76,3.6,1.1,1,glass)
- box(j*4,50.6,-75.48,3,.7,.06,0x178899)
- for(let i=-1;i<=1;i++)box(j*4+i,50.14,-75.4,.25,.12,.1,i?green:red)
-}
-for(let j=-2;j<=2;j++)for(let i=-3;i<=3;i++){
- box(j*4+i*.34,50.68,-75.44,.18,.07+rand()*.32,.03,0x97f8cf)
-}
+// Preserve the seeded scenery sequence after retiring the old duplicate helm.
+for(let i=0;i<35;i++)rand()
 // Small groups on the open promenade. Keep the rails clear and bake
 // each pose into the existing ferry batch, including the sister ships.
 passenger(-13,64,.64,6.4,0xe5552e,0xb57951,0x271e21,1,true)
@@ -3126,7 +3143,7 @@ function fitGlazing(boat,paneVertices){
  panes.setAttribute('position',new T.Float32BufferAttribute(paneVertices,3))
  panes.computeVertexNormals()
  const glazing=new T.ShaderMaterial({
-  transparent:true,depthWrite:false,side:T.DoubleSide,
+  transparent:true,depthWrite:false,side:T.FrontSide,
   uniforms:{night:weather.night,dusk:weather.dusk},
   vertexShader:`
    varying vec3 sight,plane;
@@ -3144,16 +3161,19 @@ function fitGlazing(boat,paneVertices){
     vec3 ray=reflect(-eye,normalize(plane))*mat3(viewMatrix);
     float sky=smoothstep(-.13,.24,ray.y);
     vec3 tint=mix(vec3(.018,.071,.094),mix(vec3(.34,.54,.65),vec3(.76,.48,.35),dusk),sky);
-    tint+=vec3(.13,.18,.2)*smoothstep(.94,1.,cos(17.*ray.y+3.*ray.x));
-    float gleam=pow(.5+.5*cos(15.*(ray.x+ray.z+.34*ray.y)),22.);
-    tint+=vec3(.16,.21,.24)*gleam;
-    gl_FragColor=vec4(tint*(1.-night*.87),.32+.12*sky+.36*grazing-.1*night);
+    // A broad sky gradient avoids flickering specular stripes. Gently
+    // mask subpixel console lights at chase-camera distances.
+    float farGlass=smoothstep(85.,320.,length(sight));
+    tint+=vec3(.047,.061,.072)*(1.-smoothstep(.0,.22,abs(ray.y)));
+    float opacity=.29+.12*sky+.31*grazing-.1*night;
+    gl_FragColor=vec4(tint*(1.-night*.87),mix(opacity,.79-night*.17,farGlass));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`
  })
- glazing.forceSinglePass=true
- boat.add(new T.Mesh(panes,glazing))
+ const windows=new T.Mesh(panes,glazing)
+ windows.renderOrder=1
+ boat.add(windows)
 }
 loadDeck([0,1,2,3])
 // A cloth panel fixed to the aft mast. The shared material follows the
@@ -3265,7 +3285,7 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
  uniforms:{...weather,...seaUniforms,grain:{value:grain},clock:{value:0},crossCount:{value:0},
   crossPose:{value:Array.from({length:3},()=>new T.Vector4())},
   crossScale:{value:Array.from({length:3},()=>new T.Vector4())}},
- vertexShader:swellShader+`attribute vec4 profile;
+ vertexShader:washGLSL+swellShader+`attribute vec4 profile;
  uniform float clock;
  varying vec4 flow;varying vec2 world;
  void main(){
@@ -3275,7 +3295,11 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
   float edge=16.+14.*(1.-exp(-run*.045))+.207*run;
   float crest=1.-smoothstep(0.,9.,abs(abs(profile.x)-edge));
   float lift=profile.w*curl*crest*(3.1+.72*sin(run*.17-clock*4.+sign(profile.x)));
-  gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(0.,surfaceAt(world).z+lift,0.),1.);
+  // Follow the displaced sea behind the stern, including the spreading
+  // pressure wave. Otherwise its crest cuts a dark arc through the foam.
+  float swell=surfaceAt(world).z;
+  float wash=distance(world,seaCentre)<1230.?passingWash(world):0.;
+  gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(0.,swell+1.44*wash+lift,0.),1.);
  }`,
  fragmentShader:`uniform sampler2D grain;uniform float clock,dusk,rainfall,mistLevel,night,bloom;
  uniform int crossCount;
@@ -3348,7 +3372,7 @@ function updateWake(dx,dz){
   let width=65+(d+210)*.26
   for(let j=0;j<wakeCols;j++){
    let offset=(2*j/(wakeCols-1)-1)*width
-   vertices.setXYZ(i,p.x-p.dz*offset,.42,p.z+p.dx*offset)
+   vertices.setXYZ(i,p.x-p.dz*offset,.68,p.z+p.dx*offset)
    profile.setXYZW(i,offset,d,t-p.t,p.intensity)
    i++
   }
@@ -3711,7 +3735,7 @@ function railEye(aim,out){
 function visibleFromFerry(aim){
  return clearTerrain(railEye(aim,railPoint),aim)&&clearTerrain(C.position,aim)
 }
-const subjectHeights={'Dive boat':12,'Crab boat':16,'Sailing regatta':28,'Cruise ship':46.5,'Container ship':38,Catamaran:31,Ferry:32,Sailboat:28,Paddleboarders:5,Kayak:5,Motorboat:9,Superyacht:18,'Fishing boat':15,'Vintage schooner':39,'Tug and log boom':16,Swimmers:2}
+const subjectHeights={'Sailing regatta':28,'Cruise ship':46.5,'Container ship':38,Catamaran:31,Ferry:32,Sailboat:28,Paddleboarders:5,Kayak:5,Motorboat:9,Superyacht:18,'Fishing boat':15,'Vintage schooner':39,'Tug and log boom':16,Swimmers:2}
 function subjectHeight(actor,p){
  if(actor.eye!==undefined)return p.y+actor.eye
  if(actor===patrolShip)return p.y+32
@@ -5509,7 +5533,8 @@ function surface(kind,crossing=false){
    const pace=feeding?0:swimSpeed
    // Offset rows along the direction of travel. Compensate for staggered
    // surfacing so a late swimmer stays alongside its neighbours.
-   const delay=hunt||twins?0:lesson?i*1.5:pair?i*.82:large?i*.37%1.57:i*(dolphins?.29:.11)
+   const replyLag=twins&&i===1?1.55+.86*Math.random():0
+   const delay=hunt?0:twins?replyLag:lesson?i*1.5:pair?i*.82:large?i*.37%1.57:i*(dolphins?.29:.11)
    let across=index*(dolphins?25:36),along=dolphins?-side*index*20:0
    if(large){
     across+=(row%2?6:-6)
@@ -5525,7 +5550,7 @@ function surface(kind,crossing=false){
    const length=whale?(calf?24:42):kind==='orca'?24:23
    pod.push({body,kind,heading,start:t+delay,u:u+across*cos(heading)+along*sin(heading),v:v+across*sin(heading)-along*cos(heading),
     vx:pace*sin(heading),vz:-pace*cos(heading),length,width:length*.36,
-    pair,calf,energy,echo,ride,side,net:feeding?bubbleNet:null,circling:hunt,orbit:2*PI*i/count,radius:62+9*(i%2),lead:i===0,
+    pair,calf,energy,echo,replyLag,ride,side,net:feeding?bubbleNet:null,circling:hunt,orbit:2*PI*i/count,radius:62+9*(i%2),lead:i===0,
     breach:feeding||echo||!hunt&&!crossing&&!dolphins&&i===0&&(twins||lesson||Math.random()<.7),
     splash:dolphins||echo||(!hunt&&!crossing&&i===0)?breachSpray(kind):null})
   }
@@ -5771,40 +5796,51 @@ function shoreAnimal(big){
    }
   }else{
    for(let i of [0,1]){
-    let k=i?.60:1,a=i?-15:7
+    let k=i?.60:1,a=i?-18:7
     const torso=count()
-    add(a,3+8*k,0,12*k,7*k,6*k,fur)
-    add(a-6*k,3+9*k,0,6.82*k,7.14*k,6.1*k,fur)
-    add(a+8*k,3+11*k,0,6*k,4.8*k,4.9*k,fur,-.22)
-    add(a+6*k,3+12*k,0,6*k,5*k,6*k,fur)
+    // Long back, high rump and a narrower, sloping neck. Keep the
+    // youngster rounder through the belly and forehead.
+    add(a,3+12.05*k,0,10.54*k,(i?6.44:5.53)*k,4.94*k,fur,-.085)
+    add(a-6.3*k,3+12.56*k,0,5.84*k,6.42*k,5.09*k,fur,.08)
+    add(a+5.74*k,3+11.26*k,0,5.03*k,5.81*k,4.83*k,fur,-.17)
+    add(a+9.47*k,3+12.15*k,.35*k,5.48*k,4.04*k,3.82*k,fur,-.08)
+    add(a-11.39*k,3+11.31*k,0,.96*k,.94*k,.95*k,fur)
     const head=count()
-    add(a+12*k,3+11*k,1*k,4.6*k,4.6*k,4.65*k,fur)
-    add(a+15.3*k,3+10.4*k,3*k,3.05*k,2.32*k,2.52*k,0x896347)
-    add(a+16.1*k,3+9*k,3.48*k,2.08*k,.92*k,1.84*k,0x3b2921)
-    add(a+16.3*k,3+9.94*k,3.6*k,2.46*k,1.4*k,2.04*k,0xb58962)
-    add(a+18.35*k,3+10.5*k,4.3*k,1.15*k,.91*k,1.17*k,0x120f0f)
-    // Use the nose direction as the centreline for both sides of the face.
+    const skull=(i?.95:.813)*k,headY=3+12.72*k
     const length=Math.hypot(6.35,3.3),fx=6.35/length,fz=3.3/length
-    function feature(forward,side,y,w,h,d,color){
-     add(a+(12+forward*fx-side*fz)*k,3+(11+y)*k,(1+forward*fz+side*fx)*k,w*k,h*k,d*k,color)
+    function feature(forward,side,y,w,h,d,color,roll=0){
+     add(a+13.24*k+(forward*fx-side*fz)*skull,headY+(y-.17*forward)*skull,k+(forward*fz+side*fx)*skull,w*skull,h*skull,d*skull,color,roll-.12)
+    }
+    feature(0,0,0,4.45,i?4.28:3.88,4.04,fur)
+    feature(3.62,0,-.74,2.73,1.94,2.19,0x705343,-.26)
+    feature(4.95,0,-2.03,1.92,.73,1.48,0x291c17,-.06)
+    feature(5.25,0,-.99,2.01,1.26,1.67,0x956f50,-.13)
+    feature(7,0,-.68,1.02,.77,1.11,0x1d1919)
+    feature(2.46,0,.16,2.32,1.68,2.08,fur,-.35)
+    for(const side of [-1,1]){
+     feature(2.68,side*2.05,1.54,1.31,.68,1.23,fur,-.19)
+     feature(7.8,side*.45,-.69,.27,.25,.31,0x060508)
+     feature(7.54,side*.29,-.17,.15,.055,.21,0x554943)
+     feature(5.2,side*1.22,-1.19,1.32,.74,.73,0x846044,-.13)
+     for(let j=0;j<4;j++)feature(4.61+j*.34,side*(1.92-.08*j),-1.15+.18*sin(j*4),.079,.068,.08,0x432f25)
     }
     const eyes=count()
     for(const side of [-1,1]){
-     feature(3.67,side*2.32,1.42,.55,.49,.55,0x39271e)
-     feature(3.76,side*2.38,1.42,.495,.427,.495,0x100d0c)
-     feature(4.18,side*2.54,1.56,.109,.101,.109,0xfff5dd)
+     feature(3.71,side*2.33,1.03,.62,.53,.58,0x39271e)
+     feature(3.93,side*2.45,1.03,.462,.404,.434,0x100d0c)
+     feature(4.29,side*2.61,1.17,.099,.093,.099,0xfff5dd)
     }
     for(const side of [-1,1]){
-     feature(-.68,side*3.02,3.84,1.52,1.72,1.48,fur)
-     feature(.45,side*3.02,3.98,.74,1.02,.74,0x58413a)
+     feature(-.86,side*2.68,3.83,1.12,1.95,1.16,fur)
+     feature(.08,side*2.68,4.12,.52,1.22,.7,0x41302b)
     }
-    joints.push({torso,head,eyes,end:count(),pivot:new V(a+9*k,3+11*k,0),k})
+    joints.push({torso,head,eyes,end:count(),pivot:new V(a+9*k,headY,0),k})
     for(let s of [-1,1]){
      for(let j of [-1,1]){
-      let step=j*s*1.4
-      add(a+s*7*k,3+5*k,j*3*k,2.6*k,5*k,2.4*k,fur)
-      add(a+(s*7+step*.5)*k,2.5+2.5*k,j*3*k,1.86*k,3.8*k,1.79*k,fur,step*.19)
-      add(a+(s*7+step+1)*k,2.65,j*3*k,2.45*k,1.45*k,1.84*k,0x1e1c1c)
+      const step=j*s*1.44,hip=a+s*6.88*k
+      add(hip+.24*step*k,3+8.04*k,j*2.74*k,(s<0?3.39:2.68)*k,6.75*k,2.35*k,fur,-s*.09)
+      add(hip+step*.79*k,2.55+3.72*k,j*2.88*k,1.74*k,4.64*k,1.53*k,fur,-step*.1)
+      add(hip+(step+.69)*k,1.32+1.45*k,j*2.88*k,2.36*k,1.36*k,1.66*k,0x1e1c1c)
      }
     }
    }
@@ -5832,6 +5868,7 @@ function lookoutSite(big,a,b,legIndex,trip){
  mesh.visible=false
  return {body:mesh,origin:mesh.position.clone(),kind:big?'Bigfoot?!':'Black bears',big,seen:false}
 }
+const bearCoats=[0x292427,0x302726,0x282528,0x382b24]
 const bears=R?[lookoutSite(false,-4262,10965,1,sailings[0]),lookoutSite(false,2626,-6918,15,sailings[4])]:[]
 const legends=R?[[-6170,5894,4],[-4464,10248,2],[-268,-3396,9],[-147,-6687,11],[1489,-6801,13]]
  .map(([a,b,i],j)=>lookoutSite(true,a,b,i,sailings[j])):[]
@@ -5894,11 +5931,6 @@ const lanes=[
  ['Tug and log boom',7200,-13100,0,34,-2230,2490],
  ['Vintage schooner',-1150,5800,PI,31,-1800,860],
  ['Vintage schooner',11600,-17400,PI,36,-2100,2100],
- // Surveyed stations outside the marked route and through traffic.
- ['Dive boat',-4600,9620,1.35,1,0,0],
- ['Crab boat',-5280,7800,.9,1,0,0],
- ['Dive boat',1160,-2020,.37,1,0,0],
- ['Crab boat',-2340,5300,1.94,1,0,0],
  ...Array.from({length:4},(_,i)=>raceLane(i,false)),
  ['Container ship',9600,-15700,PI/4,68,-2910,2910],
  ['Cruise ship',13700,-19500,PI*1.25,73,-2910,2910],
@@ -5941,10 +5973,9 @@ function deckCrew(sail,role='',surface){
   [-12,10,-102,2.56,navy,0xf57520,0xbe8257,0xffbc2e,'watch'],
   [13.6,10,-119,-.6,0xe4a627,0xff6821,0x955839,white,'strap']
  ])
- if(role==='fishing'||role==='crab')return crewRig([
+ if(role==='fishing')return crewRig([
   [-6,8,6,.92,0xe4aa26,0xf47419,0xba7952,navy,'strap'],
-  role==='crab'?[6,8,32,-1.6,0xf9a433,0xd75b24,0xba825e,navy,'haul']:
-   [5,8,30,-2.67,navy,0xe7661f,0xebac79,0xfbb935,'haul']
+  [5,8,30,-2.67,navy,0xe7661f,0xebac79,0xfbb935,'haul']
  ],surface)
  if(role==='yacht')return crewRig([
   [8,11,62,-2.2,white,0x41789b,0x985635,white,'watch'],
@@ -6630,22 +6661,19 @@ function createCraft([kind,u,v,bearing,cruise,start,end,path,model]){
  const tug=kind==='Tug and log boom',schooner=kind==='Vintage schooner'
  const patrol=kind==='Navy frigate'
  const special={'Cruise ship':[224,36],'Container ship':[206,34],Catamaran:[42,15]}[kind]
- const station=kind==='Dive boat'||kind==='Crab boat'
  const racer=kind==='Sailing regatta'?cruise-32:-1
  let body
- if(kind==='Dive boat')body=diveCharter()
- else if(kind==='Crab boat')body=crabber()
- else if(racer>=0)body=smallCraft(true,racer)
+ if(racer>=0)body=smallCraft(true,racer)
  else if(special)body=passageShip(kind)
  else body=patrol?patrolFrigate():tug?tugAndBoom():schooner?tallShip():ferry?buildFerry(model):kind==='Paddleboarders'?boardGroup():kind==='Kayak'?kayak():yacht||fishing?coastalVessel(yacht):smallCraft(kind==='Sailboat')
  if(fishing)fishingGear(body)
- let length=station?(kind==='Dive boat'?46:41):special?special[0]:patrol?118:tug?167:schooner?85:ferry?ferryTypes[model].length:yacht?82:fishing?41:kind==='Paddleboarders'?19:kind==='Kayak'?18:30
- let width=station?(kind==='Dive boat'?13:23):special?special[1]:patrol?18:tug?25:schooner?16:ferry?ferryTypes[model].width:yacht?16:fishing?13:kind==='Paddleboarders'?14:kind==='Kayak'?4:10
+ let length=special?special[0]:patrol?118:tug?167:schooner?85:ferry?ferryTypes[model].length:yacht?82:fishing?41:kind==='Paddleboarders'?19:kind==='Kayak'?18:30
+ let width=special?special[1]:patrol?18:tug?25:schooner?16:ferry?ferryTypes[model].width:yacht?16:fishing?13:kind==='Paddleboarders'?14:kind==='Kayak'?4:10
  S.add(body)
  const wake=craftWake(kind,tug,length,width)
  S.add(wake)
  const crew=body.children.find(child=>child.name==='Crew')
- return {kind,body,crew,path,racer,station,swimmers:yacht?swimParty():null,wake,u,v,bearing,cruise,start,end,started:false,pace:0,q:start,heading:0,length,width}
+ return {kind,body,crew,path,racer,swimmers:yacht?swimParty():null,wake,u,v,bearing,cruise,start,end,started:false,pace:0,q:start,heading:0,length,width}
 }
 const traffic=R?lanes.map(createCraft):[]
 // The patrol follows an inner circuit in the Strait, independent of the
@@ -6880,10 +6908,6 @@ function navigationLights(){
    else if(s.kind==='Container ship')running(body,33.54,73,98.5,197,27,91,115)
    else if(s.kind==='Vintage schooner')running(body,13,10,-22,48,14)
    else if(s.kind==='Tug and log boom')running(body,12,31,-135,161,3,48)
-   else if(s.station){
-    body.updateWorldMatrix(true,false)
-    lamp(body,0,s.kind==='Dive boat'?31:35,s.kind==='Dive boat'?8:-10,white)
-   }
    else if(s.kind==='Sailboat'||s.kind==='Sailing regatta')running(body,9.35,9.53,-2,24,8)
    else if(s.kind==='Motorboat')running(body,6.3,13,-5,25,7,18,4)
    else if(s.kind==='Fishing boat')running(body,11,20,-19,37,11,35.4,-9)
@@ -7181,7 +7205,6 @@ function arrangeTraffic(){
   order.forEach((ship,i)=>assignments.set(ship,lanes[traffic.indexOf(pool[i])]))
  }
  const outer=varied('regatta',[false,true]),raceStart=Math.random()*220
- const banks=varied('stations',[0,1,2])
  availableNames=shuffled(namePool)
  for(let [i,ship] of traffic.entries()){
   nameCraft(ship)
@@ -7196,13 +7219,6 @@ function arrangeTraffic(){
   // Keep idle starting positions out of the Strait ferry circuit
   // and the small-boat crossing west of the Swartz Bay approach.
   if(ship.kind==='Tug and log boom'&&v<0)q=start+Math.random()*450
-  if(ship.station){
-   if(v===9620)u-=banks*80
-   if(v===-2020)v-=banks*80
-   if(v===7800&&banks){u=-5360;v=7560+banks*80}
-   if(v===5300){u+=banks*80;v-=banks*80}
-   bearing+=Math.random()*.8-.4
-  }
   if(ship.racer>=0){q=start+raceStart+Math.random()*95;cruise=pace}
   if(ship.swimmers)q=(v>0?-160:310)+Math.random()*110
   Object.assign(ship,{u,v,bearing,path:lane[7],cruise,first:start,start:q,q,end,started:false,pace:0,waiting:false,rate:1,yielding:false})
@@ -7334,7 +7350,7 @@ function advanceFleet(dt){
 function moveTraffic(dt){
  if(!mission&&dt)localBoats()
  for(const ship of traffic){
-  if(!ship.station&&!ship.swimmers&&!opening&&!intro&&(logbook.started||throttle)&&
+  if(!ship.swimmers&&!opening&&!intro&&(logbook.started||throttle)&&
      (ship.path||Math.hypot(ship.u-x,ship.v-z)<3500))ship.started=true
  }
  advanceFleet(dt)
@@ -8421,7 +8437,7 @@ function arrangeWildlife(){
  for(const bear of bears){
   const body=bear.body
   if(!body.userData.bearJoints)continue
-  const colour=new T.Color(),coat=new T.Color([0x292427,0x392b25,0x332f2d,0x432e21][Math.floor(Math.random()*4)])
+  const colour=new T.Color(),coat=new T.Color(bearCoats[Math.floor(Math.random()*bearCoats.length)])
   const original=body.userData.baseCoat??=body.instanceColor.array.slice()
   for(let i=3;i<body.count;i++)if(colour.fromArray(original,i*3).getHex()===0x292427)body.setColorAt(i,coat)
   body.instanceColor.needsUpdate=true
@@ -8546,7 +8562,7 @@ function showLookout(){
     if(d<1100&&(p.x-x)*sin(yaw)-(p.z-z)*cos(yaw)>0)cues.push({ship,d})
    }
    for(let ship of traffic){
-    if(!['Dive boat','Crab boat','Sailing regatta','Cruise ship','Container ship','Catamaran','Fishing boat','Superyacht','Vintage schooner','Tug and log boom','Ferry','Navy frigate'].includes(ship.kind)||!ship.body.visible)continue
+    if(!['Sailing regatta','Cruise ship','Container ship','Catamaran','Fishing boat','Superyacht','Vintage schooner','Tug and log boom','Ferry','Navy frigate'].includes(ship.kind)||!ship.body.visible)continue
     let dx=ship.body.position.x-x,dz=ship.body.position.z-z,d=hullToPoint(dx,dz,yaw)
     if(d<(ship===patrolShip||ship.kind==='Ferry'?1940:1240)&&dx*sin(yaw)-dz*cos(yaw)>0){
      cues.push({ship,d})
@@ -8644,7 +8660,7 @@ function freshPace(){
 }
 // Anchor the schedule to getting underway, even after a long wait at the berth.
 function beginEncounters(p){
- const lead=t+22+Math.random()*9
+ const lead=t+max(0,10-logbook.elapsed)
  const airFirst=Math.random()<.35
  p.due=lead+(airFirst?27:0)
  p.flightAfter=lead+(airFirst?0:29)
@@ -8703,9 +8719,10 @@ function scheduleEncounter(){
  if(t<p.breather||t<p.rest)return
  const airDue=!p.flights||(!mission||leg>=3)&&p.nextAnimal>0&&(p.flights===1||!short)
  const nextAir=min(airDue?p.flightAfter:Infinity,p.patrolAfter)
- const seaDue=(!mission||leg>=2)&&t>=p.due
- if(t>=nextAir&&(!seaDue||nextAir<p.due||t>nextAir+10)){
-  flight=nextAir===p.patrolAfter?guard:plane
+ const first=!p.flights&&!p.nextAnimal
+ const seaDue=(first||!mission||leg>=2)&&t>=p.due
+ function flyPast(aircraft){
+  flight=aircraft
   flyBy(true)
   if(flight.body.visible){
    if(flight===guard)p.patrolAfter=t+155+Math.random()*60
@@ -8713,6 +8730,9 @@ function scheduleEncounter(){
    p.due=max(p.due,t+25)
    p.occupied=true
   }
+ }
+ if(t>=nextAir&&(!seaDue||nextAir<p.due||t>nextAir+10)){
+  flyPast(nextAir===p.patrolAfter?guard:plane)
   return
  }
  if(!seaDue)return
@@ -8721,7 +8741,7 @@ function scheduleEncounter(){
  let late=t-p.due>6,storm=weather.rainfall.value>.5
  p.pending??=localSpecies(p)
  const kind=p.pending
- let crossing=quiet&&!late&&!storm&&kind!=='dolphin'&&t>=p.challengeAfter&&(speed<24||difficulty===difficultyLevels.challenging)&&(!mission||z>0||x>4200)
+ let crossing=!first&&quiet&&!late&&!storm&&kind!=='dolphin'&&t>=p.challengeAfter&&(speed<24||difficulty===difficultyLevels.challenging)&&(!mission||z>0||x>4200)
  if(quiet&&p.last==='animal'&&p.nextAnimal>=2+2*logbook.events&&startIncident()){
   p.last='incident';p.occupied=true;p.due=t+difficulty.interval+5;return
  }
@@ -8734,7 +8754,11 @@ function scheduleEncounter(){
   p.lastSpecies=kind;p.pending=null
   p.last='animal';p.nextAnimal++
   if(crossing)p.challengeAfter=t+difficulty.crossing
- }else return
+ }else{
+  // Tight channels may have no clear stretch for a pod before buoy one.
+  if(first)flyPast(plane)
+  return
+ }
  p.occupied=true
  // Leave a clear gap after longer passes too.
  const lull=!short&&p.nextAnimal>=2&&!p.lull&&Math.random()<.24
@@ -9792,6 +9816,7 @@ function prepareViewfinder(){
   })
  }
  queue(water,false);queue(foam,false)
+ tasks.push(()=>bearSkin(0),()=>bearSkin(1))
  tasks.push(()=>R.compile(photoPass().print,C))
  const bearPaint=portraitMaterial(3),fishingPaint=portraitMaterial(0)
  const fur=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
@@ -10148,7 +10173,7 @@ function guardHairs(body,big,otter=false,first=0,end=body.count){
  let vertices=[],colors=[],normals=[],m=new T.Matrix4(),color=new T.Color()
  for(let i=first;i<end;i++){
   body.getMatrixAt(i,m);body.getColorAt(i,color)
-  if(otter?![0x51392f,0xb49b76,0xead4ae,0x796044,0xbc9972,0xedd6af,0x785339].includes(color.getHex()):big?color.r<.44:color.getHex()!==0x292427)continue
+  if(otter?![0x51392f,0xb49b76,0xead4ae,0x796044,0xbc9972,0xedd6af,0x785339].includes(color.getHex()):big?color.r<.44:!bearCoats.includes(color.getHex()))continue
   let scale=new V().setFromMatrixScale(m),area=scale.x*scale.y+scale.x*scale.z+scale.y*scale.z
   let normalMatrix=new T.Matrix3().getNormalMatrix(m)
   for(let j=0;j<area*(otter?86:big?36:17);j++){
@@ -10157,14 +10182,14 @@ function guardHairs(body,big,otter=false,first=0,end=body.count){
    root.applyMatrix4(m)
    if(big&&root.y>28&&root.y<32.8&&root.z>4.5&&abs(root.x)<2.45)continue
    const fluffy=otter==='pup'
-   let length=(fluffy?.36:otter?.23:big?1.5:.69)*(.31+noise())*min(1,scale.x*.61)
-   let across=new V(normal.z,0,-normal.x).normalize().multiplyScalar((.055+noise()*.11)*(otter?.38:1))
+   let length=(fluffy?.36:otter?.23:big?1.5:.85)*(.31+noise())*min(1,scale.x*.61)
+   let across=new V(normal.z,0,-normal.x).normalize().multiplyScalar((.055+noise()*.11)*(otter?.38:big?1:.72))
    let tip=root.clone().addScaledVector(normal,length*(fluffy?.88:otter?.58:.38))
    tip.y-=length*(fluffy?.41:1);tip.x+=length*(sin(root.x*1.6+root.y*.6)*.12+noise()*.21-.105)
    let shade=otter?.85+.28*noise():(.56+.48*noise())*(1+.24*normal.y)
    for(let side of [-1,1,0]){
     let p=side?root.clone().addScaledVector(across,side):tip
-    let f=shade*(otter?1:side===0?1.23:.82)
+    let f=shade*(otter?1:side===0?1.54:.84)
     vertices.push(p.x,p.y,p.z);colors.push(color.r*f,color.g*f,color.b*f)
     normals.push(normal.x,normal.y,normal.z)
    }
@@ -10493,27 +10518,23 @@ function dressSubject({actor,name},restore,updates){
  if(actor.kind==='Fishing bear'){
   const animal=body.children.find(c=>c.isInstancedMesh)
   const portrait=portraitMaterial(0)
-  change(animal,'material',portrait);restore.push(()=>portrait.dispose())
-  const coat=guardHairs(animal,false,false,3,animal.userData.bearJoints[0].end)
-  attach(animal,coat);restore.push(()=>{coat.geometry.dispose();coat.material.dispose()})
+  dressBear(animal,restore,updates,portrait)
+  restore.push(()=>portrait.dispose())
   bearKey.direction.value.subVectors(C.position,body.position).normalize()
   bearKey.colour.value.setHex(0xffe6cf).multiplyScalar(1.84)
-  bearFill(portrait);bearFill(coat.material)
+  bearFill(portrait)
  }
  if(coastScenes.includes(actor))return
  const dark=0x192735,ink=0x121921
  if(actor.big!==undefined){
-  let portrait=portraitMaterial(3)
+  let portrait=portraitMaterial(actor.big?3:0)
   change(body,'material',portrait);restore.push(()=>portrait.dispose())
   if(actor.big)attach(body,guardHairs(body,true))
   else{
    const joints=body.userData.bearJoints
+   dressBear(body,restore,updates,portrait)
    bearGrass(body,restore,updates)
-   joints.forEach(({torso,head,end},j)=>{
-    bearPaws(body,joints[j],fittings,follow)
-    fur(body,torso,head);fur(body,head,end)
-    for(let foot=end;foot<end+12;foot+=3)fur(body,foot,foot+3)
-   })
+   for(const joint of joints)bearPaws(body,joint,fittings,follow)
    const turn=Math.atan2(C.position.x-body.position.x,C.position.z-body.position.z)
    bearKey.direction.value.set(sin(turn+.95),.76,cos(turn+.95)).normalize()
    bearKey.colour.value.setHex(0xffefd7).multiplyScalar(1.85)
@@ -10529,7 +10550,9 @@ function dressSubject({actor,name},restore,updates){
      add(s*.514,.91,-5.67,.04,.056,.105,0x824613)
      continue
     }
-    add(s*1.16,.98,-4.46,.072,.17,.17,ink)
+    add(s*1.16,.98,-4.46,.072,.17,.17,0xe6bc60)
+    add(s*.24,.16,-6.35,.081,.13,.24,0xc55326)
+    add(s*.42,.32,-5.77,.062,.046,.61,0x7f582c)
     add(s*1.22,.98,-4.46,.05,.092,.1,ink)
     add(s*1.26,1.03,-4.49,.02,.031,.029,white)
     add(s*.34,.54,-5.98,.082,.063,.17,0x8d511b)
@@ -10541,7 +10564,7 @@ function dressSubject({actor,name},restore,updates){
   const family=[actor,...pod.filter(p=>p!==actor&&p.body.visible&&!p.dove)].slice(0,4)
   for(const member of family){
    const whale=member.kind==='whale',orca=member.kind==='orca'
-   fittings(member.body,add=>{
+   const facialDetails=fittings(member.body,add=>{
     if(!whale)add(0,orca?4.32:3.66,-6,.47,.11,.66,ink)
     for(const side of [-1,1]){
      add(side*(orca?3.45:whale?4.2:2.87),orca?.22:-.21,orca?-11.09:-10.35,.042,.054,.07,white)
@@ -10568,6 +10591,7 @@ function dressSubject({actor,name},restore,updates){
      }
     }
    })
+   facialDetails.layers.set(1)
   }
  }else if(name==='Superyacht'||name==='Fishing boat'){
   // The deck rails, winch and bridge are already part of these hulls.
@@ -10675,7 +10699,10 @@ function subjectMotion(shot){
  }
  if(actor.big===false){
   const body=actor.body,eye=body.worldToLocal(shot.frame.eye.clone())
-  const glance=max(-.75,min(.55,angleDiff(Math.atan2(eye.x,eye.z)-1.09)))
+  // Set the family across the sightline in ledge space. The ferry
+  // may have rounded the point since the group first became visible.
+  const familyTurn=new T.Matrix4().makeRotationY(Math.atan2(eye.x,eye.z)-.33)
+  const glance=-.75
   const pose=new T.Matrix4(),offset=new T.Matrix4(),angles=new T.Euler()
   instances(body,(s,read)=>{
    const ease=smooth(0,.85,s)
@@ -10711,7 +10738,7 @@ function subjectMotion(shot){
       m.elements[12]+=step*(.13+.37*part)*k
      }
      if(i<end)m.elements[13]+=lift
-     body.setMatrixAt(i,m)
+     body.setMatrixAt(i,m.premultiply(familyTurn))
     }
    })
   })
@@ -10856,7 +10883,7 @@ function subjectMotion(shot){
    if(!entry.body.visible||entry.dove)continue
    const dolphin=entry.kind==='dolphin',whale=entry.kind==='whale'
    const leap=entry.echo||whale&&!entry.calf||entry.kind==='orca'&&i===0
-   const phase=s=>(s+(entry.net?t-entry.start:entry.calf&&entry.echo?11.5:0))%(whale?13:10)
+   const phase=s=>(s+(entry.net?t-entry.start:entry.calf&&entry.echo?11.5:entry.replyLag?10-entry.replyLag:0))%(whale?13:10)
    const flex=entry.body.userData.flex,original=flex.clone()
    const curl=entry.body.userData.curl,rest=curl?.clone()
    shot.restore.push(()=>{flex.copy(original);if(rest)curl.copy(rest)})
@@ -10892,7 +10919,7 @@ function subjectMotion(shot){
     shot.restore.push(()=>{mist.visible=visible;u.value=age})
    }
    watch(entry.body,(body,p,r,seconds,mix)=>{
-    const a=seconds*(dolphin?2.8:whale?.93:1.45)+(entry.kind==='orca'?.24:whale?.46:1.77)*i
+    const a=seconds*(dolphin?2.8:whale?.93:1.32+.24*(entry.energy??1))+(entry.kind==='orca'?1.79:whale?.46:1.77)*i
     swimStroke(entry,a-PI/2,phase(seconds),leap)
     flex.lerp(original,1-mix)
     const rise=.5+.5*sin(a)
@@ -11080,6 +11107,7 @@ function photoFrame(item){
  const aim=item.aim.clone(),r=item.r
  // Frame the whole visible group even when the outer animal was tapped.
  let radius=r
+ if(item.actor.big===false)radius=max(radius,26)
  if(item.actor.racer>=0){
   const racers=traffic.filter(s=>s.racer>=0&&s.body.position.distanceTo(item.aim)<1000&&inSight(s))
   if(racers.length>1){

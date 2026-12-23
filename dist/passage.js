@@ -385,13 +385,13 @@ function gullRock(site){
  const yard=shipyard(),heads=[]
  const crag=(y,r)=>Array.from({length:14},(_,i)=>{
   const a=i*PI/7,k=r*(1+.12*sin(i*7.1+y)+.09*cos(3*a))
-  return [k*cos(a),y+.67*sin(i*5+y),k*.69*sin(a)]
+  return [k*cos(a),y+(y===12?0:.67*sin(i*5+y)),k*.69*sin(a)]
  })
  let last=crag(-6,26)
  for(const [y,r,c] of [[2,23,0x313d39],[5,20,0x60564a],[11,15,0x807b72],[12,14,0xbdb5a5]]){
   let ring=crag(y,r);yard.bridge(last,ring,c);last=ring
  }
- yard.cap(last,0xa7a497)
+ yard.cap(last,0x918d81)
  // Broken shelves around the tidal band, with smaller, darker feet.
  for(let i=0;i<17;i++){
   const a=i*2.4,r=16+5*sin(i*7),x=r*cos(a),z=r*.69*sin(a)
@@ -399,48 +399,113 @@ function gullRock(site){
    const f=j*PI/3+i
    return [x+k*cos(f),h+.97*sin(i+j*1.9),z+k*.77*sin(f)]
   })
-  const base=shelf(-2,6.4),top=shelf(7+3*cos(i*7),3+sin(i))
-  yard.bridge(base,top,[0x524d46,0x655f59,0x5e5855][i%3])
-  yard.cap(top,0x827b70)
+  const base=shelf(-3,6.4),lip=shelf(1.9,5.9),height=5.4+3.1*cos(i*7)
+  const rim=shelf(height,4.1+sin(i)),top=shelf(height+1.15,2.6+sin(i))
+  yard.bridge(base,lip,0x373d37)
+  const split=shelf(height*.64,5.33)
+  yard.bridge(lip,split,0x494844)
+  yard.bridge(split,rim,[0x524d46,0x655f59,0x5e5855][i%3])
+  yard.bridge(rim,top,0x706b63);yard.cap(top,0x827b70)
  }
- body.add(yard.mesh())
- for(const [x,z,s] of [[-10,0,1],[-5,-5,-1],[3,3,-1],[10,-1,1]]){
+ const stone=yard.mesh()
+ stone.material.onBeforeCompile=shader=>{
+  shader.uniforms.grain={value:grain}
+  shader.vertexShader='varying vec3 ledge;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n ledge=position;')
+  shader.fragmentShader='varying vec3 ledge; uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 site=(ledge.xz+vec2(-.47,.36)*ledge.y)/128.;
+   vec3 veins=texture2D(grain,site*.43).rgb;
+   vec3 grit=texture2D(grain,site*3.8).rgb;
+   grit=mix(grit,texture2D(grain,(ledge.xy+ledge.z*vec2(.31,.14))*.081).rgb,.52);
+   float damp=1.-smoothstep(1.2,3.9,ledge.y+veins.r*1.8);
+   float seam=ledge.y*1.25+ledge.x*.38+ledge.z*.23+veins.g*5.7+grit.r*1.12;
+   float cracks=smoothstep(.79,.995,sin(seam))*(1.-smoothstep(.2,1.9,fwidth(seam)));
+   float lichen=smoothstep(.59,.8,.72*veins.b+.28*grit.g);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.19,.067),lichen*.69);
+   diffuseColor.rgb*= (.44+.59*veins.r+.64*grit.b)*(1.-.22*cracks*smoothstep(.28,.67,veins.r));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.037,.058,.031)*(.5+grit.g),damp*.84);
+  `)
+ }
+ const wrack=figure(add=>{
+  for(let j=0;j<82;j++){
+   const a=j*2.4,r=7+6*sin(j*4.1),k=.1+.29*cos(j)**2
+   add(r*cos(a),12,r*.66*sin(a),1.5*k,k*.64,k,j%3?0x726d62:0xa99f86)
+  }
+ })
+ body.add(stone,wrack)
+ for(const [x,z,s] of [[-10,1,-1],[-3,-5,-1],[3,3,1],[10,-2,1]]){
   const bird=new T.Group(),legs=shipyard(),wings=[]
+  const young=x===-3
   const torso=figure(add=>{
+   const mantle=young?0x998c7b:0x8797a5
+   add(x,14.53,z,2.57,1.36,1.32,0xf3f1e9)
+   add(x+s*1.36,15.12,z,1.38,1.53,1.15,0xf8f6ed)
+   add(x-s*.78,15.19,z,2.48,.96,1.37,mantle)
    for(let j of [-1,1]){
-    legs.tube([x,12,z+j*.54],[x,14.5,z+j*.54],.13,0xd28763)
-    legs.tube([x,12,z+j*.54],[x+s,12,z+j*.54],.14,0xd28763)
+    // Overlapping scapulars follow the wing curve. One bird retains
+    // the mottled buff edges of immature plumage.
+    for(let row=0;row<3;row++)for(let n=0;n<7;n++){
+     const f=n/6,a=.53-row*.39+.14*f,u=x+s*(.39-2.91*f-.14*row)
+     const y=14.91+a+.19*f,v=z+j*(1.41-.24*a*a-.27*f*f)
+     add(u,y,v,.56,.164,.108,young?(n%2?0x8f7965:0xb29e86):row===0?0x9aaab5:0xb6c2cb,-s*(.16+.2*f))
+     add(u-.4*s,y+.088,v+j*.018,.19,.092,.083,young?0xdac7a8:0xe2e6e5,-s*.28)
+    }
+    const ankle=[x-s*.16,12.78,z+j*.49],toe=[x+s*.07,12.07,z+j*.51]
+    legs.tube([x+s*.14,13.94,z+j*.52],ankle,.114,0xc37d63)
+    legs.tube(ankle,toe,.087,0xdf9b77)
+    for(const k of [-1,1])legs.triangle(toe,[x+s*.93,12.05,z+j*.51],[x+s*.68,12.05,z+j*.51+k*.36],0xe0a077)
+    for(let k=0;k<6;k++){
+     const d=k/5
+     add(x-s*(2.47+.82*d),14.63+.83*d,z+j*(1.02-.45*d),1.43,.19,.2,0x30394a, s*-.12)
+     add(x-s*(3.79+.82*d),14.78+.83*d,z+j*(1.02-.45*d),.18,.123,.14,0xebe9da)
+     add(x-s*(.61+d),14.36+d*1.25,z+j*(1.26-.5*d*d),1.84,.26,.21,k%2?mantle:0xaab4bd,-s*.17)
+    }
    }
-   add(x,14.6,z,2.61,1.46,1.41,white)
-   add(x-s*.81,15,z,2.88,1.11,1.5,0x9babb6)
-   add(x-s*3.21,15,z,1.26,.49,1.17,0x26262a)
   })
    const head=figure(part=>{
-    part(0,0,0,1.29,1.4,1.16,white)
-    part(1.57,-.1,0,1.24,.32,.41,0xffb72d)
-    part(2.37,-.34,0,.29,.22,.26,0xcd4020)
-    for(let j of [-1,1])part(.48,.32,j*1.06,.18,.18,.12,0x161412)
+    part(0,0,0,1.23,1.24,1.12,0xfcfaf3)
+    part(.46,-.37,0,1.03,.74,.91,0xf5f3e9)
+    part(1.74,-.09,0,1.11,.237,.289,young?0x735e52:0xe7a120,-.048)
+    part(2.67,-.26,0,.234,.139,.2,0xeaa42b,-.63)
+    for(const j of [-1,1]){
+     for(let n=0;n<6;n++)part(-.68+.12*n,.05-.09*n,j*(.93+.025*n),.29,.063,.052,young?0xab9580:0xe4e3db,.33)
+     part(1.86,-.22,j*.244,.82,.028,.036,0x814b1f,-.043)
+     part(1.68,-.014,j*.269,.136,.047,.033,0x865d31)
+     part(.48,.23,j*1.007,.234,.219,.118,0xb74c23)
+     part(.48,.23,j*1.057,.19,.186,.114,0xe5c369)
+     part(.49,.23,j*1.127,.126,.136,.078,0x131519)
+     part(.54,.29,j*1.197,.043,.044,.023,white)
+    }
    })
-   head.position.set(x+s*1.64,16.15,z)
+   const jaw=figure(add=>{
+    add(.67,0,0,.99,.135,.25,young?0x634e43:0xf5b637)
+    for(const side of [-1,1])add(1.23,-.023,side*.17,.18,.105,.062,young?0x392b26:0xc23f1c)
+   })
+   jaw.position.set(1.08,-.33,0);head.add(jaw)
+   head.position.set(x+s*1.83,16.38,z)
    for(const side of [-1,1]){
     const wing=shipyard()
     const shoulder=[s*1,0,0],elbow=[s*.3,.5,side*4],tip=[-s*2.2,.21,side*7.3]
     wing.triangle(shoulder,elbow,[-s*2,0,0],0xbac8ce)
     wing.triangle([-s*2,0,0],elbow,[-s*2,.15,side*4],0xe5e7e6)
     wing.triangle(elbow,tip,[-s*2,.15,side*4],0xa1acb3,0x202c36,0x455464)
+    for(let j=0;j<8;j++){
+     const k=j/7
+     wing.triangle([s*(.17-1.87*k),.43,side*3.76],[-s*(1.84+1.63*k),.17,side*(7.56-2.68*k)],[-s*(1.52+1.65*k),.26,side*(6.82-2.64*k)],0xaebdc9,0x29313c,0x464f5a)
+    }
     const panel=wing.mesh()
     panel.position.set(x,15,z);bird.add(panel);wings.push(panel)
    }
    const feet=legs.mesh()
    bird.add(head,feet,torso);body.add(bird)
-   heads.push({head,s,bird,feet,wings,x,z})
+   heads.push({head,jaw,s,bird,feet,wings,x,z})
  }
  let launch=-100
  scene.animate=(time=t)=>{
   const range=Math.hypot(body.position.x-x,body.position.z-z)
   if(time<launch)launch=-100
   if(range<260&&abs(speed)>3&&time-launch>17)launch=time
-  heads.forEach(({head,s,bird,feet,wings,x:u,z:v},i)=>{
+  heads.forEach(({head,jaw,s,bird,feet,wings,x:u,z:v},i)=>{
   const age=time-launch-i*.27
   const lift=smooth(0,1.8,age)*(1-smooth(6,9,age))
   const span=smooth(0,.36,age)*(1-smooth(8.65,9.2,age))
@@ -454,8 +519,12 @@ function gullRock(site){
    w.visible=span>.001;w.scale.z=span
    w.rotation.x=(j?1:-1)*(.18+.68*cos(age*9+i))
   })
-  head.rotation.y=(s<0?PI:0)+.83*sin(time*1.3+i*3)
-  head.rotation.z=.12*sin(time*3+i)-.65*max(0,sin(time+i*2))**12*(1-lift)
+  const call=max(0,cos(time*.89+i*4))**36*(1-lift)
+  const preen=max(0,sin(time*.54+i*2.9))**12*(1-lift)*(1-call)
+  jaw.rotation.z=-.06-.44*call
+  head.position.y=16.38+.08*sin(time*2+i)+.19*call-.13*preen
+  head.rotation.y=(s<0?PI:0)+.64*sin(time*(1.02+.1*i)+i*3)+preen*2.13
+  head.rotation.z=.41*call-.37*preen+.12*sin(time*3+i)-.65*max(0,sin(time+i*2))**12*(1-lift)
   })
  }
  obstacle([body.position.x,body.position.z],scene.angle,46,32)
@@ -551,103 +620,6 @@ function beachParty(scene,index){
   variants.forEach((dome,i)=>{dome.visible=!!(style&(1<<i));scene.ridges[i].visible=!dome.visible})
   kids.visible=Math.random()<.56;kayaks.visible=Math.random()<.67
  }
-}
-
-// Working vessels remain at their stations. Their deck equipment is animated
-// on the same clock in the sailing view and in the field camera.
-function diveCharter(){
- const boat=smallCraft(false),kit=shipyard(),{tier,tube,triangle}=kit
- const aluminium=0xc2cfce,ink=0x192534,yellow=0xffc533
- for(const side of [-1,1]){
-  for(let i=0;i<3;i++){
-   const x=side*6,z=12+i*2.36
-   tube([x,6,z],[x,11,z],.94,i===1?yellow:aluminium,12)
-   for(const y of [7,10])tube([x,y,z],[x,y+.39,z],1,ink,12)
-   tube([x,11,z],[x,11.9,z],.26,ink)
-   tube([x-.5,11.9,z],[x+.5,11.9,z],.17,green)
-  }
-  tube([side*8,8.7,21],[side*8,8.7,26],.16,aluminium)
-  tube([side*8,8.7,26],[side*8,-2,26],.16,aluminium)
- }
- for(let i=-1;i<=7;i+=1.4)tube([5.8,i,26],[8,i,26],.14,aluminium)
- tube([0,16,8],[0,31,8],.19,aluminium)
- // Diver-down flag with its white diagonal stripe.
- for(let j=0;j<10;j++){
-  const corner=(i,h)=>[i*.9,30.5-6*h,8+sin(i*.82)*.9+i*.43]
-  for(let k=0;k<10;k++){
-   const a=corner(j,k/10),b=corner(j+1,k/10),c=corner(j+1,(k+1)/10),d=corner(j,(k+1)/10)
-   const tint=abs(j-k)<2?white:0xe71d24
-   triangle(a,b,c,tint);triangle(a,c,d,tint)
-  }
- }
- // Float, trailing line and second flag clear of the outboards.
- tube([0,6.6,24],[0,1,43],.08,white)
- tube([0,.2,43],[0,1.7,43],2.4,0xf17122,12)
- tube([0,1,43],[0,7,43],.13,ink)
- triangle([0,7,43],[3.5,6,44],[0,4,43],red)
- boat.add(kit.mesh())
- const diver=figure(add=>{
-  add(0,0,0,1.9,1.5,3.4,ink)
-  add(0,1.12,0,.98,1,2.69,yellow)
-  add(0,.45,-3.51,1.25,1.3,1.34,ink)
-  add(0,.46,-4.6,1.13,.55,.37,0x59c7cf)
-  for(const side of [-1,1]){
-   add(side*1.8,0,-2,.52,.6,2.38,ink)
-   add(side*.84,0,4,.73,.63,2.71,ink)
-   add(side*.99,.15,7.4,.91,.35,1.9,yellow)
-  }
- })
- const bubbles=figure(add=>{for(let i=0;i<30;i++)add(0,0,0,1,1,1,0xc0fcff)})
- bubbles.material=new T.MeshBasicMaterial({transparent:true,opacity:.61,depthWrite:false})
- bubbles.frustumCulled=false
- boat.add(diver,bubbles)
- const m=new T.Matrix4()
- boat.userData.stroke=time=>{
-  const u=time*.73
-  diver.position.set(7+3*sin(.54*u),-.39-3.5*smooth(-.3,.58,cos(u)),37+3*cos(.54*u))
-  diver.rotation.x=.2*sin(u)-.1
-  for(let i=0;i<30;i++){
-   const f=(time*.84+i*.237)%1,r=(.14+.24*sin(i*9)**2)*sin(PI*f)
-   bubbles.setMatrixAt(i,m.makeScale(r,r,r).setPosition(diver.position.x+2.3*sin(i+f),-1+3.4*f,diver.position.z-3+2*cos(i+3*f)))
-  }
-  bubbles.instanceMatrix.needsUpdate=true
- }
- return boat
-}
-
-function crabber(){
- const boat=coastalVessel(false,'crab'),kit=shipyard(),ink=0x223333,rope=0xd6ac6a
- const trap=shipyard()
- for(let i=0;i<16;i++){
-  const point=(j,y,r=4)=>[r*sin(j*PI/8),y,r*cos(j*PI/8)]
-  for(let y of [-1.5,0,1.5])trap.tube(point(i,y),point(i+1,y),.13,ink,4)
-  trap.tube(point(i,-1.5),point(i+1,1.5),.1,0x387563,4)
-  trap.tube(point(i,1.5),point(i,.4,1.36),.11,ink,4)
-  if(i%4===0)trap.tube(point(i,1.5),[0,5,0],.11,rope)
- }
- const pot=trap.mesh(),line=shipyard()
- line.tube([0,0,0],[0,1,0],.13,rope)
- const cable=line.mesh()
- kit.tube([9,29,29],[20,28,31],.55,0xfbb633)
- kit.tube([9,18,29],[20,28,31],.38,white)
- kit.tube([20,28,30],[20,28,32],1.18,ink)
- for(let i=0;i<2;i++){
-  const spare=new T.Mesh(pot.geometry,pot.material)
-  spare.position.set(-6,10+3.1*i,30);boat.add(spare)
- }
- for(let i=0;i<5;i++){
-  const x=-10+3.3*i
-  kit.tube([x,9,36],[x,13,36],1.25,i%2?white:0xff6b23,9)
-  kit.tube([x,10,36],[x,11,36],1.32,navy,9)
- }
- boat.add(kit.mesh(),pot,cable)
- boat.userData.stroke=time=>{
-  const phase=time%18,lift=smooth(1,8,phase)-smooth(11,17,phase)
-  const h=-6+18*lift
-  pot.position.set(20,h,31);pot.rotation.y=.27*sin(time)
-  cable.position.set(20,h+5,31);cable.scale.y=23-h
- }
- return boat
 }
 
 // Four independent hulls can yield, be photographed and be struck individually.

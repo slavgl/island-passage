@@ -41,9 +41,9 @@ function otterFamily(scene){
  const pup=new T.Group(),tan=0xbc9972,cream=0xedd6af,brown=0x785339
  const coat=figure(add=>{
   add(-.33,0,0,2.96,1.35,1.27,tan)
-  add(-1.9,.34,.69,1.21,1.04,.76,brown)
+  for(const side of [-1,1])add(-1.91,.13,side*.72,1.12,.88,.72,0x987452)
   add(.52,.12,1.12,.91,.54,.54,brown,.43)
-  add(-2.58,.54,.91,.59,.43,.5,0x493327)
+
  })
  const head=figure(add=>{
   add(0,0,0,1.58,1.42,1.49,cream)
@@ -71,6 +71,32 @@ function otterFamily(scene){
  coat.material=head.material=pelt
  head.position.set(1.56,.86,.24)
  pup.add(coat,head);scene.body.add(pup)
+ // A broad flattened tail lies along the mother's flank beneath the feet.
+ const paddle=shipyard()
+ let ring
+ for(let j=0;j<=15;j++){
+  const u=j/15,w=(.73-.39*u)*Math.sqrt(1-u**8)
+  const next=Array.from({length:12},(_,l)=>{
+   const a=l*PI/6
+   return [-3.25*u,-.33*u+.16*sin(u*PI*2)+.63*w*cos(a),1.62*u+w*sin(a)]
+  })
+  if(ring)paddle.bridge(ring,next,j<4?0x886148:j<10?0x73503b:0x553a2b)
+  ring=next
+ }
+ const tail=paddle.mesh()
+ tail.position.set(-2.42,-.08,.24)
+ pup.add(tail)
+ const feet=[-1,1].map(side=>{
+  const foot=figure(add=>{
+   add(-.55,.25,0,.94,.49,.53,0x90684c,-.31)
+   add(-1.27,.71,0,.79,.34,.55,0x5b3c2d,-.68)
+   for(let j=-2;j<=2;j++)add(-1.72-.05*j*side,1.14+.05*j*side-.05*j*j,j*.204,.34,.177,.144,0x4a3023,-.78)
+  })
+  foot.material=pelt
+  foot.position.set(-2.05,.12,side*.74)
+  pup.add(foot)
+  return foot
+ })
  const eye=new T.Matrix4()
  scene.pup=pup;pup.visible=false
  // A ribbed scallop occasionally replaces the usual sea urchin.
@@ -89,6 +115,11 @@ function otterFamily(scene){
    shell.rotation.set(-.33,.1,.12*sin(clock*1.6))
   }
   pup.position.set(-.92,5.03+.09*sin(clock*2),.78)
+  tail.rotation.set(.1*cos(clock*1.26),.08*sin(clock*1.35),-.075*cos(clock*1.66))
+  feet.forEach((foot,i)=>{
+   const kick=sin(clock*2.7+i*2.3)
+   foot.rotation.set(0,(i?1:-1)*.21,(i?.18:-.29)+.12*kick+.14*max(0,sin(clock*.97))**8*kick)
+  })
   pup.rotation.z=.07+.045*sin(clock*2.4)
   head.rotation.set(.11*sin(clock*1.68),.39*sin(clock*.91),.14*cos(clock*1.72))
   const blink=1-.91*max(0,sin(clock*1.64))**122
@@ -326,7 +357,7 @@ function fishingBear(site){
  bear.count=bear.userData.bearJoints[1].torso
  const m=new T.Matrix4()
  for(let i=0;i<torso;i++)bear.setMatrixAt(i,m.makeScale(0,0,0))
- bear.position.set(-13,-4.1,0);body.add(bear,fish)
+ bear.position.set(-13,-4.98,0);body.add(bear,fish)
  const rest=bear.instanceMatrix.array.slice()
  bear.frustumCulled=false;fish.scale.setScalar(1.42)
  scene.animate=(clock=t)=>{
@@ -351,7 +382,7 @@ function fishingBear(site){
   fish.position.set(12+10*(a-3.78),-1.64+7.6*jump,10.2)
   fish.rotation.z=PI-.91*(a-3.78)*2
   const caught=smooth(3.53,3.94,a),eaten=smooth(4.73,6.86,a)
-  fish.position.lerp(new V(24.1,11.76-dip,4.36).applyQuaternion(bear.quaternion).add(bear.position),caught)
+  fish.position.lerp(new V(23.95,13.38-dip,3.97).applyQuaternion(bear.quaternion).add(bear.position),caught)
   fish.rotation.set(0,caught*.64,fish.rotation.z*(1-caught)+caught*(.17*sin(14*a)-.42*eaten))
   fish.scale.setScalar(1.42*(1-eaten))
   fish.visible=a>3.03&&a<6.86

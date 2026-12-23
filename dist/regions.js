@@ -840,6 +840,17 @@ function seabird(eagle){
    else vane(yard,11,1,-1.4+f*2,17.4-f*3,-.24,2.45+.96*f,.67,black)
   }
   for(let j=0;j<5;j++)vane(torso,.15,.12,1.6,j*.62,eagle?.36-.085*j:.12,7-j*j*.061,.58,j%2?white:0xeae8de)
+  if(!eagle){
+   // Light trailing edges and small white mirrors on dark outer primaries.
+   for(let j=0;j<10;j++){
+    const f=j/10,u=1.64+10.5*f,y=1.56*sin(f*2.56)
+    vane(yard,u,y+.22,-.76,u+.78,y+.09,1.87-f,.66,j%2?0xb3c0cb:0xa6b5c0)
+    vane(yard,u+.54,y-.12,1.87-f,u+.97,y-.2,3.13-f,.55,white)
+   }
+   for(let j=0;j<3;j++)vane(yard,16.42-.55*j,.05,1.86+.19*j,17.36-.56*j,-.19,2.45+.18*j,.25,white)
+   torso.tube([s*.42,-.91,1.29],[s*.64,-.69,3.84],.095,0xce8668)
+   for(let j=-1;j<=1;j++)torso.tube([s*.64,-.69,3.84],[s*.72+.18*j,-.55,4.65],.061,0xb17056)
+  }
   mount(wing,yard)
  }
  mount(body,torso)
@@ -990,8 +1001,16 @@ function killerWhale(smaller,pale=false){
    if(last)fins.bridge(last,row,ink)
    last=row
   }
-  oval(m,ink,s*5.05,-2.58,-5.7,3.97,.58,2.33).rotation.set(0,-s*.4,-s*.48)
-  oval(m,0x030609,s*3.31,.14,-11.05,.17,.2,.27)
+  // Loft the pectorals into the same wave-clipped mesh as the flukes.
+  // Unclipped flippers used to draw dark inverted Vs over submerged backs.
+  let prior
+  for(const [x,y,z,h,d] of [[2,-1.34,-7.4,.38,1.3],[4,-2.12,-6.4,.6,2.24],[6,-3.23,-5.5,.54,2.22],[7.84,-4.08,-4.4,.26,1.38],[8.51,-4.34,-4,.06,.12]]){
+   const row=Array.from({length:12},(_,j)=>[s*x,y+h*cos(j*PI/6),z+d*sin(j*PI/6)])
+   if(prior)fins.bridge(prior,row,ink)
+   prior=row
+  }
+  fins.cap(prior,ink)
+  oval(m,0x030609,s*3.31,.14,-11.05,.17,.2,.27).layers.set(1)
  }
  const appendages=fins.mesh()
  flexSkin(m,skin.material);flexSkin(m,appendages.material)

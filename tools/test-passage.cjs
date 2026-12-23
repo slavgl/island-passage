@@ -154,10 +154,12 @@ test('Waiting at the terminal does not consume the quiet departure window',()=>{
   const {context,events,at}=crossingSchedule(roll)
   at(0);at(119)
   context.logbook.started=true;context.speed=16
-  at(120);at(141)
+  context.leg=1
+  at(120);at(129.5)
   assert.deepEqual(events,[])
-  at(152)
-  assert.deepEqual(events,[[roll<.35?'flight':'pod',152]])
+  at(130)
+  assert.deepEqual(events,[[roll<.35?'flight':'pod',130]])
+  context.leg=3
   at(185)
   context.flight.body.visible=false;context.pod.length=0
   at(192)
@@ -169,7 +171,7 @@ test('Waiting at the terminal does not consume the quiet departure window',()=>{
 test('A rescue waits for a flyby and goes before queued wildlife',()=>{
  const {context,events,at}=crossingSchedule(.1)
  context.logbook.started=true;context.speed=16
- at(120);at(131)
+ at(120);at(129)
  context.plan.rescue=true
  at(138)
  assert.equal(events.length,0)
@@ -181,4 +183,26 @@ test('A rescue waits for a flyby and goes before queued wildlife',()=>{
  context.flight.body.visible=false
  at(172)
  assert.deepEqual(events[1],['rescue',172])
+})
+
+test('Slow departure uses voyage time and falls back to a flyby in confined water',()=>{
+ const {context,events,at}=crossingSchedule(.8)
+ context.logbook.started=true
+ context.leg=1
+ context.surface=()=>false
+ at(120)
+ context.speed=5
+ at(126);at(129.5)
+ assert.deepEqual(events,[])
+ at(130)
+ assert.deepEqual(events,[['flight',130]])
+})
+test('Danger at departure still postpones the first sighting',()=>{
+ const {context,events,at}=crossingSchedule(.1)
+ context.logbook.started=true;context.speed=9
+ at(120);context.highlight={danger:true};at(130)
+ context.highlight=null;at(136)
+ assert.deepEqual(events,[])
+ at(137)
+ assert.deepEqual(events,[['flight',137]])
 })
