@@ -813,3 +813,421 @@ function campFlames(index){
  flame.renderOrder=1
  return flame
 }
+
+
+// Driftwood heart on the unlit side terrace. Sample by arc length so the
+// individual bulbs stay evenly spaced around both lobes and the notch.
+function heartGarden(parent){
+ const frame=shipyard(),path=[],glow=[],wood=[0xb48e69,0x816049,0xcbb08e,0x957962,0xd7bc94]
+ for(let i=0;i<192;i++){
+  const a=2*PI*i/192
+  path.push(new V(32+17*sin(a)**3,28+1.08*(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a)),28))
+ }
+ const curve=new T.CatmullRomCurve3(path,true)
+ const lights=new T.MeshBasicMaterial({color:0xffe3bc})
+ const count=84
+ const gems=new T.InstancedMesh(new T.SphereGeometry(.52,8,6),lights,count)
+ for(let i=0;i<count;i++){
+  const v=curve.getPointAt(i/count)
+  // Cross-lay sun-bleached branches so the daylight silhouette
+  // remains continuous even where the individual pieces fork.
+  for(let j=-1;j<=1;j++){
+   const start=v.toArray(),end=curve.getPointAt(((i+2+i%3)%count)/count).toArray()
+   for(const p of [start,end]){
+    const f=j*.92+.23*sin(i*6.83+j)
+    p[0]+=(p[0]-32)*f*.067;p[1]+=(p[1]-26)*f*.067
+    p[2]+=j*.23+.29*cos(i*4.1)
+   }
+   frame.tube(start,end,.44+.14*cos(i+j*4),wood[(i+j+1)%5],6)
+   if(!j&&i%4===1)frame.tube(start,[end[0]+1.36,end[1]-.96,28.1],.28,wood[i%5],5)
+  }
+  gems.setMatrixAt(i,new T.Matrix4().setPosition(v.x,v.y,29.12))
+  glow.push(v.x,v.y,29.8)
+ }
+ for(const side of [-1,1])frame.tube([32+side*5,6,28],[32,10,28],.45,0x714735)
+ frame.tier(6,1,7,26,30,0x805f47,0,32)
+ const dots=new T.BufferGeometry()
+ dots.setAttribute('position',new T.Float32BufferAttribute(glow,3))
+ const halo=new T.ShaderMaterial({uniforms:weather,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`uniform float night,dusk,density;varying float power;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*p;
+    gl_PointSize=clamp(3600.*projectionMatrix[1][1]/max(1.,-p.z),2.,88.);
+    power=(.92*night)*exp(-p.z*p.z*density*density);
+   }`,
+  fragmentShader:`varying float power;
+   void main(){
+    float r=length(gl_PointCoord-.5);
+    gl_FragColor=vec4(1.,.116,.072,power*(.7*exp(-8.*r)+.32*exp(-36.*r))*(1.-smoothstep(.32,.5,r)));
+   }`})
+ const bulbs=new T.Points(dots,halo)
+ bulbs.renderOrder=12
+ const arch=new T.Group()
+ arch.position.x=-111
+ arch.add(frame.mesh(),gems,bulbs)
+ lights.transparent=true
+ gems.renderOrder=11
+ parent.add(arch)
+ return ()=>{
+  bulbs.visible=gems.visible=weather.night.value>.001
+  lights.opacity=weather.night.value
+ }
+}
+
+// Each cross-section describes the centre of a bundle, its vertical
+// radius and depth. Broken, overlapping sticks follow the animal's form.
+function driftwoodArt(site,index){
+ const name=['orca','bear and cub','humpback','bald eagle'][index]
+ const scene=shoreScene(site,'Driftwood '+name,[24,21,25,25][index],[23,17,20,20][index],-11,1000)
+ const yard=shipyard()
+ // Sample the original land mesh under each foot, without levelling the bank.
+ const landMesh=new T.Mesh(geo,ground),ray=new T.Raycaster()
+ scene.body.updateMatrix()
+ function groundAt(x,z){
+  const top=new V(x,300,z).applyMatrix4(scene.body.matrix)
+  ray.set(top,new V(0,-1,0))
+  return (ray.intersectObject(landMesh,false)[0]?.point.y??scene.origin.y)-scene.origin.y
+ }
+ const grade=groundAt(0,0)
+ scene.body.position.y+=grade;scene.origin.copy(scene.body.position);scene.body.updateMatrix()
+ const footings=new Map()
+ let shiftX=0,base=index===0?8:0,k=1,turn=0
+ function fit([x,y,z]){
+  const u=x*cos(turn)+z*sin(turn)
+  z=k*(z*cos(turn)-x*sin(turn));x=shiftX+u*k;y=y*k+base
+  if(y<6){
+   const key=Math.round(x/3)+','+Math.round(z/3)
+   if(!footings.has(key))footings.set(key,groundAt(x,z))
+   y+=footings.get(key)*(1-smooth(0,6,y))
+  }
+  return [x,y,z]
+ }
+ const tube=(a,b,r,...args)=>yard.tube(fit(a),fit(b),k*r,...args)
+ let seed=387+index
+ const random=()=> (seed=seed*16807%2147483647)/2147483647
+ const sun=[0xd5b789,0xc2a077,0xe1c899,0xb59672,0xd9b989]
+ const dark=[0x74523d,0x936b4e,0x836349,0x674e40,0xa28060]
+ const bleached=[0xffedc5,0xf3dcae,0xead6b5]
+ function bundle(rows,n,width,palette=dark,rise=false){
+  for(let i=0;i<n;i++){
+   const phase=2*PI*(i+.29*random())/n
+   const wood=typeof palette==='function'?palette(phase):palette
+   const cut=Math.floor(random()*5),tone=wood[Math.floor(random()*wood.length)]
+   let prev
+   for(let j=0;j<rows.length;j++){
+    const [x,y,z,h,d]=rows[j],a=phase+.11*sin(j*2+i)+.07*random()
+    const r=width*(.58+.59*random())*min(1,.5+.35*h)
+    const shift=j&&j<rows.length-1?(random()-.5)*width*2.2:0
+    const offset=h*cos(a),pt=[x+(rise?offset:shift),y+(rise?shift:offset),z+d*sin(a)]
+    if(prev){
+     const color=cut===3&&wood===dark?0x514036:cut===2&&wood===sun?0xb2a490:tone
+     const end=pt.map((v,k)=>v+(v-prev[k])*(.03+.09*random()))
+     const mid=end.map((v,k)=>(v+prev[k])*.5+(random()-.5)*r*.92)
+     if(cut===0){
+      // Flattened cedar splits with exposed edges and irregular end grain.
+      const plank=(pt,w)=>[-1,1].flatMap(s=>[s,-s].map(t=>{
+       const v=pt.slice()
+       v[rise?0:1]+=s*w;v[2]+=t*w*.46
+       return fit(v)
+      }))
+      const a=plank(prev,r*1.23),b=plank(mid,r*1.45),c=plank(end,r*.88)
+      yard.bridge(a,b,color);yard.bridge(b,c,color);yard.cap(c,0xb69470)
+     }else{
+      const crook=cut===1?1.25:.36
+      mid[rise?0:1]+=r*crook*sin(phase*4+j)
+      tube(prev,mid,r,color,cut===3?5:7);tube(mid,end,r*.86,color,6)
+      if(cut===1&&j%2){
+       const spur=mid.map((v,l)=>v+.48*(end[l]-v))
+       spur[rise?0:1]+=1.9*r;spur[2]+=r*sin(phase)
+       tube(mid,spur,r*.45,color,5)
+      }
+     }
+     if(random()<.42)tube(mid,end.map((v,k)=>v+.16*(end[k]-mid[k])),r*.49,wood[0],5)
+     if(random()<.13&&h>1.6){
+      const knot=end.map((v,k)=>v*.42+prev[k]*.58)
+      tube(knot,[knot[0]+.91,knot[1]+.79,knot[2]+.7*sin(a)],r*.43,color,5)
+     }
+    }
+    prev=pt
+   }
+  }
+ }
+ if(index===0){
+  // Weathered spars splay into the bank and cradle the tail.
+  for(let j=0;j<9;j++){
+   const a=j*2*PI/9
+   const root=[8+4*cos(a),-9,3.6*sin(a)],knee=[8+2.2*cos(a),1,2.2*sin(a)]
+   const top=[6+3*cos(a),12+2*sin(a),1.8*sin(a)]
+   tube(root,knee,.83,dark[j%5],7);tube(knee,top,.74,sun[j%5],7)
+   if(j%2===0)tube(knee,[15+2*cos(a),9,2*sin(a)],.57,dark[j%5])
+  }
+  for(const y of [-1,0,1,2])for(let i=0;i<16;i++){
+   const ring=a=>[8+3.21*cos(a),y+.24*sin(a),3.21*sin(a)]
+   tube(ring(i*PI/8),ring((i+1)*PI/8),.23,0x685134,5)
+  }
+  bundle([[-21,24,0,.6,.68],[-19,24,0,3,3],[-15,24,0,5.1,4.5],[-9,23,0,6.1,5.3],[-3,21,0,6,5.4],[3,18,0,5.2,4.2],[8,14,0,3.6,3],[12,10,0,2,1.8],[16,9,0,1,1.5]],32,.61,a=>cos(a)<-.49?bleached:dark)
+  bundle([[-3,25,0,4,1.2],[-2,29,0,2.5,.81],[-1,34,0,1.2,.57],[1,38,0,.16,.14]],10,.54,dark,true)
+  for(const s of [-1,1]){
+   bundle([[-11,21,3*s,2,1.2],[-8,17,6*s,2.6,1.1],[-5,13,8*s,1.65,.7],[-3,12,9*s,.3,.3]],9,.46,dark,true)
+   bundle([[14,9,0,1,1],[17,10,s*4,1.51,2],[19,12,s*7,.81,1],[22,14,s*9,.15,.2]],8,.38,sun)
+   bundle([[-15,25,4.4*s,.2,.2],[-12,25.5,5*s,1.08,.3],[-9,26.1,4.7*s,.39,.18]],7,.36,bleached)
+   tube([-16,23.8,4.1*s],[-16,23.8,5*s],.49,0x2b2119,9)
+  }
+ }else if(index===1){
+  // Standing pair. The cub reaches up while the adult looks down.
+  for(const cub of [false,true]){
+   shiftX=cub?-11:7;k=cub?.58:1;turn=cub?.66:-.47
+   const coat=cub?sun:dark
+   for(const side of [-1,1]){
+    const x=side*3.1
+    bundle([[x,.4,0,2.06,2.27],[x,4,.38,1.81,1.92],[x,7,.82,2.33,2.61],[x*.79,12,0,3.1,3.56]],12,.63,coat,true)
+    for(let j=-2;j<=2;j++){
+     const toe=x+j*.7
+     tube([toe,.67,-.4],[toe,.88,3.3-.13*j*j],.61,coat[j+2])
+     tube([toe,.91,3-.13*j*j],[toe,.52,3.82-.13*j*j],.21,0x362619)
+    }
+    const reach=cub&&side>0
+    bundle([[side*4.35,21,0,2.38,2.26],[side*6.29,18.8,1.8,1.92,2.18],
+     [side*7.08,reach?20:16,3,1.62,1.75],[side*(reach?9:6.61),reach?24:13.72,4.45,1.31,1.3]],12,.56,coat,true)
+    for(let j=-1;j<=1;j++){
+     const y=reach?24:13.72,x=side*(reach?9:6.61)+j*.69
+     tube([x,y,4.45],[x,y+(reach?1.2:-1.24),5],.42,0x594531)
+    }
+   }
+   bundle([[0,8,0,3.3,3.51],[0,11,.16,5.48,5.3],[0,15,.73,6.34,5.92],[0,19,.32,5.66,5.28],[0,22,0,5.3,4.57],[0,24,0,3.67,3.9]],31,.82,coat,true)
+   const lift=cub?1.88:-1.13
+   bundle([[0,22.41,1,3.4,3.35],[0,25,1.4,4.6,4.14],[0,28,1,4.13,3.61],[0,30.28,1,2.43,2.17],[0,30.8,1,.6,.5]],25,.67,coat,true)
+   for(const side of [-1,1]){
+    const x=side*3.35
+    bundle([[x,28,.87,1.41,1.35],[x,30.4,.83,1.49,1.03],[x,31.78,.84,.68,.67]],10,.49,coat,true)
+    tube([x,30.32,1.5],[x,30.34,2.21],.91,0x442f24,10)
+    tube([side*2.11,27,4],[side*2.11,27,5.42],.59,0x1f1713,12)
+    tube([side*2.03,27.19,5.42],[side*2.03,27.19,5.54],.15,0xf8e5bf)
+    tube([side*1.51,27.95,5],[side*3.07,28.08,4.47],.24,0xbc9f7c)
+    for(let i=0;i<7;i++){
+     const x=side*(.35+i*.53)
+     tube([x,22.3,4.67],[x*.72,19.38+abs(x)*.72,5.87],.36,sun[i%5])
+    }
+   }
+   for(let j=0;j<16;j++){
+    const a=PI*j/8
+    tube([2.41*cos(a),25.35+1.8*sin(a),3.68],[1.52*cos(a),25.4+lift+sin(a),7],.54,bleached[j%3])
+   }
+   tube([0,25.97+lift,6.47],[0,26.17+lift,7.58],1.28,0x31251f,12)
+   tube([-.96,24.78+lift,7.21],[.96,24.78+lift,7.21],.15,0x49311f)
+  }
+ }else if(index===2){
+  // Humpback rising vertically, pleated throat and long scalloped flippers.
+  bundle([[7,-1,0,3,3],[6,6,0,3.9,3.9],[3,13,0,6,5],[0,21,0,8.2,7],[-3,30,0,7.1,6.5],[-6,36,0,4.9,5],[-8,39,0,1.9,3]],37,.84,a=>cos(a)>.08?bleached:dark,true)
+  for(const side of [-1,1]){
+   bundle([[-2,24,side*5.5,3,1.9],[4,22,side*8,2.51,1.7],[11,19,side*11,2.28,1.34],[18,18,side*13,1.71,.98],[24,20,side*14,.38,.4]],10,.56,side>0?sun:bleached)
+   tube([-5,30,side*5.45],[-5,30,side*7.33],.57,0x1a1714,10)
+   for(let j=0;j<8;j++){
+    const x=-10+.78*j,y=37.9-.93*j,z=side*(3.39+.47*j)
+    tube([x,y,z-.52*side],[x,y,z+.4*side],.48,sun[j%5])
+    tube([x,y,z],[x+.78,y-.93,z+.47*side],.22,0x463226)
+   }
+  }
+  for(let j=-4;j<=4;j++){
+   const z=j*1.06
+   tube([1,31,z],[6,21,z],.24,0x94724d)
+   tube([6,21,z],[7.8,11,z*.62],.24,0x94724d)
+  }
+ }else{
+  // Bald eagle on a forked snag. Individual split tips fan out like primaries.
+  bundle([[0,-1,0,3.8,3],[1,7,0,2.16,2],[-2,14,0,1.88,1.7]],13,.68,dark,true)
+  tube([-6,13,0],[7,15,0],1.19,dark[0])
+  for(let j=-3;j<=3;j++)tube([j*.58,20,-1],[j*1.04,9,-5],.72,bleached[(j+3)%3])
+  bundle([[0,15,0,2,2],[0,20,1,4.42,4.39],[0,25,1,4.56,4.12],[0,28,1,2.82,2.6]],23,.67,dark,true)
+  for(const side of [-1,1]){
+   bundle([[side*2,24,0,3,2.4],[side*9,22,-2,5.5,2.14],[side*17,25,-2,4.9,1.88],[side*22,30,0,3.5,1.5],[side*25,32,1,1.46,1.24]],17,.74,dark)
+   for(let i=0;i<10;i++){
+    const x=side*(15+i),y=21+i*1.04
+    tube([x,y,0],[side*(32-abs(i-4)*1.12),y+i*.97-2,-2],.81, i%3?0x533c2c:0x71533a)
+    tube([side*(5+i*1.35),25,1.7],[side*(9+i*1.5),16+i*.57,0],.61,sun[i%5])
+   }
+   for(let j=-1;j<=1;j++)tube([side*2+j*.5,16,1.6],[side*2+j*.66,13.6+side*.26,1.1],.36,0xca8533)
+  }
+  bundle([[0,25,2,3.58,3.2],[0,29,3,3.85,3.4],[.37,32,3,3,2.62],[.52,33,3,1,1]],21,.64,bleached,true)
+  tube([1,29.5,5],[5.83,29.4,6],1.24,0xd09a3b)
+  tube([5.83,29.4,6],[6.19,27.6,6],.63,0xb27a29)
+  tube([1.46,30.86,5],[1.46,30.86,6.66],.49,0x201816)
+ }
+ // Small soft shadows follow the actual ground under each paw or support.
+ const shade=new T.MeshBasicMaterial({color:0x171309,transparent:true,opacity:.44,depthWrite:false,
+  polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,side:T.DoubleSide})
+ const mask=document.createElement('canvas');mask.width=mask.height=64
+ const ctx=mask.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32)
+ gradient.addColorStop(0,'#fff');gradient.addColorStop(1,'#000')
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);shade.alphaMap=new T.CanvasTexture(mask)
+ for(const [x,w] of index===1?[[7,19],[-11,12]]:[[index===0?8:0,17]]){
+  const pad=new T.PlaneGeometry(w,12,3,2).rotateX(-PI/2),p=pad.attributes.position
+  for(let i=0;i<p.count;i++)p.setXYZ(i,x+p.getX(i),groundAt(x+p.getX(i),p.getZ(i))+.11,p.getZ(i))
+  scene.body.add(new T.Mesh(pad,shade))
+ }
+ const art=yard.mesh()
+ art.material.onBeforeCompile=shader=>{
+  shader.uniforms.grain={value:grain}
+  shader.vertexShader='varying vec3 wood;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwood=position;')
+  shader.fragmentShader='varying vec3 wood;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 fibre=texture2D(grain,vec2(wood.x*.003,(wood.y+.48*wood.z)*.034)).rg;
+   diffuseColor.rgb*=.66+.59*fibre.x+.17*fibre.y;
+  `)
+ }
+ scene.body.add(art)
+}
+
+
+// Build each floating home and powered houseboat as one moving batch.
+function liveaboard(home,site,side){
+ const yard=shipyard(),{tier,tube,triangle,bridge,cap}=yard
+ const paint=home?(site<2000?0xb55b41:0x378481):(site>2000?0x267980:0x345174)
+ const ivory=0xffedd0,teak=0xa8784b,iron=0x283843,glass=0x304a57
+ if(home){
+  tier(-2,4,7.8,-17,17,iron)
+  tier(2,.59,8,-17,17,teak)
+  tier(2.59,10,7,-15,8,paint)
+  for(let j=0;j<9;j++)tier(3+j, .12,7.08,-15.12,8.12,0x653c32)
+  for(const z of [-15,8])triangle([-7,12.59,z],[7,12.59,z],[0,18,z],paint)
+  for(const s of [-1,1]){
+   const a=[0,18.6,-16],b=[0,18.6,9],c=[8*s,12,9],d=[8*s,12,-16]
+   triangle(a,b,c,iron);triangle(c,d,a,iron);tube(b,c,.32,ivory)
+   tube([s*6.8,2.6,8.23],[s*6.8,12.65,8.23],.32,ivory)
+  }
+  tier(13,2.8,1.5,8,8.1,ivory)
+  tier(13.25,2.3,1.2,8.1,8.2,glass)
+  tier(13,6,1,-12,-10,0x794536,0,4)
+  garden(yard,3.6,2.59,14.8,3);deckChair(yard,-3.6,2.59,12,0xebae45)
+ }else{
+  const ring=(h,w)=>[[-w,h,-18],[w,h,-18],[w,h,13],[w*.75,h,19],[-w*.75,h,19],[-w,h,13]]
+  bridge(ring(-2,4.9),ring(2.6,7),paint);cap(ring(2.6,7),teak)
+  bridge(ring(1.79,6.8),ring(2.26,7.1),ivory)
+  tier(2.6,8.7,6,-14,9,ivory)
+  tier(11.3,.71,6.86,-15,10,paint)
+  tier(12,1.3,4,-11,-8,teak)
+  tier(13.3,1.33,4,-11,-10,ivory)
+  for(const s of [-1,1]){
+   for(let j=-13;j<=7;j+=5)tube([6*s,12,j],[6*s,15,j],.12,ivory)
+   tube([6*s,15,-13],[6*s,15,7],.13,ivory)
+   tube([5*s,12,-8],[5*s,18,-8],.14,iron)
+   tube([5*s,12,0],[5*s,18,0],.14,iron)
+   for(let j=0;j<4;j++)tube([s*7,1.35,-11+7*j],[s*7,3.3,-11+7*j],.47,ivory)
+  }
+  tier(18,.45,5.35,-9,1,side>0?0xd89337:paint)
+  for(let j=-4;j<=4;j+=2)tube([j,2.6,18],[j,5.7,18],.12,ivory)
+  tube([-4,5.7,18],[4,5.7,18],.16,ivory)
+  deckChair(yard,-2.6,2.6,13,paint)
+  tube([3,2.6,14],[3,6,14],.28,iron)
+  tube([3,6,14],[3,6.3,14],1.68,teak)
+ }
+ const f=home?8.23:9.1
+ tier(2.6,7.7,1.63,f-.2,f+.15,home?ivory:teak)
+ tier(6,3.83,1.23,f+.15,f+.23,glass)
+ for(const s of [-1,1]){
+  tier(5.65,4.8,1.81,f,f+.26,glass,0,4*s)
+  tier(5.61,5,.12,f+.26,f+.32,ivory,0,4*s)
+  for(let j=-11;j<=4;j+=5)tier(5.77,4.4,.17,j,j+3.92,glass,0,(home?7.12:6.08)*s)
+ }
+ const m=yard.mesh();lightWindows(m.geometry,m.material)
+ m.name=home?'Floating home':'Houseboat'
+ return m
+}
+
+function terraceDinner(parent,index){
+ const yard=shipyard(),{tier,tube}=yard,guests=[]
+ tier(4.3,1.7,19,10,35,0x775337,0,30)
+ for(const x of [13,30,47]){
+  tube([x,-65,33],[x,6,33],1.05,0x554135)
+  tube([x,-6,33],[x,4,23],.68,0x684d3b)
+ }
+ for(let x=12;x<50;x+=4)tube([x,6,35],[x,8.6,35],.13,0x584432)
+ tube([12,8.6,35],[48,8.6,35],.16,0x614334)
+ const wood=0x77442b,linen=0xf6e3bc
+ tier(8.69,.45,10.8,22,28,linen)
+ for(const s of [-1,1])for(const x of [21,39])tube([x,6,25+s*2],[x,8.69,25+s*2],.31,wood)
+ for(const s of [-1,1])for(let i=0;i<3;i++){
+  const x=23+i*7+(s>0?1.45:-1.45),z=25+4.24*s,j=guests.length
+  const coat=[0x43898c,0xb14938,0x284568,0xcc883d,0x873f5c,0xeddab4][(j+index)%6]
+  guests.push([x,6,z,s>0?0:PI,coat,coat,[0xf2bc8a,0x935433,0xbd8259][(j+index)%3],wood,'dine'])
+  tier(7.45,.28,1.52,z-1.36,z+1.36,wood,0,x)
+  tier(7.5,2.92,1.47,z+s*1.28-.12,z+s*1.28+.12,wood,0,x)
+  for(const side of [-1,1])for(const v of [-1,1])tube([x+side,6,z+v],[x+side,7.5,z+v],.16,wood)
+  const plate=25+1.79*s
+  tube([x,9.14,plate],[x,9.3,plate],1.07,0xfff8e9,12)
+  tube([x,9.3,plate],[x,9.52,plate],.69,j%2?0xbe6328:0x768138,8)
+  tube([x+1.65,9.15,plate],[x+1.65,10.31,plate],.31,0x892f28,8)
+ }
+ for(let j=-1;j<=1;j++){
+  tube([30+j*6,9.15,25],[30+j*6,10.4,25],.38,0xffd792)
+  tube([30+j*6,10.4,25],[30+j*6,10.85,25],.19,0xeab46e)
+ }
+ for(const x of [14,46])tube([x,6,31],[x,20,31],.22,wood)
+ const line=i=>[14+2*i,20-2.45*sin(PI*i/16),31]
+ for(let i=1;i<=16;i++){
+  tube(line(i-1),line(i),.073,0x39302a,4)
+  const [x,y,z]=line(i)
+  tube([x,y-.12,z],[x,y-.76,z],.34,0xeab46e,7)
+ }
+ const table=yard.mesh(),people=crewRig(guests)
+ lightWindows(table.geometry,table.material)
+ const dinner=new T.Group();dinner.add(table,people);parent.add(dinner)
+ dinner.position.z=23
+ return time=>{
+  people.visible=weather.rainfall.value<.55
+  if(people.visible)people.userData.pose(time)
+ }
+}
+
+
+// Samples come from the same sloping triangles as the terrain. Cluster
+// sword ferns in damp patches and scatter flowers on open rocky ledges.
+function coastalPlants(){
+ const plants=new Map()
+ let seed=557
+ const random=()=> (seed=seed*16807%2147483647)/2147483647
+ for(let i=0;i<wallStart*3;i+=9){
+  const lo=min(pos[i+1],pos[i+4],pos[i+7]),hi=max(pos[i+1],pos[i+4],pos[i+7])
+  if(lo>32||hi<9||hi-lo>68)continue
+  const ax=pos[i],az=pos[i+2],bx=pos[i+3]-ax,bz=pos[i+5]-az,cx=pos[i+6]-ax,cz=pos[i+8]-az
+  const count=min(9,Math.floor(abs(bx*cz-bz*cx)/530+random()))
+  for(let j=0;j<count;j++){
+   let f=random(),g=random()
+   if(f+g>1){f=1-f;g=1-g}
+   const x=ax+bx*f+cx*g,z=az+bz*f+cz*g,y=pos[i+1]*(1-f-g)+pos[i+4]*f+pos[i+7]*g
+   if(y<8||y>43||siteClear(x,z)||apronDistance(x,z)<50)continue
+   const key=Math.floor(x/1400)+','+Math.floor(z/1400)
+   if(!plants.has(key))plants.set(key,[])
+   const batch=plants.get(key)
+   if(batch.length<225)batch.push([x,y,z,sin(x*.063+z*.052)+.47*cos(x*.118-z*.092)])
+  }
+ }
+ const yard=shipyard()
+ for(let i=0;i<7;i++){
+  const a=i*2.4
+  const p=(d,h,v=0)=>[cos(a)*d-sin(a)*v,h,sin(a)*d+cos(a)*v]
+  const root=p(0,-.7),tip=p(3.4,2.3+.6*sin(i*5)),bud=p(1.7,2.8)
+  yard.triangle(root,bud,p(1.7,2.5,.46),0x627d35)
+  yard.triangle(bud,tip,p(1.7,2.5,.46),0x98ad52)
+  for(const s of [-1,1])for(let j=1;j<=3;j++){
+   const f=j/4
+   yard.triangle(p(f*2.8,2.8*f),p(f*2.8+.94,3.7*f,s*.91),p(f*2.8+.52,2.8*f+.43),0x72913d)
+  }
+  if(i%2===0)for(let k=0;k<5;k++){
+   const b=k*PI*.4
+   yard.triangle(tip,[tip[0]+.48*cos(b),tip[1]+.27,tip[2]+.48*sin(b)],
+    [tip[0]+.4*cos(b+.98),tip[1]+.11,tip[2]+.4*sin(b+.98)],i%4?0xf8d366:0xffefd8)
+  }
+ }
+ const model=yard.mesh(),pose=new T.Matrix4(),scale=new V(),tint=new T.Color()
+ for(const anchors of plants.values()){
+  const patch=new T.InstancedMesh(model.geometry,model.material,anchors.length)
+  anchors.forEach(([x,y,z,light],i)=>{
+   const h=.82+.43*random()+.23*light
+   pose.makeRotationY(i*2.4).scale(scale.set(h,h,h)).setPosition(x,y-.3,z)
+   patch.setMatrixAt(i,pose);patch.setColorAt(i,tint.setHex(light>.7?0xffd899:0xabcba2))
+  })
+  patch.computeBoundingSphere();patch.userData.range=670;sceneryTiles.push(patch);S.add(patch)
+ }
+}

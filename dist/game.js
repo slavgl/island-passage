@@ -463,6 +463,23 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   float shadow=smoothstep(.42,.76,texture2D(grain,highUV+spin*sunUV*.003).r);
   float cotton=smoothstep(.525,.70,tower*.65+bank*.20+billows*.15);
   mass+=.075*cotton*smoothstep(.07,.32,alt);
+  // Sample three heights along the sightline. Wind shear separates
+  // the top of a billow from its darker, flatter base.
+  float towerDepth=0.,sunDepth=0.;
+  if(alt>.015&&night<.999){
+   for(int j=0;j<3;j++){
+    float h=float(j)*.5;
+    vec2 level=uv+sky*(.00064*h)+h*vec2(.00052,-.00026)+.0017*warp;
+    float lump=texture2D(grain,level).r;
+    float edgeDetail=texture2D(grain,spin*level*4.34+.002*warp).g;
+    float field=.51*lump+.24*edgeDetail+.25*tower-.072*h*h;
+    float filled=smoothstep(.51,.66,field+.058*rainfall);
+    towerDepth+=filled*(1.-towerDepth)*.68;
+    sunDepth+=filled*smoothstep(.38,.73,texture2D(grain,level+sunUV*.0024).r)*.33;
+   }
+  }
+  towerDepth*=smoothstep(.015,.17,alt);
+  mass+=towerDepth*.094;
   float threshold=.64-clouds*.39;
   float cover=smoothstep(threshold,threshold+.155,mass);
   vec2 high=spin*sky*vec2(.004,.023+.005*skyPlan.y)-drift*.38;
@@ -480,6 +497,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   vec3 lining=mix(shade,bright,contour*contour);
   lining+=glow*(.22+rim*.64)*pow(facing,21.)*(1.-rainfall);
   lining*=.76+.56*relief-.19*shadow;
+  lining=mix(lining,mix(shade,bright,smoothstep(.26,.94,.47+.6*relief-.68*sunDepth)),towerDepth*.67);
   lining+=glow*rim*(.06+.28*relief)*(.21+.79*facing)*(1.-rainfall);
   color=mix(color,mix(shade,bright,.23+.53*relief),cotton*.55);
   color=mix(color,lining,cover);
@@ -508,7 +526,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float billow=.47*mass+.25*stratus.y+.19*bank+.09*silk;
    vec2 scud=texture2D(grain,band*vec2(5.6,8.9)+.004*warp).rb-.5;
    billow+=.067*scud.x+.028*scud.y+.041*(curls-.5);
-   float massed=smoothstep(.494,.611,billow-.104*aureole);
+   float massed=smoothstep(.494,.611,billow+.052*towerDepth-.104*aureole);
    float edgeLight=4.*massed*(1.-massed);
    vec3 bankShade=mix(vec3(.172,.118,.16),vec3(.071,.082,.148),low);
    vec3 underside=mix(vec3(.56,.273,.207),vec3(1.,.46,.142),facing*facing);
@@ -516,6 +534,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    vec3 bankLight=mix(bankShade,underside,warmth);
    bankLight+=vec3(.91,.37,.132)*edgeLight*(.105+.29*amber+.15*contour);
    bankLight*=.79+.47*relief-.14*shadow;
+   bankLight+=towerDepth*(underside*.19*(1.-sunDepth)-bankLight*.27*sunDepth);
    bankLight+=underside*(.16+.21*amber)*edgeLight*relief;
    twilight=mix(twilight,mix(bankShade,underside,.24+.39*relief),cotton*.35);
    twilight=mix(twilight,bankLight,massed*.81);
@@ -1096,8 +1115,10 @@ const villaSites=[[-3688,11012],[-6766,5361],[2644,798],[1092,-5597],[1669,-6247
 const campSites=[[-6246,4852],[-2723,5149],[1809,-2240],[1244,-7036],[3620,-7776]]
 // Surveyed shoreline segments, in sailing order. Reserve the same small
 // clearing on return crossings, without modifying any terrain vertices.
+const driftSites=[[-5955,5012],[1212,-6339],[2461,7],[4047,-7961]]
 const poleSites=[[-6078,6078],[2158,-37],[-268,-3396],[2673,-7081],[755,-6482]]
 function siteClear(x,z){
+ if(driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<46**2))return true
  if(poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<41**2))return true
  if(landingDistance(x,z)<166||onApproach(x,z))return true
  return waterfronts.some(([a,b])=>(a-x)**2+(b-z)**2<78**2)||lightSites.some(([a,b])=>(a-x)**2+(b-z)**2<76**2)||villaSites.some(([a,b])=>(a-x)**2+(b-z)**2<100**2)||campSites.some(([a,b])=>(a-x)**2+(b-z)**2<48**2)
@@ -1577,22 +1598,62 @@ function oceanGrid(){
  const grid=new T.PlaneGeometry(2,2,2*n,2*n),attr=grid.attributes.position
  function spacing(x){
   const f=abs(x)
-  return x*(610+1100*f**5+60000*f**38)
+  return x*(350+460*f*f+900*f**5+60000*f**38)
  }
  for(let i=0;i<attr.count;i++)attr.setXY(i,spacing(attr.getX(i)),spacing(attr.getY(i)))
  return grid
 }
+// Resolve the pressure ridge in the surface grid for nearby hulls.
+ // The foam mesh still carries the fine edge of the bow wave.
+const bowSlots=8
+const bows={value:Array.from({length:bowSlots},()=>new T.Vector4())}
+const beams={value:Array.from({length:bowSlots},()=>new T.Vector4())}
+const bowCount={value:0}
+function markBows(centre){
+ const d2=p=>(p.x-centre.x)**2+(p.z-centre.y)**2
+ let n=0
+ function mark(p,heading,length,beam,force){
+  if(n>=bowSlots||d2(p)>1450**2||force<.01)return
+  const sx=sin(heading),sz=-cos(heading)
+  bows.value[n].set(p.x+sx*length,p.z+sz*length,sx,sz)
+  beams.value[n++].set(beam,length,force,0)
+ }
+ if(boat.visible)mark(boat.position,speed<0?yaw+PI:yaw,93,24,smooth(1,19,abs(speed)))
+ for(const ship of traffic.filter(s=>s.body.visible&&s.wake.visible).sort((a,b)=>d2(a.body.position)-d2(b.body.position))){
+  const tug=ship.kind==='Tug and log boom'
+  mark(ship.body.position,ship.heading,tug?161:ship.length,tug?14:ship.width,ship.wake.material.uniforms.power.value)
+  if(n===bowSlots)break
+ }
+ bowCount.value=n
+}
 const seaLifeSlots=12
 const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
  uniforms:{...weather,...seaUniforms,
-  photoTarget:{value:false},divers:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
+  bows,beams,bowCount,lensPower:{value:0},photoTarget:{value:false},divers:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
   diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
   rip:{value:new T.Vector4()},ripDir:{value:new T.Vector2()},
   kelp:{value:R?kelpCanopy():null},hullPose:{value:new T.Vector4()},t:{value:0},grain:{value:grain},reflected:{value:reflection.texture},shoals:{value:shoals},shoalOrigin:{value:shoalOrigin},shoalSpan:{value:span},checkpoint:{value:checkpoint}},
- vertexShader:washGLSL+swellShader+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
+ vertexShader:washGLSL+swellShader+`uniform vec4 bows[${bowSlots}],beams[${bowSlots}];uniform int bowCount;varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  void main(){
   p=(modelMatrix*vec4(position,1.)).xyz;
   sea=surfaceAt(p.xz);
+  for(int i=0;i<${bowSlots};i++){
+   if(i>=bowCount)break;
+   vec2 q=p.xz-bows[i].xy,fwd=bows[i].zw;
+   float beam=beams[i].x,aft=-dot(q,fwd);
+   if(aft< -beam*1.3||aft>beams[i].y*2.4)continue;
+   vec2 across=vec2(-fwd.y,fwd.x);
+   float side=dot(q,across);
+   float width=max(5.,.56*beam);
+   float edge=abs(side)-beam*.74-.24*aft;
+   if(abs(edge)>3.*width)continue;
+   float amp=beams[i].z*min(1.91,beam*.078)*smoothstep(-beam,beam*.55,aft)
+             *(1.-smoothstep(.28,2.4,aft/beams[i].y));
+   float u=edge/width;
+   float crest=amp*exp(-u*u),hollow=.46*amp*exp(-1.4*(u+1.35)*(u+1.35));
+   sea.z+=crest-hollow;
+   sea.xy+=(across*sign(side)+.24*fwd)*(-2.*u*crest+2.8*(u+1.35)*hollow)/width;
+  }
   washHeight=distance(p.xz,seaCentre)<1230.?passingWash(p.xz):0.;
   p.y+=sea.z+1.44*washHeight;
   clipPos=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -1600,7 +1661,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
  }`,
  fragmentShader:cloudField+swashGLSL+bankGLSL+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  uniform vec4 skyPlan;uniform bool photoTarget;uniform sampler2D grain,reflected,shoals,kelp;uniform vec2 shoalOrigin;uniform float shoalSpan;uniform vec3 checkpoint; uniform float t,density,dusk,rainfall,breeze,mistLevel,night;uniform vec3 lightDir,haze;uniform vec2 gustDir;
- uniform float harbourLight;
+ uniform float harbourLight,lensPower;
  uniform float bloom;uniform vec4 hullPose,rip,diverBounds,divers[${seaLifeSlots}],dives[${seaLifeSlots}];uniform int diverCount;uniform vec2 ripDir;
  // Signed edge distances for the deck footprint swept away from the
  // sun. Measuring in world units keeps the softness stable through turns.
@@ -1680,7 +1741,19 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   float lowView=1.-smoothstep(.025,.26,v.y);
   bend*=distortion*(1.-.38*lowView);
   bend.y+=distortion*lowView*(.014*ripple.x+.009*chop.y+.006*warp.x);
-  vec3 image=texture2D(reflected,clamp(uv+bend,.001,.999)).rgb;
+  // A long lens resolves shorter ripples. Broaden the reflected
+  // image along the vertical ripple direction, leaving the subject sharp.
+  vec2 sampleUV=uv+bend;
+  if(lensPower>.001){
+   sampleUV+=distortion*lensPower*(.57*bend+vec2(.006*detail.x,.021*detail.y+.013*ripple.y));
+  }
+  vec3 image=texture2D(reflected,clamp(sampleUV,.001,.999)).rgb;
+  if(lensPower>.001){
+   vec2 blur=vec2(.0013*chop.r,.004+.012*abs(ripple.y)+.004*breeze)*lensPower;
+   vec3 spread=texture2D(reflected,clamp(sampleUV+blur,.001,.999)).rgb+
+               texture2D(reflected,clamp(sampleUV-blur,.001,.999)).rgb;
+   image=mix(image,spread*.5,.52*lensPower);
+  }
   float fresnel=.066+.86*pow(1.-clamp(dot(v,normal),0.,1.),3.65);
   float light=.48+swell.x*.37+dot(n,vec2(.46,.87))*.81+longWave*(.036+.045*heavy)*waveFade+warp.y*.1;
   vec3 inlet=mix(vec3(.012,.152,.162),vec3(.04,.42,.354),light);
@@ -1699,7 +1772,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   // Blend grazing reflections into the local water and sky colours.
   float scatter=lowView*clamp(.34+.17*ripple.y+.12*chop.x,.22,.48);
   vec3 softened=mix(sqrt(max(image,vec3(0.))),mix(base,sqrt(haze),.44),scatter);
-  vec3 c=mix(base,softened,fresnel);
+  vec3 c=mix(base,softened,fresnel*(1.-.16*lensPower));
   c+=harbourLight*vec3(.185,.178,.151)*smoothstep(.056,.155,dot(n,vec2(.61,.79))+.034*ridge)*waveFade;
   vec2 rel=p.xz-hullPose.xy;
   float shade=0.,contact=0.;
@@ -4466,7 +4539,7 @@ function placeHaulouts(){
   let dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)
   let nx=dz/len,nz=-dx/len
   let x=(a[0]+b[0])/2+nx*9,z=(a[2]+b[2])/2+nz*9
-  if(dry(x,z)||apronDistance(x,z)<500)return
+  if(dry(x,z)||apronDistance(x,z)<500||driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<90**2))return
   if(haulouts.some(p=>Math.hypot(x-p.x,z-p.z)<spacing))return
   let colonySite={x,z,kind:haulouts.length%2?'Harbour seals':'Sea lions',heads:[],axis:-Math.atan2(dz,dx)}
   haulouts.push(colonySite)
@@ -4695,7 +4768,7 @@ function coastalDetails(){
   }
  }
 }
-if(R){tideLine();coastalDetails()}
+if(R){tideLine();coastalDetails();coastalPlants()}
 
 function oval(parent,color,x,y,z,w,h,d){
  let m=new T.Mesh(sphere,new T.MeshLambertMaterial({color}))
@@ -7736,11 +7809,36 @@ function lighthouse(site,index){
  }
 }
 function mansion(site,index){
- const scene=shoreScene(site,'Waterfront estate',65,25,-25,1150)
+ const scene=shoreScene(site,index===1?'Heart of Fulford':'Waterfront estate',index===1?84:65,25,-25,1150)
+ let heart
+ if(index===1){
+  // The garden sits above a steep cross-slope. Lift the terrace clear
+  // of the natural rock and carry its footing down to the cliff.
+  scene.origin.y+=11
+  scene.body.position.copy(scene.origin)
+  heart=heartGarden(scene.body);heart()
+ }
  const {tier,tube,mesh,triangle}=shipyard()
  let stone=[0x676363,0x8b7466,0x363c44][index%3],wood=0x925638,trim=index%2?0xf0e3c5:0xe5ece9
  let glass=0x1d4455,frame=0x233139
- tier(-28,33,59,-25,21,stone,3)
+ if(index===1){
+  // Open lookout beside the house, with the hillside behind the bulbs.
+  tier(4,2,18,19,35,wood,0,-80)
+  // Leave the natural cliff exposed between the timber piles.
+  // The lower ends run into the slope even at the deep end of the deck.
+  for(const z of [-16,16,30]){
+   const left=z<0?-57:-95
+   tube([left,3,z],[60,3,z],1.26,frame,8)
+   for(let x=left;x<=60;x+=19){
+    tube([x,-57,z],[x,4,z],1.15,0x51443a,8)
+    tube([x,-8,z],[x,3,z],1.29,0x674931,8)
+    for(const side of [-1,1]){
+     if(x+side*8<left||x+side*8>60)continue
+     tube([x,-6,z],[x+side*8,3,z],.66,0x815b40,7)
+    }
+   }
+  }
+ }else tier(-28,33,59,-25,21,stone,3)
  tier(4,2,65,-26,35,trim)
  function floor(x,z,w,y,wall){
   tier(y,14,w,z-19,z+17,wall,0,x)
@@ -7757,12 +7855,15 @@ function mansion(site,index){
  }
  floor(-22,-4,31,6,wood);floor(30,-7,23,6,stone)
  floor(index%2?-24:17,-5,38,21,trim)
+ if(index===1)floor(30,-7,23,21,stone)
  if(index%3===1)floor(21,-6,21,36,wood)
  tier(6,.7,26,18,33,0x32b8be,0,-16)
  tier(5,2,26,33,34,glass,0,-16)
- for(let i=0;i<3;i++)tier(6,1.4,3,21,31,0xffead2,0,21+i*9)
- for(let x=-63;x<=63;x+=9)tube([x,6,35],[x,10,35],.23,frame)
- tube([-63,10,35],[63,10,35],.33,frame)
+ const party=[0,2,4].includes(index)
+ if(!party)for(let i=0;i<3;i++)tier(6,1.4,3,21,31,0xffead2,0,21+i*9)
+ for(let x=-63;x<=63;x+=9)if(!party||x<=11||x>=49)tube([x,6,35],[x,10,35],.23,frame)
+ tube([-63,10,35],[party?11:63,10,35],.33,frame)
+ if(party)tube([49,10,35],[63,10,35],.33,frame)
  tier(12,33,3,-12,-4,stone,0,index%2?-44:42)
  if(index%3===0){
   for(let [bottom,top,r,color] of [[4,33,15,stone],[33,35,18,trim],[35,47,15,glass],[47,49,18,trim]])
@@ -7802,7 +7903,11 @@ function mansion(site,index){
  }))
  pool.position.set(-16,6.75,25.5);pool.rotation.x=-PI/2
  scene.body.add(pool)
- scene.animate=(time=t)=>pool.material.uniforms.time.value=time
+ const dinner=party?terraceDinner(scene.body,index):null
+ scene.animate=(time=t)=>{
+  pool.material.uniforms.time.value=time
+  heart?.();dinner?.(time)
+ }
 }
 // Local beach profile shared by the sand, stones and beach grass. The
 // edges taper under the bank without changing the navigable shoreline.
@@ -8088,6 +8193,7 @@ function porpoises(x,z,angle){
 }
 if(R){
  waterfronts.forEach(waterfront);headlands.forEach(sandstone)
+ driftSites.forEach(driftwoodArt)
  villaSites.forEach(mansion);campSites.forEach(beachCamp)
  lightSites.forEach(lighthouse)
  cedarScene=shoreScene(poleSites[0],'Cedar totem pole',29,27,-8,1190)
@@ -11309,6 +11415,8 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   centre.y+=(frame.aim.z-centre.y)*(seaBlend||0)
  }
  water.position.set(centre.x,0,centre.y)
+ markBows(centre)
+ water.material.uniforms.lensPower.value=photoOrbit?smooth(0,1,photoOrbit.seaBlend||0)*(.44+.56*smooth(.6,2.2,photoOrbit.zoom)):0
  seaUniforms.seaTime.value=water.material.uniforms.t.value
  seaUniforms.harbourLight.value=opening?1:0
  updatePorches()
@@ -11361,11 +11469,21 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  mirror.position.y*=-1
  let flip=new T.Matrix4().makeScale(1,-1,1)
  mirror.quaternion.setFromRotationMatrix(flip.clone().multiply(new T.Matrix4().makeRotationFromQuaternion(C.quaternion)).multiply(flip))
- reflection.setSize(shooting?900:Math.ceil(innerWidth*.45*sailingScale),shooting?600:Math.ceil(innerHeight*.45*sailingScale))
+ const reflectScale=photoOrbit?.ready?.68:.45
+ reflection.setSize(shooting?900:Math.ceil(innerWidth*reflectScale*sailingScale),shooting?Math.round(900/C.aspect):Math.ceil(innerHeight*reflectScale*sailingScale))
  rainField.visible=false
  water.visible=foam.visible=false
- // The mirrored camera is underwater. Exclude submerged bodies from this pass.
- for(let entry of pod){entry.visible=entry.body.visible;entry.body.visible=false}
+ // Reflect only the exposed skin. Clip at each animal’s own wave
+ // height so a diving animal never appears as a second inverted body.
+ for(const entry of pod){
+  const o=entry.body
+  entry.visible=o.visible
+  if(!o.visible)continue
+  const {x:u,z:v}=o.position
+  const level=seaLevel(u,v,seaUniforms.seaTime.value)*(1-smooth(520,1350,Math.hypot(u-centre.x,v-centre.y)))
+  if(o.userData.mirrorLine&&o.position.y>level-14)o.userData.mirrorLine.value=level
+  else o.visible=false
+ }
  for(const scene of coastScenes)if(scene.swimmingPair){
   scene.reflected=scene.body.visible;scene.body.visible=false
  }
@@ -11375,7 +11493,10 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }
  R.setRenderTarget(reflection);R.render(S,mirror);R.setRenderTarget(null)
  for(let marker of markers)if(marker.reflectHidden)marker.buoy.visible=true
- for(let {body,visible} of pod)body.visible=visible
+ for(const {body,visible} of pod){
+  body.visible=visible
+  if(body.userData.mirrorLine)body.userData.mirrorLine.value=-1e5
+ }
  for(const scene of coastScenes)if(scene.swimmingPair)scene.body.visible=scene.reflected
  rainField.visible=!target&&weather.rainfall.value>.01
  drive.visible=mode===0&&intro<.6

@@ -788,7 +788,8 @@ function crewRig(people,surface=(x,z,y)=>y){
    const floor=(feet[0]+feet[1])*.5
    deck.makeRotationY(facingNow).scale(scale.set(build*size,height*size,size)).setPosition(x,floor,z)
    chest.makeRotationFromEuler(angles.set(-lean,.19*side*glance-.1*check,-shift*.21-.55*roll,'YXZ'))
-   let hips=3.27+.035*breath-.11*pull
+   const dining=task==='dine'
+   let hips=dining?2.21:3.27+.035*breath-.11*pull
    if(sos){
     // The shoes follow the flooded deck. Bend the knees and counter
     // its local X/Z tilt before turning the upper body towards help.
@@ -803,6 +804,9 @@ function crewRig(people,surface=(x,z,y)=>y){
     const sole=(feet[s<0?0:1]-floor)/height
     ankle.set(s*(sos?.99:.77),sole+.46,s*(sos?.52:.31))
     knee.lerpVectors(hip,ankle,.49);knee.z-=(sos?.84:.19)+.43*pull+.1*s*sin(clock*.87)
+    if(dining){
+     hip.y=hips;knee.set(s*.63,hips,-1.51);ankle.z=-1.39
+    }
     limb(deck,hip,knee,.51,0x263646);limb(deck,knee,ankle,.4,0x263646)
     part(deck,ankle.x,sole+.37,ankle.z-.19,.48,.33,.84,0x20262b)
     part(deck,ankle.x,sole+.12,ankle.z-.19,.51,.12,.88,0x131b21)
@@ -833,6 +837,11 @@ function crewRig(people,surface=(x,z,y)=>y){
      // Bring the hand to the moving brim, bending the elbow outwards.
      wrist.lerp(centre.set(s*.64,3.55,-1.28),adjust)
      elbow.lerp(centre.set(s*1.37,2.12,-1.48),adjust)
+    }
+    if(dining){
+     const gesture=s===side?max(0,cos(clock*1.37))**5:0
+     elbow.set(s*1.28,.85,-.66)
+     wrist.set(s*.76,1.09+.93*gesture+.08*breath,-1.93+.59*gesture)
     }
     if(task==='spa'){
      // Rest elbows on the coping while turning to talk across the water.

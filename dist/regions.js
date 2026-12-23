@@ -28,6 +28,7 @@ function waterfront([a,b,name,style]){
  const yard=shipyard(),{tier,tube,triangle,bridge,cap,mesh}=yard
  const trim=0xffedcc,post=0x51433c,dock=0x956e52,roof=0x344351
  const palette=studio?[0xb64e38,0x318e86,0xe3a23e,0x62829b]:residential?[0x855039,0x547266]:fishing?[0x9e3826,0x426078,0xc4b689]:[0x2c6c86,0x8a5142,0xe6c694]
+ const floats=[]
  const half=residential?45:77
  const point=(x,z)=>[body.position.x+x*cos(angle)+z*sin(angle),body.position.z-x*sin(angle)+z*cos(angle)]
  function dockBox(x,z,w,d){obstacle(point(x,z),-angle,w,d)}
@@ -96,6 +97,14 @@ function waterfront([a,b,name,style]){
    porches.push({pose,base:new V(u,0,v),key:abs(u*.73+v*.11)%1,dock:true})
   }
   const side=i===1?-1:1,u=x+side*13
+  if(residential||style==='marina'&&i===0){
+   const home=residential&&i<0
+   const craft=liveaboard(home,a,i)
+   craft.position.set(u,0,26)
+   body.add(craft);floats.push(craft)
+   dockBox(u,26,home?16:14,home?34:38)
+   continue
+  }
   const boatColor=[0xc35127,0x215573,0x26756b,0xe8dfcc,0x864833][(abs(a+b)+i+1)%5]
   const hull=(y,k)=>[[-4,9],[-6,16],[-5.8,25],[-4,32],[0,37],[4,32],[5.8,25],[6,16],[4,9]]
    .map(([dx,z])=>[u+dx*k,y+max(0,z-25)*.106,z])
@@ -149,6 +158,17 @@ function waterfront([a,b,name,style]){
  lightWindows(buildings.geometry,buildings.material)
  body.add(buildings)
  dockHands(scene,residential,fishing?0xe99e29:0x27837b)
+ const workers=scene.animate
+ scene.animate=(time=t)=>{
+  workers(time)
+  for(const craft of floats){
+   const [u,v]=point(craft.position.x,26)
+   const wave=seaLevel(u,v,time)
+   craft.position.y=.4*wave+.12*sin(time*1.35+u)
+   craft.rotation.z=.023*sin(time+u)+wave*.018
+   craft.rotation.x=.013*cos(time*.77+v)
+  }
+ }
 }
 
 
@@ -819,11 +839,15 @@ function seabird(eagle){
 // everything behind it. Keep markings in the original skin coordinates.
 function flexSkin(body,material){
  const flex=body.userData.flex??=new T.Vector3()
+ const mirrorLine=body.userData.mirrorLine??={value:-1e5}
  body.userData.curl??=new T.Vector2()
  const finish=material.onBeforeCompile,key=material.customProgramCacheKey()
  material.customProgramCacheKey=()=>key+'-spine'
  material.onBeforeCompile=shader=>{
   finish(shader)
+  shader.uniforms.mirrorLine=mirrorLine
+  shader.vertexShader='varying float hideHeight;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n hideHeight=(modelMatrix*vec4(transformed,1.)).y;')
+  shader.fragmentShader='uniform float mirrorLine;varying float hideHeight;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n if(hideHeight<mirrorLine)discard;')
   shader.uniforms.wetSun=weather.lightDir
   shader.uniforms.wetNight=weather.night
   shader.uniforms.wetRain=weather.rainfall
