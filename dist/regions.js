@@ -1345,6 +1345,7 @@ function landingVillage(dock,index){
  for(let [i,[side,v]] of plan.entries()){
   const x=centre(v)+side*(86+(i%2)*8)
   const w=i===0?33:22+(i%3)*3,h=14.8+(i===0?27:18+((index+i)%3)*6)
+  localBlock(dock,x,v,2*w+6,50,h+15)
   const wall=palette[(i+index*2)%palette.length],roof=i%3===2?0x8d3c2f:iron
   const part=(dx,y,dz,width,height,depth,c)=>tier(y,height,width/2,v+dz-depth/2,v+dz+depth/2,c,0,x+dx)
   // Footings, board siding, pitched roofs and seaward verandas.

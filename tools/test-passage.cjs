@@ -95,6 +95,7 @@ test('One rescue draw per scheduled voyage, including night substitutions',()=>{
     const trip=voyage(i,scene,level,roll)
     for(let j=0;j<3;j++){
      assert.ok(trip.startIncident())
+     assert.ok(trip.incident.ship,'No fog-bank events in '+scene)
      assert.equal(trip.incident.ship===trip.trouble,roll<odds&&j===0)
      if(trip.incident.ship)trip.incident.ship.body.visible=false
      trip.incident=null

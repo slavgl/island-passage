@@ -857,11 +857,14 @@ function crewRig(people,surface=(x,z,y)=>y){
  const hip=new V(),knee=new V(),ankle=new V(),shoulder=new V(),elbow=new V(),wrist=new V()
  // Pick a wardrobe once, independent of animation and camera changes.
  const first=Math.floor(Math.random()*4)
+ // Space hats through the group. Leave at least one bare head on small crews.
+ const hatSlot=people.length<4?Math.floor(Math.random()*(people.length+1)):first
  const glassesSlot=Math.floor(Math.random()*5)
  const offset=Math.floor(Math.random()*6)
  const wardrobe=people.map((p,i)=>{
   const task=p[8]
-  const kind=task==='spa'?0:task==='cap'?4:task==='mix'?3:task==='haul'?1:(first+i)%4
+  const kind=task==='mix'?3:task==='spa'||i%4!==hatSlot?0:
+   task==='cap'?4:task==='haul'?1:[1,2,4][(mesh.id+i)%3]
   // Alternate crew assignments independently of who is working the gear.
   const woman=(offset+i)%2===0
   const height=(woman?.94:.99)+.05*sin(mesh.id+3*i)
@@ -909,7 +912,7 @@ function crewRig(people,surface=(x,z,y)=>y){
    const glance=smooth(.35,.88,sin(clock*.69))
    const greet=task==='watch'&&i===0?smooth(.38,1,hornAge)*(1-smooth(2,2.72,hornAge)):0
    const check=(1-greet)*smooth(.54,.96,cos(clock*.51))
-   const brim=task==='cap'?smooth(.895,.991,sin(clock*.48)):0
+   const brim=task==='cap'&&wardrobe[i].kind===4?smooth(.895,.991,sin(clock*.48)):0
    const pull=task==='trim'?smooth(.12,.94,sin(clock*.72))*(.6+.4*cos(clock*3)):work?.5-.5*cos(2*PI*(time%18)/9):0
    const lean=.03+.16*check+.21*pull+.023*breath-.5*pitch
    const {feet,kind,hair,shades,locks,woman,height,build}=wardrobe[i]

@@ -162,7 +162,7 @@ test('racers retain separate lanes from start through finish on both courses',()
 })
 
 test('shore alerts require continuous risk unless urgent, other alerts are immediate',()=>{
- const el={lastElementChild:{},classList:{toggle(){}}}
+ const el={lastElementChild:{},classList:{toggle(name,on){el[name]=on}}}
  const ctx={R:true,intro:0,secured:false,failed:false,logbook:{started:true},$:()=>el,predictImpact:()=>ctx.risk}
  const warn=vm.runInNewContext(section('let forecastAt=', 'function overlapShip(')+';impactWarning',ctx)
  function sample(t,kind,seconds=8){
@@ -173,13 +173,19 @@ test('shore alerts require continuous risk unless urgent, other alerts are immed
  assert.equal(sample(2.5,null),null)
  assert.equal(sample(3,'Shore'),null)
  assert.equal(sample(5.75,'Shore'),null)
- assert.equal(sample(6,'Shore',5),'Shore · 5s')
+ assert.equal(sample(6,'Shore',6),'Shore · 6s')
+ assert.equal(el.urgent,false)
  assert.equal(sample(6.5,null),null)
- assert.equal(sample(7,'Shore',3),'Shore · 3s')
- assert.equal(sample(7.25,'Shore',4),'Shore · 4s')
+ assert.equal(sample(6.75,'Shore',5.25),null)
+ assert.equal(sample(7,'Shore',5),'Shore · 5s')
+ assert.equal(el.urgent,true)
+ assert.equal(sample(7.25,'Shore',6),'Shore · 6s')
+ assert.equal(el.urgent,false)
  assert.equal(sample(7.5,'Ferry'),'Ferry · 8s')
  assert.equal(sample(8,'Shore'),null)
  assert.equal(sample(8.5,'Whale'),'Whale · 8s')
+ assert.equal(sample(9,'Whale',5),'Whale · 5s')
+ assert.equal(el.urgent,true)
 })
 
 test('camera pins ignore small bobbing but track real movement and urgent alerts',()=>{
@@ -200,4 +206,78 @@ test('camera pins ignore small bobbing but track real movement and urgent alerts
  tag.classList.contains=()=>true
  move(tag,210,101)
  assert.deepEqual(tag.style,{left:'210px',top:'101px'})
+})
+
+test('the pod marker follows travel without bobbing as different orcas surface',()=>{
+ const marker=vm.runInNewContext(section('function podMarker(', 'const podPoint=')+';podMarker')
+ const group=[-20,20].map(x=>({kind:'orca',body:{position:{x,y:0,z:80}}}))
+ const point={set:(...xyz)=>xyz}
+ assert.deepEqual(marker(group,point),[0,10,80])
+ group[0].body.position.y=35
+ group[1].body.position.y=-18
+ assert.deepEqual(marker(group,point),[0,10,80])
+ for(const member of group)member.body.position.z+=30
+ assert.deepEqual(marker(group,point),[0,10,110])
+ assert.equal(marker([],point),null)
+})
+
+test('both photo marker sizes ignore waves but follow aircraft altitude and a moving regatta',()=>{
+ const flight={},patrolShip={},timber={},frenzy={}
+ const ctx={flight,patrolShip,timber,frenzy,max:Math.max}
+ vm.runInNewContext(section('const subjectHeights=', 'function inSight(')+section('function markerHeight(', 'const podPoint='),ctx)
+ for(const y of [-5,0,8]){
+  const p={y}
+  assert.equal(ctx.markerHeight({kind:'Sailboat',q:1},p),28)
+  assert.equal(ctx.markerHeight({kind:'Ferry',body:{userData:{ferry:{bridgeY:60}}}},p),33)
+  assert.equal(ctx.markerHeight({paws:[],eye:3.4},p),3.4)
+  assert.equal(ctx.markerHeight({swimmingPair:[],eye:2},p),2)
+  assert.equal(ctx.markerHeight(frenzy,p),18)
+  assert.equal(ctx.markerHeight(flight,{y:150+y}),150+y)
+ }
+ const ships=[-1,0,1,2].map(racer=>({racer,body:{visible:racer!==2,position:{x:racer*80,z:125}}}))
+ const point={set:(...args)=>args}
+ assert.deepEqual(ctx.regattaMarker(ships,point),[40,28,125])
+ ships[1].body.position.z+=10
+ assert.deepEqual(ctx.regattaMarker(ships.reverse(),point),[40,28,130])
+})
+
+test('feeding grounds avoid all terminals and circling orcas share one photo target',()=>{
+ const frenzy={kind:'Feeding frenzy',body:{visible:true,position:{x:100,z:200}}}
+ const group=[1,2,3].map(()=>({kind:'orca',circling:true,body:frenzy.body}))
+ const ctx={terminals:[{point:[0,0]},{point:[5000,0]}],deltaPort:{x:9000,z:0},
+  V:require('../dist/three.js').Vector3,frenzy,encounters:()=>group,inPhotoRange:()=>true,
+  visibleFromFerry:()=>true,flight:{body:{}},timber:{},patrolShip:{},subjectHeight:()=>10,
+  coastScenes:[],birds:[],bears:[],legends:[],haulouts:[],dockedSubjects:[]}
+ vm.runInNewContext(section('function awayFromTerminals(', 'function chooseLegend(')+
+  section('function feedingGround(', 'function surface(')+section('function subjects(', '// Generate tapered locks'),ctx)
+ for(const x of [0,5000,9000]){
+  assert.equal(ctx.feedingGround(x,1799),false)
+  assert.equal(ctx.feedingGround(x,1801),true)
+ }
+ assert.deepEqual(Array.from(ctx.subjects(),s=>s.name),['Feeding frenzy'])
+ group[0].circling=false
+ assert.equal(ctx.subjects()[0].name,'Pod of orcas')
+})
+
+test('orbit clears cliffs, eases back, and stays over the deck near a structure',()=>{
+ const T=require('../dist/three.js'),V=T.Vector3
+ const array=[-200,-50,300,200,-50,300,0,350,300]
+ const ctx={T,V,R:true,cameraBlocks:new Map(),geo:{attributes:{position:{array}}},
+  x:0,z:0,yaw:0,boat:{position:{y:0}},t:0,seaLevel:()=>15,halfBeam:31,halfLength:113,
+  cos:Math.cos,sin:Math.sin,min:Math.min,max:Math.max,abs:Math.abs,reduceMotion:{matches:false}}
+ vm.runInNewContext(section('const smooth=', '\n')+ '\n'+section('function cameraBlock(', 'const sightPoint='),ctx)
+ const state={fraction:1},eye=new V(0,20,500)
+ ctx.protectCamera(eye,state,.016)
+ assert.ok(eye.z>280&&eye.z<290)
+ ctx.protectCamera(eye.set(500,12,0),state,.016)
+ assert.ok(eye.x>290&&eye.x<400)
+ for(let i=0;i<140;i++)ctx.protectCamera(eye.set(500,12,0),state,.016)
+ assert.equal(eye.x,500)
+ assert.equal(eye.y,19)
+ ctx.cameraBlock(95,0,.4,40,40,160)
+ ctx.protectCamera(eye.set(500,20,0),state,.016)
+ assert.ok(eye.x<70&&eye.y>100)
+ ctx.protectCamera(eye.set(-26,47,0),state,.016,1)
+ assert.equal(eye.x,-26)
+ assert.equal(eye.y,47)
 })

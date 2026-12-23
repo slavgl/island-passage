@@ -12,7 +12,7 @@ On scheduled routes, **Relaxed** scores safety and docking without a time target
 
 Settings is available on the welcome screen and while sailing. Sightings controls the spacing of optional encounters and the mix of small boats. Quiet, Balanced (default) and Lively are saved in this browser. Rescue odds and collision warnings are independent.
 
-The Settings footer shows Local preview in the checkout. Pages stamps the release during packaging, starting at v1.01 for workflow run 30. Report the deployed version after each production push. A skipped or failed run can leave a gap in the sequence.
+Settings shows **Local preview** in the checkout. Pages numbers releases by Vancouver calendar day. The first release on a new publishing day advances the number and starts at **a**. Further releases that day advance the letter, for example **v1.06a**, **v1.06b**. Days without releases are skipped. Packaging reserves each version with a dated Git tag so a failed deployment cannot reuse a script cache key. Report the verified live version after each production push.
 
 ## Gameplay analytics
 
