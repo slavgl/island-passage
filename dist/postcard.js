@@ -40,26 +40,33 @@ const voyageCards=(()=>{
   function line(y){g.strokeStyle='#96a798';g.lineWidth=2;g.beginPath();g.moveTo(56,y);g.lineTo(w-56,y);g.stroke()}
   g.fillStyle=stock;g.fillRect(0,0,w,h)
   g.lineWidth=4;g.strokeStyle=ink;g.strokeRect(21,21,w-42,h-42)
-  g.strokeStyle=teal;g.lineWidth=5
-  for(let j=0;j<3;j++){
-   const y=61+j*13
-   g.beginPath();g.moveTo(57,y);g.bezierCurveTo(82,y-17,96,y+17,122,y);g.stroke()
+  g.save();g.translate(56,36);g.scale(1.14,1.14)
+  for(const path of document.querySelectorAll('main header svg path')){
+   const shape=new Path2D(path.getAttribute('d'))
+   if(path.getAttribute('fill')!=='none'){g.fillStyle=ink;g.fill(shape)}
+   if(path.hasAttribute('stroke')){
+    g.strokeStyle=path.getAttribute('stroke')==='#123747'?stock:path.getAttribute('stroke')==='currentColor'?gold:teal
+    g.lineWidth=Number(path.getAttribute('stroke-width'));g.lineCap='round';g.stroke(shape)
+   }
   }
+  g.restore()
   textAt('Island Passage',143,92,'bold 56px Georgia')
   textAt('S O U T H E R N   G U L F   I S L A N D S',w-57,83,'bold 24px Arial',teal,'right')
-  const iw=1110,ih=iw/1.5
-  const scale=max(iw/image.width,ih/image.height),sw=iw/scale,sh=ih/scale
-  g.drawImage(image,(image.width-sw)/2,(image.height-sh)/2,sw,sh,56,127,iw,ih)
-  textAt(caption,56,127+ih+42,'italic 31px Georgia',teal,'left',iw)
-  const left=1224,base=205,col=515
-  const title=book.destination
-  textAt(title,left,base,'bold 66px Georgia',ink,'left',col)
-  textAt('From '+book.origin,left,base+58,'39px Georgia',teal,'left',col)
-  textAt(book.weather,left,base+119,'italic 38px Georgia',teal)
-  const stats=[['Distance',(book.metres/1000).toFixed(1)+' km'],['Wildlife sightings',String(book.sightings.size)],
-   book.state==='Docked'?[book.practice?'Practice docking':'Docking',book.docking]:['Photographs',String(book.photos.length)]]
+  const iw=1074,ih=iw*image.height/image.width,top=145+(716-ih)/2
+  g.save();g.shadowColor='#071e233b';g.shadowBlur=15;g.shadowOffsetY=5
+  g.fillStyle='#fffdf6';g.fillRect(56,top-18,iw+36,ih+36);g.restore()
+  g.drawImage(image,74,top,iw,ih)
+  textAt(caption,56,top+ih+64,'italic 31px Georgia',teal,'left',iw)
+  const left=1224,base=183,col=515
+  const title=book.mission?book.origin+' → '+book.destination:book.destination
+  g.font='bold 56px Georgia'
+  const font=Math.min(56,Math.floor(56*col/g.measureText(title).width))
+  textAt(title,left,base,'bold '+font+'px Georgia',ink,'left',col)
+  textAt(book.weather,left,base+62,'italic 38px Georgia',teal)
+  const stats=[['Distance',(book.metres/1000).toFixed(1)+' km'],['Time',clockText(book.elapsed)],
+   ['Sightings',String(book.sightings.size)],['Photographs',String(book.photos.length)]]
   for(let i=0;i<stats.length;i++){
-   const y=base+199+i*53
+   const y=base+139+i*53
    textAt(stats[i][0],left,y,'32px Arial',ink)
    textAt(stats[i][1],left+505,y,'bold 36px Georgia',ink,'right')
   }

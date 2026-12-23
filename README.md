@@ -60,7 +60,7 @@ Tap New Game at Swartz Bay. Select a destination, scene and difficulty on the de
 | Sturdies Bay | [Galiano Island](https://www.bcferries.com/travel-boarding/terminal-directions-parking-food/galiano-island-sturdies-bay/PSB) | 27.6 km |
 | Tsawwassen | Strait of Georgia | 44.9 km |
 
-The usual 22-knot limit drops to 11 knots in the narrow northern channels. On the open strait to Tsawwassen it rises gradually to 36 knots before easing back near the terminal. These are fictional direct sailings for gameplay.
+The usual 22-knot limit drops to 11 knots in a northern channel only when the game detects land within 245 m on both sides. On the open strait to Tsawwassen it rises gradually to 36 knots before easing back near the terminal. These are fictional direct sailings for gameplay.
 
 Set FWD to leave Swartz Bay. Follow the numbered marker above the lit blue and white buoy. It stays upright as you steer. A separate arrow at the screen edge guides you back to an off-screen buoy. Enter its faint ring to advance to the next checkpoint. You can pass on either side. Each cleared buoy sinks out of view for the rest of the voyage. Only the current target ring stays lit. Both charts show a continuous line connecting the checkpoints. Tap the minimap for the full route. After a crash near your destination, Retry approach lets you practice docking.
 
@@ -84,7 +84,7 @@ The terminals, berth positions, steering cues, limits and docking tolerances are
 
 ## Past Voyages
 
-After the first save, **Past Voyages** appears below New Game. The latest five voyages, photos and route tracks stay in IndexedDB in this browser. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
+After the first save, **Past Voyages** appears below New Game. The game keeps all voyages, photos and route tracks in this browser’s IndexedDB while storage permits. The welcome screen checks for a saved trip before appearing. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
 
 Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
 
@@ -92,9 +92,11 @@ After a collision, **Rewind 15s** restores the earlier position, clock and navig
 
 ## Crossing report and Photo Journal
 
+Open a photo and use Previous or Next to browse the journal. When the camera has been open long enough, Play loops up to two seconds of silent preview frames captured before the shutter. These frames stay in the journal. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
+
 Tap a passenger on the open deck and they turn to wave at you. Passengers gather at the bow, stern and both side rails. They chat, watch or photograph wildlife and brace during close calls. When it rains, some passengers open umbrellas while others wear rain gear. A golden retriever trots across the aft sundeck, sniffs the planks and slows down on wet days. People on passing ferries wave back.
 
-The arrival ticket scores each category out of 10. A close call costs 0.5 points for passing within 40 m of traffic or wildlife above 5 knots. One encounter lasts until five seconds clear of the 80 m buffer. Wildlife contact costs 3.5 points and replaces a close call in the same encounter. Full docking marks allow up to 1 m lateral error, 1° heading error and 3 knots at stop-zone entry. These are game thresholds.
+The arrival ticket rounds each score and the weighted total to whole points out of 10. A close call costs 0.5 points for passing within 40 m of traffic or wildlife above 5 knots. One encounter lasts until five seconds clear of the 80 m buffer. Wildlife contact costs 3.5 points and replaces a close call in the same encounter. Full docking marks allow up to 1 m lateral error, 1° heading error and 3 knots at stop-zone entry. These are game thresholds.
 
 The arrival ticket weights safety (50%), docking (35%) and punctuality (15%). The board shows a fixed target for each route and difficulty in minutes and seconds of gameplay. Targets scale the underway portion of timed crossings for 30% slower map travel, keeping the normal traffic allowance fixed and rounding to five seconds. The clock starts at first power. The sailing display shows scored time and target. Slow or neutral waits during warnings, their recovery window and incidents earn credit only beyond the route’s normal traffic allowance. The report shows total time and any excused seconds. Docking uses lateral offset, heading error and speed entering the stop zone. Retry approach scores only the landing.
 
@@ -118,7 +120,7 @@ Foggy Morning brings drifting banks and clearer stretches. The camera checks the
 
 Hover over the scene icon to check simulated wind speed in knots. Steer slightly into the wind to compensate. Crosswind drift falls away at low speeds and close to the arrival berth. Overhead view reduces haze for visibility.
 
-Open crossings carry larger swells than sheltered terminals. Boats pitch and roll with the same waves that carry the wakes. Shore foam wraps around rock outcrops. Water colour uses estimated depth from the shoreline and rock or beach type. The game has no measured bathymetry. Mobile sailing resolution can adapt to frame time independently of saved photo resolution. Wind can push the ferry sideways while under way. Ripples and tide pools are visual effects. A stopped ferry stays in place.
+Open crossings carry larger swells than sheltered terminals. Boats pitch and roll with the same waves that carry the wakes. Shore foam wraps around rock outcrops. Water colour uses estimated depth from the shoreline and rock or beach type. The game has no measured bathymetry. Mobile sailing resolution can adapt to frame time independently of saved photo resolution. Wind can push the ferry sideways while under way. Ripples are visual effects. A stopped ferry stays in place.
 
 
 ## Exploring in 3D
@@ -139,7 +141,7 @@ Look for artists' studios and marinas around Salt Spring, residential floats at 
 
 Low rock ledges host two distinct kinds of wildlife. Harbour seals have spotted coats and rest low against the rock. Sea lions have longer necks and often sit upright. Each has a separate journal entry. Open the viewfinder to watch the group breathe, blink and shift position independently.
 
-The scenery in `dist/details.js` uses the existing shore coordinates. Its wildlife models share body profiles between the sailing and photo views. The extra close-up ledges, tide pools, fur and other photo details are temporary and do not change the island polygons. Landing docks are physical obstacles. The floatplane registration is decorative.
+The scenery in `dist/details.js` uses the existing shore coordinates. Its wildlife models share body profiles between the sailing and photo views. The extra close-up ledges, fur and other photo details are temporary and do not change the island polygons. Landing docks are physical obstacles. The floatplane registration is decorative.
 
 Watch the open-water eagle for a low fishing pass. Harbour seals rest on rocky ledges and some otters carry a pup. Dolphins travel in groups of three to five or larger pods of eight to twelve. Orcas travel in pairs or groups of four to seven. Look for a whale calf swimming alongside its mother. Larger groups and calves stay out of planned crossings. The photo camera follows the eagle through its dive and keeps the subject in focus while softening foreground and background objects. Each departure varies the sun position and cloud pattern, lunar phase, deck loading and named boats. Rain intensity varies across broad bands within Stormy Day. Look for chimney smoke, laundry and anglers on cabin decks. Wildlife can have different markings, builds and rhythms. Occasional encounters include a calf imitating a breach, a pair of orcas jumping together, dolphins pacing the bow, a pale orca, an otter holding a scallop or a schooner dressed with signal flags. These use existing encounter slots. Fishing bears and timber wrecks appear at selected banks. Wrecks are fictional scenery with collision boundaries. Fishing boats keep their scheduled courses while hauling crab pots.
 

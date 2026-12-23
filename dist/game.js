@@ -185,13 +185,28 @@ function shapeIsland(vs,fs){
    const shoulder=max(abs(u-highway.axis(v))-135,1170-v,v-3180)
    height-=max(0,height-13)*(1-smooth(0,133,shoulder))
   }
+  if(deltaPort.contains(x,z))height=min(height,7)
   return [x,height,z,k]
  })
  for(let [i,j] of boundary.values())shores.push([points[i],points[j]])
  return points
 }
 function face(a,b,c,color,k=1){let q=new T.Color(color).multiplyScalar(k);for(let p of [a,b,c]){pos.push(p[0],p[1],p[2]);surfaceTypes.push(p[3])}for(let i=0;i<3;i++)col.push(q.r,q.g,q.b)}
+// Fit the old reclaimed southern tip inside the new Roberts Bank quay.
+// Apply the same adjustment to the terrain and collision/chart outlines.
+// The offshore islands and the causeway behind the yard are untouched.
+function fitSouthApron(p,i){
+ const dx=p[0]-deltaPort.x,dz=p[i]-deltaPort.z
+ if(abs(dx)>1100||abs(dz)>1100)return
+ const c=cos(deltaPort.angle),s=sin(deltaPort.angle)
+ const u=dx*c-dz*s,v=dx*s+dz*c
+ if(u>=-380||u< -750||v< -520||v> -105)return
+ const trim=(-380-u)*.61
+ p[0]+=trim*c;p[i]-=trim*s
+}
+for(const ring of coast)for(const point of ring)fitSouthApron(point,1)
 for(let [original,fs] of land){
+ for(const point of original)fitSouthApron(point,2)
  let vs=shapeIsland(original,fs)
  for(let [i,j,k] of fs){
  let a=vs[i],b=vs[k],c=vs[j],h=(a[1]+b[1]+c[1])/3
@@ -204,6 +219,7 @@ for(let [original,fs] of land){
    let u=rand(),v=rand()
    if(u+v>1){u=1-u;v=1-v}
    let point=a.slice(0,3).map((q,l)=>q+u*(b[l]-q)+v*(c[l]-q))
+   if(deltaPort.contains(point[0],point[2]))continue
    if(apronDistance(point[0],point[2])<12)continue
    if(point[1]>24&&point[1]<96&&n===0){
     const chance=rand()
@@ -600,11 +616,13 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     vec2 whorl=textureLod(grain,spin*field*3.2+basin*.003,0.).gb-.5;
     float dust=textureLod(grain,field*9.6+whorl*.002,0.).b-.5;
     float lane=latitude+.083*basin.r+.031*whorl.y+.014*dust;
-    float split=1.-.74*exp(-1050.*lane*lane);
+    float split=1.-.82*exp(-1180.*lane*lane);
     float clouds=clamp(.56+.55*basin.g+.38*whorl.x+.3*dust,.05,1.);
     float band=(.24*exp(-29.*lane*lane)+.76*exp(-109.*lane*lane))*split;
     vec3 tint=mix(vec3(.023,.039,.076),vec3(.075,.065,.066),clouds);
-    dark+=1.21*tint*band*clouds*smoothstep(.045,.24,alt)*smoothstep(.07,.35,r)*(1.-smoothstep(.30,.44,abs(latitude)));
+    // Resolve a pale core and mottled dust lanes without brightening the horizon.
+    float filaments=clamp(1.+.52*whorl.y+.36*dust,.65,1.4);
+    dark+=2.42*tint*band*clouds*filaments*smoothstep(.035,.21,alt)*smoothstep(.07,.35,r)*(1.-smoothstep(.30,.44,abs(latitude)));
    }
    for(int i=0;i<4;i++){
     if(meteors[i].w>0.){
@@ -701,7 +719,7 @@ function nightStars(){
   const across=center.clone().cross(galacticPole)
   for(let j=0;j<22;j++){
    const b=random()*2*PI,r=spread*random()**.68
-   add(center.clone().addScaledVector(across,r*cos(b)).addScaledVector(galacticPole,r*sin(b)).normalize(),.52)
+   add(center.clone().addScaledVector(across,r*cos(b)).addScaledVector(galacticPole,r*sin(b)).normalize(),.67)
   }
  }
  const g=new T.BufferGeometry()
@@ -722,8 +740,10 @@ function nightStars(){
     float moon=smoothstep(.036,.23,length(position-lightDir));
     float air=smoothstep(.018,.178,position.y);
     float phase=traits.z+weatherTime*(1.7+.32*traits.z);
-    float flicker=1.+(.045+.09*(1.-air))*sin(phase)*cos(.43*phase+traits.z);
-    power=starExposure*night*moon*air*flicker*(.14+.83*bright);
+    float scintillation=.67*sin(phase)+.33*sin(phase*2.37+traits.z);
+    float amplitude=.17+.18*bright+.15*(1.-smoothstep(.08,.55,position.y));
+    float flicker=1.+amplitude*scintillation;
+    power=starExposure*night*moon*air*flicker*(.18+.91*bright);
     tint=mix(vec3(1.,.97,.91),traits.y<0.?vec3(1.,.73,.49):vec3(.64,.81,1.),abs(traits.y));
    }`,
   fragmentShader:`varying vec3 tint;
@@ -731,7 +751,9 @@ function nightStars(){
    void main(){
     vec2 q=gl_PointCoord-.5;
     float d=dot(q,q);
-    float light=exp(-d*54.)+.13*bright*exp(-d*13.);
+    float light=exp(-d*49.)+.19*bright*exp(-d*12.);
+    float rays=exp(-45.*min(abs(q.x),abs(q.y)))*exp(-d*9.);
+    light+=.23*rays*smoothstep(.72,1.,bright);
     gl_FragColor=vec4(tint,power*light);
    }`
  })
@@ -749,7 +771,7 @@ function nightStars(){
   // broad smears after the wave distortion and reflection upscaling.
   const reflected=renderer.getRenderTarget()===reflection
   if(reflected)mat.uniforms.resolution.value*=.64
-  mat.uniforms.starExposure.value=reflected ? .29 : photo ? .48 : 1
+  mat.uniforms.starExposure.value=reflected ? .21 : photo ? .51 : 1.12
  }
  S.add(field)
  return field
@@ -1132,11 +1154,12 @@ const villaSites=[[-3688,11012],[-6766,5361],[2644,798],[1092,-5597],[1669,-6247
 const campSites=[[-6246,4852],[-2723,5149],[1809,-2240],[1244,-7036],[3620,-7776]]
 // Surveyed shoreline segments, in sailing order. Reserve the same small
 // clearing on return crossings, without modifying any terrain vertices.
-const driftSites=[[-5955,5012],[1212,-6339],[2461,7],[4047,-7961]]
+const driftSites=[[-5955,5012],[1212,-6339],[2461,7],[3610,-6639]]
 const poleSites=[[-6078,6078],[2158,-37],[-268,-3396],[2673,-7081],[755,-6482]]
 function siteClear(x,z){
- if(driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<46**2))return true
- if(poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<41**2))return true
+ if(deltaPort.contains(x,z))return true
+ if(driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<92**2))return true
+ if(poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<64**2))return true
  if(landingDistance(x,z)<166||onApproach(x,z))return true
  return waterfronts.some(([a,b])=>(a-x)**2+(b-z)**2<78**2)||lightSites.some(([a,b])=>(a-x)**2+(b-z)**2<76**2)||villaSites.some(([a,b])=>(a-x)**2+(b-z)**2<100**2)||campSites.some(([a,b])=>(a-x)**2+(b-z)**2<48**2)
 }
@@ -2077,6 +2100,7 @@ function buildShore(){
    let inset=ledge?depth*.84:depth*.48
    pose.scale(new V(size*1.42,h,depth)).setPosition(x-nx*inset,ledge?base:h*.27,z-nz*inset)
    let color=new T.Color(0x393937).lerp(new T.Color(0xa49782),random()*.78)
+   if(deltaPort.contains(x,z)&&z> -24320||driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2))continue
    groups.get(id).push([pose,color])
    if(depth>8&&(!ledge||base<h+1))surfRocks.push([x-nx*inset,z-nz*inset,depth*.93])
   }
@@ -2145,10 +2169,7 @@ function buildTideShelf(){
   surface(shader)
   shader.uniforms.night=weather.night
   shader.fragmentShader='uniform float night;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   float flats=abs(normalize(cross(dFdx(bed),dFdy(bed))).y);
-   float pool=smoothstep(.93,.998,flats)*smoothstep(.47,.59,patchiness+.13*chips.g);
    float glint=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
-   outgoingLight=mix(outgoingLight,vec3(.038,.12,.14)*(.75+glint),pool*(1.-.8*night));
    outgoingLight+=vec3(.083,.114,.132)*glint*(1.-smoothstep(1.,5.,bed.y))*(1.-.84*night);
    #include <opaque_fragment>
   `)
@@ -2167,7 +2188,7 @@ function buildTideShelf(){
   const angle=Math.atan2(dz,-dx)
   for(let s=9;s<len-6;s+=15+random()*17){
    const f=s/len,x=a[0]+dx*f,z=a[2]+dz*f
-   if(apronDistance(x,z)<75||a[1]+(b[1]-a[1])*f<5)continue
+   if(deltaPort.contains(x,z)&&z> -24320||apronDistance(x,z)<75||a[1]+(b[1]-a[1])*f<5)continue
    const key=Math.floor(x/900)+','+Math.floor(z/900)
    if(!shelfTiles.has(key))shelfTiles.set(key,{ledges:[],stars:[]})
    const tile=shelfTiles.get(key),w=6+random()*8,d=1.3+random()*2.6,h=random()*1.15
@@ -2556,7 +2577,7 @@ function vehiclePassage(parts,span,roof,layer=0){
  }
 }
 // Solid fittings and officers share the rigid batch. Glass shares the lounge material.
-function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
+function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face,staffed=true){
  const {box,passenger}=ferryKit(parts)
  const h=ceiling-floor,centre=floor+h/2,front=z+face*depth
  const dark=0x142b38,trim=0x28485b
@@ -2614,7 +2635,7 @@ function wheelhouse(parts,panes,z,floor,ceiling,w,depth,face){
   const heading=wing?1.57-face*.53:face<0?PI:0
   box(x,seatY-.52,station,1.91,1.12,1.7,dark)
   box(x-sin(heading)*.81,seatY+.95,station-cos(heading)*.81,wing?.4:1.88,2.13,wing?1.88:.4,trim)
-  passenger(x,station,heading,wing?5.13:5.48,wing?0x234261:0xe2e6d9,
+  if(staffed)passenger(x,station,heading,wing?5.13:5.48,wing?0x234261:0xe2e6d9,
    wing?0xb97d54:0xecaf84,wing?0x38221c:0x754638,2,true,'watch',seatY)
  }
  // Keep the centre sightline clear above the low console.
@@ -2775,7 +2796,7 @@ for(let s of [-1,1]){
  deckDoor(box,0,41,end+s*13,s<0?'bow':'aft',7,'glass')
  box(0,49,end,47,1,31,blue)
  box(0,56.9,end,48,2.8,32,pearl)
- wheelhouse(boat,paneVertices,end,49.5,55.5,22,14,s)
+ wheelhouse(boat,paneVertices,end,49.5,55.5,22,14,s,s<0)
  for(let side of [-1,1]){
   box(side*23.75,55.25,end+s*14,1.6,1.5,1.7,side<0?red:green)
   box(side*18,18,s*101,1.8,6,12,pearl)
@@ -3711,13 +3732,13 @@ function captainReport(offset,error){
  let onTime=l.budget?max(0,10-15*late/l.budget):0
  let sailingScore=safety*.5+precision*.35
  let grade=l.practice?precision:l.budget?sailingScore+onTime*.15:sailingScore/.85
- const mark=value=>Number(value.toFixed(1))+' / 10'
+ const mark=value=>Math.round(value)+' / 10'
  $('stamp').textContent=mark(grade)
  $('success').querySelector('h2').textContent=destinationName()
  $('success').querySelector('p').textContent=l.practice?'Docking practice · Lines secured':'From '+originName()+' · '+clockText(l.elapsed)
  scores.replaceChildren()
  if(!l.practice){
-  row(scores,'Safety',contacts+(contacts===1?' wildlife contact · ':' wildlife contacts · ')+l.closeCalls+(l.closeCalls===1?' close call':' close calls')+(l.closeCalls?' (under 40 m at over 5 kn)':''),mark(safety))
+  row(scores,'Safety',contacts+(contacts===1?' wildlife contact · ':' wildlife contacts · ')+l.closeCalls+(l.closeCalls===1?' close call':' close calls'),mark(safety))
   if(l.budget)row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),mark(onTime))
  }
  l.docking=mark(precision)
@@ -3864,6 +3885,8 @@ function showJournal(book=logbook){
  let n=book.sightings.size
  const label=saved?book.label:(inbound?sailing.name+' → Swartz Bay':sailing.name)
  $('logSummary').textContent=label+' · '+(n===1?'1 sighting':n+' sightings')
+ $('sightings').open=false
+ $('sightingCount').textContent='Sightings · '+n
  for(let [k,time] of book.sightings){
   row(list,k,'',shortClock(time),'new')
   let cut=cuts[species.indexOf(k)]
@@ -4754,6 +4777,7 @@ function tideLine(){
   function stem(start,end,r,color){
    let line=end.clone().sub(start),mid=start.clone().lerp(end,.5)
    let scale=new V(r,line.length(),r)
+   if(deltaPort.contains(mid.x,mid.z)||driftSites.some(([a,b])=>(a-mid.x)**2+(b-mid.z)**2<86**2))return
    wood.push([new T.Matrix4().compose(mid,new T.Quaternion().setFromUnitVectors(up,line.normalize()),scale),color])
   }
   if(h<26&&(channel||random()<.65)){
@@ -5918,11 +5942,11 @@ function lookoutSite(big,a,b,legIndex,trip){
 }
 const bearCoats=[0x292427,0x302726,0x282528,0x382b24]
 const bears=R?[lookoutSite(false,-4262,10965,1,sailings[0]),lookoutSite(false,2626,-6918,15,sailings[4])]:[]
-const legends=R?[[-6170,5894,4],[-4464,10248,2],[-268,-3396,9],[-147,-6687,11],[1489,-6801,13]]
+const legends=R?[[-6170,5894,4],[-2389,4596,4],[-268,-3396,9],[-147,-6687,11],[1489,-6801,13]]
  .map(([a,b,i],j)=>lookoutSite(true,a,b,i,sailings[j])):[]
 // Use surveyed ledges on both sides of the narrower Fulford crossing.
-const alternateBear=R?lookoutSite(false,-5983,6355,4,sailings[0]):null
-if(R)bears.push(alternateBear)
+const alternateBear=R?lookoutSite(false,-5606,7539,3,sailings[0]):null
+if(R)bears.push(alternateBear,lookoutSite(false,-2845,8950,3,sailings[1]))
 let activeLegend,glimpse=null
 function shoreWatch(){
  glimpse=null
@@ -5935,7 +5959,7 @@ function shoreWatch(){
   // rotate the ledge or change where the cub stands when the camera opens.
   if(!big&&!body.visible&&d<2600)body.rotation.y=Math.atan2(-dx,-dz)-.51
   body.visible=d<2600&&(!big||!animal.seen||t<animal.until)
-  if(d>1300||intro||secured||failed||leg===goal)continue
+  if(d>1430||intro||secured||failed||mission&&leg===goal&&berthFrame(x,z).distance<540)continue
   const visible=ahead> -100&&inSight(animal)
   if(!animal.seen&&visible&&ahead>0&&d<(big?1280:1090)&&!highlight?.danger){
    animal.seen=true;animal.until=t+(big?8:4)
@@ -6627,7 +6651,7 @@ function craftWake(kind,tug,length,width){
  })
  const wake=new T.Mesh(geo,mat)
  if(!tug)wake.scale.set(width/10,min(1.55,scale),scale)
- wake.userData.strength=kind==='Paddleboarders' ? .2 : kind==='Kayak' ? .32 : passive ? .55 : kind==='Motorboat' ? 1 : .84
+ wake.userData.strength=kind==='Paddleboarders' ? .52 : kind==='Kayak' ? .32 : passive ? .55 : kind==='Motorboat' ? 1 : .84
  if(passive)return wake
  // Small ballistic fans at the two bow shoulders. Each particle has a
  // fixed launch seed; a camera zoom changes apparent size, not its path.
@@ -6719,6 +6743,12 @@ function createCraft([kind,u,v,bearing,cruise,start,end,path,model]){
  let width=special?special[1]:patrol?18:tug?25:schooner?16:ferry?ferryTypes[model].width:yacht?16:fishing?13:kind==='Paddleboarders'?14:kind==='Kayak'?4:10
  S.add(body)
  const wake=craftWake(kind,tug,length,width)
+ if(kind==='Paddleboarders'){
+  // Keep one wave-conforming trail centred behind each board.
+  // Scale each mesh in world space, preserving shader-local wave coordinates.
+  wake.scale.set(.214,.4,.32)
+  for(let i=1;i<3;i++)wake.add(new T.Mesh(wake.geometry,wake.material))
+ }
  S.add(wake)
  const crew=body.children.find(child=>child.name==='Crew')
  return {kind,body,crew,path,racer,swimmers:yacht?swimParty():null,wake,u,v,bearing,cruise,start,end,started:false,pace:0,q:start,heading:0,length,width}
@@ -6751,13 +6781,13 @@ function localBoats(){
   ship.body.visible=ship.wake.visible=false
   spareCraft.push(traffic.splice(i,1)[0])
  }
- if(traffic.length>=lanes.length+3||incident||highlight?.danger||
-    traffic.some(s=>Math.hypot(s.body.position.x-x,s.body.position.z-z)<1550))return
+ if(traffic.length>=lanes.length+5||incident||highlight?.danger||
+    traffic.filter(s=>s.body.visible&&Math.hypot(s.body.position.x-x,s.body.position.z-z)<1450).length>=2)return
  for(let attempt=0;attempt<6;attempt++){
-  const side=Math.random()<.5?-1:1,offset=side*(310+Math.random()*350)
+  const side=Math.random()<.5?-1:1,offset=side*(510+Math.random()*280)
   const reach=attempt<3?2300:1650
   const u=x+sin(yaw)*reach+cos(yaw)*offset,v=z-cos(yaw)*reach+sin(yaw)*offset
-  const bearing=yaw+PI/2+side*(Math.random()*.26-.16)
+  const bearing=yaw+(side>0?PI:0)+side*(Math.random()*.26-.13)
   const end=attempt<3?2100:1120
   let clear=true
   for(let j=0;j<=end&&clear;j+=40){
@@ -6767,7 +6797,7 @@ function localBoats(){
   if(!clear||traffic.some(s=>Math.hypot(s.body.position.x-u,s.body.position.z-v)<850))continue
   if(inFerryLane(u,v,65)||inFerryLane(u+end*cos(bearing),v+end*sin(bearing),65))continue
   if(trouble.body.visible&&trouble.body.position.distanceTo(new V(u,0,v))<350)continue
-  const kind=attempt>=3||Math.random()<.24?(Math.random()<.5?'Paddleboarders':'Kayak'):smallBoats[Math.floor(Math.random()*smallBoats.length)]
+  const kind=attempt<3&&Math.random()<.22?'Catamaran':attempt>=3||Math.random()<.24?(Math.random()<.5?'Paddleboarders':'Kayak'):smallBoats[Math.floor(Math.random()*smallBoats.length)]
   if(kind==='Paddleboarders'&&[0,end/2,end].some(d=>{
    const a=u+d*cos(bearing),b=v+d*sin(bearing)
    return ![0,PI/2,PI,PI*1.5].some(angle=>dry(a+240*cos(angle),b+240*sin(angle)))
@@ -6776,7 +6806,7 @@ function localBoats(){
   const ship=index<0?createCraft([kind]):spareCraft.splice(index,1)[0]
   if(index>=0)ship.body.userData.repaint?.()
   nameCraft(ship)
-  const cruise=ship.kind==='Paddleboarders'?8:ship.kind==='Kayak'?14:ship.kind==='Sailboat'?30:45
+  const cruise=ship.kind==='Paddleboarders'?8:ship.kind==='Kayak'?14:ship.kind==='Sailboat'||ship.kind==='Catamaran'?30:45
   Object.assign(ship,{u,v,bearing,cruise,start:0,q:0,end,started:true,pace:cruise,waiting:false,rate:1,yielding:false})
   traffic.push(ship)
   nextLocalBoat=t+8
@@ -7213,8 +7243,21 @@ function thinChannelTraffic(){
   traffic.filter(s=>s.v<0&&s.v>-7500&&!s.path&&!s.swimmers)
  ]
  for(const group of groups){
-  const keep=group.length>3?2:1
-  for(const ship of shuffled(group).slice(keep)){
+  // Keep the departure channel quiet. Let a second boat use the
+  // mid-route lanes once it has room away from the other crossings.
+  let keep=group.length>3?2:1
+  const order=shuffled(group)
+  // The catamaran has only one charted channel crossing.
+  order.sort((a,b)=>Number(b.kind==='Catamaran')-Number(a.kind==='Catamaran'))
+  if(group!==groups[0]&&order.length>keep){
+   const extra=order.findIndex((ship,i)=>i>=keep&&order.slice(0,keep).every(other=>
+    Math.hypot(ship.u-other.u,ship.v-other.v)>1050))
+   if(extra>=0){
+    ;[order[keep],order[extra]]=[order[extra],order[keep]]
+    keep++
+   }
+  }
+  for(const ship of order.slice(keep)){
    ship.body.visible=ship.wake.visible=false
    const i=traffic.indexOf(ship)
    restingLanes.push([i,traffic.splice(i,1)[0]])
@@ -7407,6 +7450,15 @@ function moveTraffic(dt){
   ship.heading=heading
   body.position.set(px,0,pz)
   wake.position.set(px,0,pz);wake.rotation.y=-heading
+  if(ship.kind==='Paddleboarders'){
+   const [lead,...others]=body.children
+   wake.translateX(lead.position.x);wake.translateZ(lead.position.z)
+   wake.children.forEach((trail,i)=>{
+    const board=others[i]
+    trail.visible=board.visible
+    trail.position.subVectors(board.position,lead.position).divide(wake.scale)
+   })
+  }
   const distance=Math.hypot(px-x,pz-z)
   if(ship.resumeClear&&distance>650)ship.resumeClear=false
   body.visible=!ship.resumeClear&&distance<6200
@@ -8190,7 +8242,7 @@ function beachCamp(site,index){
    add(s*1.3,5.5,6,.42,.46,.4,white)
   }
  })
- tier(2,3,2.5,5,9,0x166678,0,15);tier(5,.6,2.7,5,9,white,0,15)
+ tier(2,3,2.5,5,9,0x166678,0,13.5);tier(5,.6,2.7,5,9,white,0,13.5)
  for(let i=-1;i<=1;i++)tube([-2,3.5,6+i],[2,3.5,6-i],.66,0x472515)
  let fire=new T.Group();fire.position.set(0,3.7,6)
  fire.add(campFlames(index))
@@ -8202,6 +8254,7 @@ function beachCamp(site,index){
  body.add(people,gear,fire)
  airDrift(body,0,5,6,.93,true)
  scene.animate=(time=t)=>{
+  scene.stargaze(time)
   glow.material.opacity=.62+.1*cos(time*13)+.07*sin(time*19)
  }
 }
@@ -8363,14 +8416,15 @@ function porpoises(x,z,angle){
  const body=new T.Group(),kind='Harbour porpoises'
  const animals=[-1,1].map(s=>{
   const p=marineMammal('porpoise')
+  p.scale.multiplyScalar(1.19)
   p.position.set(s*11,0,s*16);body.add(p);return p
  })
  body.position.set(x,0,z);body.rotation.y=angle;body.visible=false;S.add(body)
- coastScenes.push({kind,body,swimmingPair:animals.map(object=>({object})),origin:body.position.clone(),r:23,eye:2,range:930,animate(time=t){
+ coastScenes.push({kind,body,swimmingPair:animals.map(object=>({object})),origin:body.position.clone(),r:26,eye:2,range:1270,animate(time=t){
   animals.forEach((p,i)=>{
    let a=porpoisePhase(time,i)
    // Slide forward through the surface. Recover below the waterline.
-   p.position.y=-4.53+4.25*sin(a)+.32*sin(a*.5)
+   p.position.y=-3.85+4.85*sin(a)+.32*sin(a*.5)
    p.position.z=(i?16:-16)+7*cos(a)
    p.rotation.x=.26*cos(a)-.08*sin(a);p.rotation.z=.1*sin(a+.48)
    p.userData.flex.set(.15*sin(a),.24*sin(a-.57),.31*sin(a-1.34))
@@ -8378,11 +8432,12 @@ function porpoises(x,z,angle){
  }})
 }
 if(R){
+ buildDeltaport()
  waterfronts.forEach(waterfront);headlands.forEach(sandstone)
  driftSites.forEach(driftwoodArt)
  villaSites.forEach(mansion);campSites.forEach(beachCamp)
  lightSites.forEach(lighthouse)
- cedarScene=shoreScene(poleSites[0],'Cedar totem pole',29,27,-8,1190)
+ cedarScene=shoreScene(poleSites[0],'Cedar totem pole',29,27,-8,1490)
  for(let i=0;i<3;i++)cedarScene.body.add(cedarCarving(i))
  gooseFlight()
  gullRock([-5714,6957]);gullRock([1606,-781])
@@ -8427,10 +8482,10 @@ function prepareBanks(){
  if(mission||banks.length)return
  for(let [a,b] of shores){
   const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)
-  if(length<85||abs(a[1]-b[1])>20)continue
+  if(length<66||abs(a[1]-b[1])>20)continue
   const u=(a[0]+b[0])/2,v=(a[2]+b[2])/2,angle=Math.atan2(dz,-dx)
-  if(banks.some(p=>(u-p.u)**2+(v-p.v)**2<1450**2))continue
-  if(sailings.some(trip=>trip.points.some(([x,z])=>(x-u)**2+(z-v)**2<1350**2)))continue
+  if(banks.some(p=>(u-p.u)**2+(v-p.v)**2<985**2))continue
+  if(sailings.some(trip=>trip.points.some(([x,z])=>(x-u)**2+(z-v)**2<880**2)))continue
   if(haulouts.some(p=>(u-p.x)**2+(v-p.z)**2<610**2))continue
   if(!dry(u-22*sin(angle),v-22*cos(angle))||[16,58,140,275].some(d=>dry(u+d*sin(angle),v+d*cos(angle))))continue
   const h=(a[1]+b[1])/2
@@ -8477,11 +8532,12 @@ function arrangeWildlife(){
  for(const scene of coastScenes)scene.reset?.()
  let fulford=sailing===sailings[0]
  let laterBears=fulford&&varied('bears',[true,false])
+ bears[3].skipped=mission&&fulford
  bears[0].skipped=laterBears
  alternateBear.skipped=!laterBears
  // The first two routes share the departure channel. Keep a single
  // Bigfoot sighting and separate the ledge from the bear family.
- activeLegend=!mission?legends[Math.floor(Math.random()*legends.length)]:fulford&&(laterBears||Math.random()<.35)?legends[1]:legends[sailings.indexOf(sailing)]
+ activeLegend=mission?legends[sailings.indexOf(sailing)]:legends[Math.floor(Math.random()*legends.length)]
  for(const bear of bears){
   const body=bear.body
   if(!body.userData.bearJoints)continue
@@ -8496,7 +8552,7 @@ function arrangeWildlife(){
  const banks=[[-4187,10758],[-4540,10038],[-4356,10506]]
  const first=varied('bank',[0,1,2])
  const ledges=[[-4262,10965],banks[(first+2)%3],[-4464,10248]]
- const pick=varied('ledge',activeLegend===legends[1]?[0,1]:[0,1,2])
+ const pick=varied('ledge',[0,1,2])
  const {u,v,y,angle}=shoreAnchor(ledges[pick])
  const family=bears[0]
  family.origin.set(u+29*sin(angle),y,v+29*cos(angle))
@@ -8542,7 +8598,7 @@ function updateCoastScenes(){
   }
   scene.distance=hullToPoint(dx,dz,yaw)
   if(scene.body.visible)scene.animate?.()
-  scene.nearby=d<scene.range&&dx*sin(yaw)-dz*cos(yaw)>-80&&leg!==goal
+  scene.nearby=d<scene.range&&dx*sin(yaw)-dz*cos(yaw)>-80&&(!mission||leg!==goal||berthFrame(x,z).distance>540)
  }
 }
 const lookouts=Array.from({length:3},(_,i)=>{
@@ -8612,7 +8668,7 @@ function showLookout(){
    for(let ship of traffic){
     if(!['Sailing regatta','Cruise ship','Container ship','Catamaran','Fishing boat','Superyacht','Vintage schooner','Tug and log boom','Ferry','Navy frigate'].includes(ship.kind)||!ship.body.visible)continue
     let dx=ship.body.position.x-x,dz=ship.body.position.z-z,d=hullToPoint(dx,dz,yaw)
-    if(d<(ship===patrolShip||ship.kind==='Ferry'?1940:1240)&&dx*sin(yaw)-dz*cos(yaw)>0){
+    if(d<(ship===patrolShip||ship.kind==='Ferry'?1940:ship.kind==='Catamaran'?1600:1240)&&dx*sin(yaw)-dz*cos(yaw)>0){
      cues.push({ship,d})
      if(ship.swimmers?.body.visible&&d<780)cues.push({ship:ship.swimmers,d})
     }
@@ -8633,7 +8689,16 @@ function showLookout(){
   return true
  })
  // Leave the departure instructions readable. Direct taps still use subjects().
- const limit=mission?(logbook.elapsed<8?0:(logbook.elapsed<32||incident)?1:2):3
+ // Give fleeting subjects an invitation before persistent background landmarks.
+ const priority=({ship,danger})=>{
+  if(danger)return 0
+  if(ship.big)return 1
+  if(ship===cedarScene||ship.kind==='Black bears')return 2
+  if(ship.kind==='Harbour porpoises'||ship.kind==='Catamaran')return 3
+  return 4
+ }
+ visible.sort((a,b)=>priority(a)-priority(b))
+ const limit=mission?(logbook.elapsed<8?0:incident?1:2):3
  for(let [i,tag] of lookouts.entries()){
   tag.hidden=!visible[i]||i>=limit&&!visible[i].danger
   if(!tag.hidden)placeLookout(tag,visible[i],occupied)
@@ -8710,8 +8775,8 @@ function freshPace(){
 function beginEncounters(p){
  const lead=t+max(0,10-logbook.elapsed)
  const airFirst=Math.random()<.35
- p.due=lead+(airFirst?27:0)
- p.flightAfter=lead+(airFirst?0:29)
+ p.due=lead+(airFirst?21:0)
+ p.flightAfter=lead+(airFirst?0:22)
  p.patrolAfter=t+100+Math.random()*65
  p.challengeAfter=t+difficulty.crossing*.7
 }
@@ -8744,14 +8809,17 @@ function scheduleEncounter(){
  if(danger){
   p.rest=t+difficulty.recovery
   p.challengeAfter=max(p.challengeAfter,t+difficulty.recovery*4)
- }else if(busy||passing||answerShip||t-hornAt<3){
+ }else if(busy||answerShip||t-hornAt<3){
   p.rest=max(p.rest,t+2.5)
  }
  // Finish the current sighting before starting another. Keep a real gap
  // even when a long orca run or an incident ran past the next due time.
  const short=sailing===sailings[0]
  if(incident||pod.length||flight.body.visible||frenzy?.body.visible||t<p.flockUntil){
-  p.breather=t+max(8,difficulty.recovery)
+  // Leave extra space after a prolonged encounter. A routine pass
+  // only needs a few quiet seconds before the next sighting.
+  const extended=incident||t>p.due+12
+  p.breather=t+(mission?(extended?max(8,difficulty.recovery):difficulty.recovery*.6):6)
   return
  }
  if(busy||danger||speed<2||glimpse)return
@@ -8768,14 +8836,14 @@ function scheduleEncounter(){
  const airDue=!p.flights||(!mission||leg>=3)&&p.nextAnimal>0&&(p.flights===1||!short)
  const nextAir=min(airDue?p.flightAfter:Infinity,p.patrolAfter)
  const first=!p.flights&&!p.nextAnimal
- const seaDue=(first||!mission||leg>=2)&&t>=p.due
+ const seaDue=(first||!mission||leg>=2||logbook.elapsed>=30)&&t>=p.due
  function flyPast(aircraft){
   flight=aircraft
   flyBy(true)
   if(flight.body.visible){
    if(flight===guard)p.patrolAfter=t+155+Math.random()*60
-   else{p.flights++;p.flightAfter=t+68+Math.random()*24}
-   p.due=max(p.due,t+25)
+   else{p.flights++;p.flightAfter=t+56+Math.random()*20}
+   p.due=max(p.due,t+20)
    p.occupied=true
   }
  }
@@ -8793,7 +8861,7 @@ function scheduleEncounter(){
  if(quiet&&p.last==='animal'&&p.nextAnimal>=2+2*logbook.events&&startIncident()){
   p.last='incident';p.occupied=true;p.due=t+difficulty.interval+5;return
  }
- const running=kind==='orca'&&plan.special!=='twins'&&!crossing&&!p.triedRun&&Math.random()<.4&&startOrcaRun()
+ const running=quiet&&kind==='orca'&&plan.special!=='twins'&&!crossing&&!p.triedRun&&Math.random()<.4&&startOrcaRun()
  if(kind==='orca')p.triedRun=true
  if(running||surface(kind,crossing)){
   p.triedRun=false
@@ -8804,14 +8872,14 @@ function scheduleEncounter(){
   if(crossing)p.challengeAfter=t+difficulty.crossing
  }else{
   // Tight channels may have no clear stretch for a pod before buoy one.
-  if(first)flyPast(plane)
+  if(first||airDue&&t>p.due+6&&p.flightAfter-t<15)flyPast(plane)
   return
  }
  p.occupied=true
- // Leave a clear gap after longer passes too.
- const lull=!short&&p.nextAnimal>=2&&!p.lull&&Math.random()<.24
- p.lull=lull
- p.due=t+max(30,difficulty.interval+5)+Math.random()*10+(storm?3:0)+(lull?10:0)
+ // A quiet leg can support more wildlife. Approaching traffic still
+ // rules out deliberate crossings, incidents and fast orca runs.
+ const gap=mission?max(20,difficulty.interval):20
+ p.due=t+gap+Math.random()*6+(storm?3:0)
  if(running)p.due=max(p.due,t+runSeconds+difficulty.recovery)
 }
 function updateLife(dt){
@@ -9832,8 +9900,9 @@ function chart(big=false){
 let last=performance.now(),tick=0,graphicsLost=false
 // Keep the welcome controls out of the first paint until the GPU has
 // finished a harbour frame. Poll once per frame without blocking the UI.
-let harbourFence=null
+let harbourFence=null,shelfChecked=false
 function revealHarbour(){
+ if(!shelfChecked)return
  if(R){
   if(gl.isContextLost())return
   if(!harbourFence){
@@ -9921,7 +9990,7 @@ if(R){
  })
 }
 document.addEventListener('visibilitychange',()=>{last=performance.now()})
-// Visual ripples and tide pools only. These do not move the ferry.
+// Visual ripples only. These do not move the ferry.
 const streams=[
  [-4000,10300,1140,.72,-.53],[-4140,9000,1120,-.63,-.75],
  [-5660,6070,1350,-.96,-.38],[-6890,4680,860,.24,-.76],
@@ -9932,6 +10001,12 @@ const streams=[
  [2930,-7270,1120,.36,-1.24],[3700,-8970,940,.35,-.68]
 ]
 let tidePhase=0
+function tightPass(x,z,yaw){
+ if(z>=-3150||z<=-10100)return false
+ const a=cos(yaw),b=sin(yaw)
+ const bank=side=>dry(x+130*side*a,z+130*side*b)||dry(x+245*side*a,z+245*side*b)
+ return bank(-1)&&bank(1)
+}
 function frame(now){
  requestAnimationFrame(frame)
  if(graphicsLost||document.hidden)return
@@ -9978,7 +10053,8 @@ function frame(now){
  let rangeToDock=mission?berthFrame(x,z).distance:Infinity
  let strait=sailing.fast?smooth(10500,12800,-z)*smooth(2400,4800,inbound?Math.hypot(x-route[0][0],z-route[0][1]):rangeToDock):0
  let cruise=22+14*strait
- let narrow=mission&&z< -3150&&z> -10100
+ // Slow only inside a pinch with land close to both sides of the hull.
+ let narrow=mission&&tightPass(x,z,yaw)
  let limit=rangeToDock<165?2.5:rangeToDock<700?6:narrow?11:cruise
  if(rescuing()){
   const gap=rescueGap()
@@ -10122,7 +10198,44 @@ function fitPrint(){
  }
 }
 new ResizeObserver(fitPrint).observe($('print'))
+// Sample the already-rendered viewfinder. Keep a short rolling strip, with
+// the original full-resolution still always used for export and postcards.
+function sampleMotion(shot){
+ if(shot.reviewing||!shot.ready||shot.motion<(shot.sampleAt||0))return
+ const aspect=printAspect(),canvas=shot.preview??=document.createElement('canvas')
+ if(canvas.width!==420||shot.aspect!==aspect){
+  canvas.width=420;canvas.height=Math.round(420/aspect);shot.aspect=aspect;shot.frames=[]
+ }
+ const source=R.domElement,rect=crop.getBoundingClientRect()
+ const h=source.height*rect.height/innerHeight,w=h*aspect
+ const ctx=canvas.getContext('2d')
+ ctx.drawImage(source,(source.width-w)/2,(source.height-h)/2,w,h,0,0,canvas.width,canvas.height)
+ shot.sampleAt=shot.motion+.12
+ shot.frames.push(canvas.toDataURL('image/jpeg',.76))
+ if(shot.frames.length>16)shot.frames.shift()
+}
+let motionTimer
+function stopMotion(){
+ clearInterval(motionTimer);motionTimer=null
+ $('playMotion').setAttribute('aria-label','Play motion photo')
+ $('playMotion').querySelector('path').setAttribute('d','M7 4v16l13-8Z')
+}
 function showPrint(item,live,album=logbook.photos){
+ stopMotion()
+ const index=album.indexOf(item),play=$('playMotion')
+ for(const [id,step] of [['prevShot',-1],['nextShot',1]]){
+  const next=album[index+step]
+  $(id).disabled=!next
+  $(id).onclick=()=>{if(next)showPrint(next,false,album)}
+ }
+ play.hidden=!(item.frames?.length>1)
+ let frame=0
+ play.onclick=()=>{
+  if(motionTimer){stopMotion();return}
+  play.setAttribute('aria-label','Pause motion photo')
+  play.querySelector('path').setAttribute('d','M8 5v14M16 5v14')
+  motionTimer=setInterval(()=>{$('exposure').src=item.frames[frame++%item.frames.length]},125)
+ }
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
  $('printName').textContent=item.name
@@ -10134,7 +10247,7 @@ function showPrint(item,live,album=logbook.photos){
  $('resume').textContent=live?'Continue sailing':'Back to journal'
  $('downloadShot').href=item.src;$('downloadShot').download='Island-Passage-'+item.id+'.jpg'
  $('print').classList.toggle('newCapture',live)
- showMenu($('print'))
+ if(!$('print').open)showMenu($('print'))
  fitPrint()
 }
 $('shareShot').onclick=async()=>{
@@ -10162,6 +10275,8 @@ $('anotherShot').onclick=()=>{
  $('print').close()
 }
 $('print').onclose=()=>{
+ stopMotion()
+ for(const id of ['prevShot','nextShot','playMotion'])$(id).onclick=null
  const shot=photoOrbit
  if(shot?.reviewing){
   if(shot.again&&!graphicsLost){
@@ -10182,7 +10297,8 @@ function photoRoll(album){
  for(let item of album){
   let button=document.createElement('button'),img=new Image()
   img.loading='lazy';img.src=item.src;img.alt=''
-  button.append(img,item.name);button.onclick=()=>showPrint(item,false,album)
+  const label=document.createElement('span');label.textContent=item.name
+  button.append(img,label);button.onclick=()=>showPrint(item,false,album)
   roll.append(button)
  }
 }
@@ -11076,7 +11192,7 @@ function advancePhotoOrbit(dt){
  C.near=12-11.5*v;C.updateProjectionMatrix()
  const visible=boat.visible
  if(v>.53)boat.visible=false
- try{if(shot.ready)shot.lens.render(false,dt);else renderScene(dt)}finally{boat.visible=visible}
+ try{if(shot.ready){shot.lens.render(false,dt);sampleMotion(shot)}else renderScene(dt)}finally{boat.visible=visible}
 }
 function finishExposure(saved=false){
  const shot=photoOrbit
@@ -11475,6 +11591,8 @@ function takePhoto(item,frame){
  if(name==='Whale & calf'||item.actor.net)record('Whale')
  if(item.actor.species)record(item.actor.species)
  let itemData={id:Date.now(),src,name,location:[x,z],place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
+ if(photoOrbit.aspect===printAspect()&&photoOrbit.frames?.length>1)itemData.frames=photoOrbit.frames.slice()
+ photoOrbit.frames=[]
  logbook.photos.unshift(itemData)
  voyageEvent('photo-taken',{subject:name})
  voyageShelf.save()

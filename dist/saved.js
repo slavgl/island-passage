@@ -1,6 +1,6 @@
 const voyageShelf=(()=>{
  const list=$('savedList'),rows=$('savedRows'),info=$('savedInfo'),button=$('savedButton')
- const hint='Last 5 trips in this browser'
+ const hint='Saved in this browser'
  const unavailable='Could not save on this device. Download any photos you want to keep.'
  let db,selected,loading=0
  // Small records are updated regularly. Each full-resolution image is written once.
@@ -12,6 +12,7 @@ const voyageShelf=(()=>{
     request.result.createObjectStore('trips',{keyPath:'id'})
     request.result.createObjectStore('photos')
    }
+   request.onblocked=()=>reject(new Error("Storage blocked"))
    request.onerror=()=>reject(request.error)
    request.onsuccess=()=>resolve(request.result)
   })
@@ -123,21 +124,11 @@ const voyageShelf=(()=>{
   tx.onabort=()=>status(l,unavailable)
   tx.oncomplete=()=>{
    l.written=photoCount
-   status(l,'Saved in this browser · Last five voyages')
+   status(l,'Saved in this browser')
    button.hidden=false
   }
   trips.put(record)
   for(let n=l.written||0;n<photoCount;n++)photos.put(l.photos[l.photos.length-1-n],[id,n])
-  const count=trips.count()
-  count.onsuccess=()=>{
-   if(count.result<=5)return
-   const q=trips.getAll()
-   q.onsuccess=()=>{
-    for(const old of q.result.sort(byDate).slice(5)){
-     trips.delete(old.id);photos.delete(range(old.id))
-    }
-   }
-  }
  }
  async function open(record){
   const token=++loading
@@ -193,8 +184,11 @@ const voyageShelf=(()=>{
  const away=()=>{if(!opening&&!failed&&!secured&&!logbook.waitingForPower)save()}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)away()})
  window.addEventListener('pagehide',away)
- readAll().then(items=>{
-  button.hidden=!items.length
- }).catch(()=>{})
+ // Check existence without loading every voyage portrait on startup.
+ connect().then(store=>new Promise((resolve,reject)=>{
+  const q=store.transaction('trips').objectStore('trips').openKeyCursor()
+  q.onsuccess=()=>resolve(Boolean(q.result))
+  q.onerror=()=>reject(q.error)
+ })).then(found=>{button.hidden=!found}).catch(()=>{}).finally(()=>{shelfChecked=true})
  return {save,sample}
 })()

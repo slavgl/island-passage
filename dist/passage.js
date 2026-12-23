@@ -674,15 +674,78 @@ function beachParty(scene,index){
    }
    add(x,y+2.63,z,.98,1.26,.81,coat)
    add(x,y+4.32,z,.9,.98,.93,0xc48b68)
-   add(x,y+4.99,z,.97,.68,1.1,0xffca4f)
+   add(x,y+5.13,z,.97,.57,1.04,0xffca4f)
+   for(const j of [-1,1]){
+    add(x+j*.34,y+4.42,z+.846,.103,.132,.087,0x2d231f)
+    add(x+j*.34-.025,y+4.46,z+.918,.031,.035,.025,white)
+   }
+   add(x,y+4.16,z+.91,.131,.118,.126,0xb37954)
+   add(x,y+3.98,z+.843,.19,.05,.05,0x703b30)
    add(x,y+.66,z+2.33,.77,.84,.76,0xe95037)
   }
  })
- body.add(kids,kayaks)
+ const sand=shipyard(),nightGroup=new T.Group(),arms=[]
+ for(const side of [-1,1]){
+  const x=side*23,z=6,h=scene.sandHeight(x,z)
+  sand.tier(h-.53,1.4,1.84,z-1.3,z+1.22,0xbc935c,.22,x)
+  for(const j of [-1,1]){
+   const u=x+1.45*j
+   sand.tier(h-.36,2.21,.61,z-.72,z+.65,0xd6af75,.13,u)
+   for(const k of [-1,1])sand.tier(h+1.85,.32,.147,z-.5,z+.51,0xe1bd82,0,u+k*.32)
+  }
+  sand.tier(h+.02,.67,.31,z+1.07,z+1.26,0x684531,0,x)
+  sand.tube([x+1.46,h+1.82,z],[x+1.46,h+3.65,z],.056,0x573a21)
+  sand.triangle([x+1.46,h+3.65,z],[x+1.46,h+3.06,z],[x+.46,h+3.48,z],0xb23a25)
+  // The blankets follow the sand. Resting campers look up from rolled pillows.
+  const mat=shipyard(),u=side*24
+  for(let j=0;j<11;j++){
+   const a=u-4.4+j*.8
+   const pt=(x,z)=>[x,scene.sandHeight(x,z)+.19,z]
+   const tone=[1,2,8,9].includes(j)?0xcc9348:0x356976
+   for(let d=4;d<9;d++){
+    const A=pt(a,d),B=pt(a+.81,d),C=pt(a+.81,d+1),D=pt(a,d+1)
+    mat.triangle(A,B,C,tone);mat.triangle(A,C,D,tone)
+   }
+  }
+  const camper=new T.Group(),shirt=side>0?0xd48332:0x6484ae
+  camper.position.set(u,scene.sandHeight(u,6)+.68,6)
+  camper.rotation.y=side<0?PI:0
+  camper.add(figure(add=>{
+   add(-2.7,.3,0,1.14,.48,1.26,0xbeaf88)
+   add(-2.4,1,0,.84,.84,.85,0xc08d68)
+   add(-2.87,1.12,0,.56,.8,.91,0x46302a)
+   add(-2.15,1.79,0,.128,.14,.13,0xbc8258)
+   add(-.52,.63,0,1.34,.75,1,shirt)
+   for(const j of [-1,1]){
+    add(-2.36,1.775,j*.33,.093,.085,.105,0x211d19)
+    add(1.87,.44,j*.5,1.57,.45,.429,navy)
+    add(3.25,.59,j*.51,.44,.64,.44,0x35282b)
+   }
+   add(-.59,.6,-1,1.22,.34,.32,shirt)
+  }))
+  const arm=figure(add=>{
+   add(0,.87,0,.32,1,.33,shirt)
+   add(0,1.87,0,.29,.34,.24,0xc08d68)
+   add(.018,2.21,0,.088,.34,.1,0xc08d68)
+  })
+  arm.position.set(-1.2,.68,.88);arms.push(arm);camper.add(arm)
+  nightGroup.add(mat.mesh(),camper)
+ }
+ kids.add(sand.mesh())
+ body.add(kids,kayaks,nightGroup)
+ scene.stargaze=time=>{
+  nightGroup.visible=weather.night.value>.55
+  kids.visible=scene.familyCamp&&!nightGroup.visible
+  kayaks.visible=scene.paddling&&!nightGroup.visible
+  if(nightGroup.visible)arms.forEach((arm,i)=>{
+   arm.rotation.z=-1.48+1.36*smooth(-.7,.3,sin(time*.63+i*2.8))
+   arm.rotation.x=.13*cos(time*.95+i)
+  })
+ }
  scene.reset=()=>{
   const style=varied('camp'+index,[0,1,2,3])
   variants.forEach((dome,i)=>{dome.visible=!!(style&(1<<i));scene.ridges[i].visible=!dome.visible})
-  kids.visible=Math.random()<.56;kayaks.visible=Math.random()<.67
+  scene.familyCamp=Math.random()<.74;scene.paddling=Math.random()<.67;scene.stargaze(t)
  }
 }
 

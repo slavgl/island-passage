@@ -3,6 +3,43 @@ const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
 const source=fs.readFileSync(require.resolve('../dist/game.js'),'utf8')
+test('the northern speed restriction needs a bank on both sides of the ferry',()=>{
+ const ctx={sin:Math.sin,cos:Math.cos,dry:x=>x>100}
+ vm.runInNewContext(source.slice(source.indexOf('function tightPass('),source.indexOf('function frame(now)')),ctx)
+ assert.equal(ctx.tightPass(0,-5400,0),false)
+ ctx.dry=x=>Math.abs(x)>200
+ assert.equal(ctx.tightPass(0,-5400,0),true)
+ assert.equal(ctx.tightPass(0,-5400,Math.PI),true)
+ assert.equal(ctx.tightPass(0,-5400,Math.PI/2),false)
+ assert.equal(ctx.tightPass(0,-12000,0),false)
+})
+
+test('traffic thinning retains the catamaran and hides unused wakes',()=>{
+ const traffic=['Motorboat','Catamaran','Fishing boat'].map(kind=>({kind,v:8300,body:{},wake:{}}))
+ const ctx={mission:true,traffic,shuffled:a=>a.slice(),restingLanes:[]}
+ vm.runInNewContext(source.slice(source.indexOf('function thinChannelTraffic('),source.indexOf('function arrangeTraffic(')),ctx)
+ ctx.thinChannelTraffic()
+ assert.deepEqual(traffic.map(s=>s.kind),['Catamaran'])
+ assert.ok(ctx.restingLanes.every(([,s])=>!s.wake.visible&&!s.body.visible))
+})
+
+test('motion previews are bounded, skip review and discard incompatible crops',()=>{
+ let aspect=1.5,n=0
+ const canvas={getContext:()=>({drawImage(){}}),toDataURL:()=>++n}
+ const ctx={document:{createElement:()=>canvas},printAspect:()=>aspect,innerHeight:800,
+  crop:{getBoundingClientRect:()=>({height:200})},R:{domElement:{width:800,height:1600}}}
+ vm.runInNewContext(source.slice(source.indexOf('function sampleMotion('),source.indexOf('let motionTimer')),ctx)
+ const shot={ready:true,motion:0}
+ for(let i=0;i<30;i++){shot.motion+=.15;ctx.sampleMotion(shot)}
+ assert.equal(shot.frames.length,16)
+ assert.equal(shot.frames[0],15)
+ shot.reviewing=true;shot.motion+=1;ctx.sampleMotion(shot)
+ assert.equal(n,30)
+ shot.reviewing=false;aspect=2.5;ctx.sampleMotion(shot)
+ assert.equal(shot.frames.length,1)
+ assert.equal(canvas.width/canvas.height,2.5)
+})
+
 test('mobile sailing stays sharp at 30 Hz, backs off under load and recovers',()=>{
  let ratio
  const screen={
@@ -165,6 +202,37 @@ function crossingSchedule(roll){
  }
  return {context,events,at}
 }
+test('Deltaport trims only the mainland jetty and clears the southern berth end',()=>{
+ const regions=fs.readFileSync(require.resolve('../dist/regions.js'),'utf8')
+ const port=regions.slice(regions.indexOf('const deltaPort='),regions.indexOf('function buildDeltaport'))
+ const trim=source.slice(source.indexOf('function fitSouthApron'),source.indexOf('for(const ring of coast)for(const point of ring)fitSouthApron'))
+ const {fitSouthApron,deltaPort:d}=vm.runInNewContext(port+'\n'+trim+'\n;({fitSouthApron,deltaPort})',{abs:Math.abs,cos:Math.cos,sin:Math.sin})
+ const coast=vm.runInNewContext(fs.readFileSync(require.resolve('../dist/coast.js'),'utf8').split(';')[0]+';coast')
+ let changed=0
+ for(const ring of coast)for(const [x,z] of ring){
+  const p=[x,z]
+  fitSouthApron(p,1)
+  if(x===p[0]&&z===p[1])continue
+  changed++
+  assert.ok(ring===coast[0])
+  assert.ok((p[0]-d.x)*Math.cos(d.angle)-(p[1]-d.z)*Math.sin(d.angle)>=-d.length/2)
+ }
+ assert.ok(changed>0)
+})
+
+test('A routine pass allows a non-crossing sighting on long first legs',()=>{
+ const {context:c,events,at}=crossingSchedule(.1)
+ c.logbook.started=true
+ c.speed=18
+ c.leg=1
+ at(120);at(130);at(145)
+ c.flight.body.visible=false
+ c.traffic=[{body:{position:{x:350,z:10}}}]
+ c.closestPass=()=>200
+ at(151)
+ assert.deepEqual(events,[['flight',130],['pod',151]])
+})
+
 test('Waiting at the terminal does not consume the quiet departure window',()=>{
  for(const roll of [.1,.8]){
   const {context,events,at}=crossingSchedule(roll)

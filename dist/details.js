@@ -572,7 +572,7 @@ function portraitLedge(shore,actor){
   }
   prev=ring
  }
- if(seal)tidalLip(shore,yard)
+ if(seal)shellBeds(yard)
  const bluff=yard.mesh()
  const shadows=Array.from({length:5},()=>new T.Vector4(0,0,0,0))
  if(seal){
@@ -697,21 +697,9 @@ function crossingTracks(uniforms,fleet){
 }
 // Clusters sit on the intertidal lip, away from the resting animals.
 // Geometry is batched with the photo bluff. A thin pool catches the sky.
-function tidalLip(shore,yard){
- const water=shipyard()
+function shellBeds(yard){
  let seed=1977
  const rand=()=> (seed=seed*16807%2147483647)/2147483647
- for(const [x,z,r] of [[-14,-11,4.5],[9,-12,3.3],[23,-9,2.13]]){
-  const edge=[]
-  for(let i=0;i<30;i++){
-   const a=i*PI/15,q=r*(1+.15*sin(a*3.7)+.13*sin(a*6.1))
-   const u=x+q*cos(a),v=z+.52*q*sin(a)
-   edge.push([u,5.47,v])
-   const k=.42+.55*rand()
-   yard.tube([u,4.55,v],[u,5.35+k*.48,v],k,i%4?0x525249:0x63584b,6)
-  }
-  for(let i=0;i<edge.length;i++)water.triangle([x,5.47,z],edge[i],edge[(i+1)%edge.length],0x5b8984)
- }
  for(let j=0;j<12;j++){
   const x=-30+5*j+rand()*3,z=-12.7+rand()*1.9
   for(let i=0;i<30;i++){
@@ -725,18 +713,7 @@ function tidalLip(shore,yard){
    }
   }
  }
- const pools=water.mesh()
- pools.material.onBeforeCompile=shader=>{
-  shader.uniforms.grain={value:grain};shader.uniforms.surge=weather.weatherTime
-  shader.vertexShader='varying vec2 pool;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n pool=position.xz;')
-  shader.fragmentShader='varying vec2 pool;uniform sampler2D grain;uniform float surge;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   vec2 st=pool*vec2(.013,.042);
-   float sparkle=texture2D(grain,st+surge*.003).r;
-   outgoingLight*=.56+.9*sparkle+smoothstep(.65,.86,sparkle)*1.46;
-   #include <opaque_fragment>
-  `)
- }
- shore.add(pools)
+
 }
 // Warm local spill is confined to the camp's existing batches. It does
 // not add another light to the rest of the islands.
@@ -891,7 +868,7 @@ function driftwoodArt(site,index){
  const name=['orca','bear and cub','humpback','bald eagle'][index]
  const scene=shoreScene(site,'Driftwood '+name,[24,21,25,25][index],[23,17,20,20][index],-11,1000)
  const yard=shipyard()
- // Sample the original land mesh under each foot, without levelling the bank.
+ // Seat a low, level timber deck on the original sloping bank.
  const landMesh=new T.Mesh(geo,ground),ray=new T.Raycaster()
  scene.body.updateMatrix()
  function groundAt(x,z){
@@ -899,18 +876,37 @@ function driftwoodArt(site,index){
   ray.set(top,new V(0,-1,0))
   return (ray.intersectObject(landMesh,false)[0]?.point.y??scene.origin.y)-scene.origin.y
  }
- const grade=groundAt(0,0)
- scene.body.position.y+=grade;scene.origin.copy(scene.body.position);scene.body.updateMatrix()
- const footings=new Map()
+ const centre=[8,-1,6,0][index],half=index===1?18:10
+ const posts=[]
+ let level=groundAt(centre,0)
+ for(let i=0;i<=4;i++)for(const z of [-5.6,5.6]){
+  const x=centre+(i-2)*(half-1)/2,h=groundAt(x,z)
+  if(z>0)level=max(level,h)
+  posts.push([x,h,z])
+ }
+ level+=1.45
+ scene.body.position.y+=level;scene.origin.copy(scene.body.position);scene.body.updateMatrix()
+ for(const [x,h,z] of posts){
+  if(h-level>-.48)continue
+  yard.tube([x,h-level-1,z],[x,-.48,z],.63,0x665343,8)
+  if(h-level< -4&&x!==centre)yard.tube([x,-3.8,z],[x+Math.sign(centre-x)*2.86,-.84,z],.38,0x6c5237)
+ }
+ for(const z of [-5.6,5.6])yard.tier(-1.25,.84,half-.4,z-.49,z+.49,0x594338,0,centre)
+ for(let j=0;j<10;j++){
+  const z=j*1.4-7
+  yard.tier(-.44,.44,half,z,z+1.36,[0x947c60,0xa58f77,0x89765e,0x97826d][j%4],0,centre)
+ }
  let shiftX=0,base=index===0?8:0,k=1,turn=0
  function fit([x,y,z]){
+  if(index===1){
+   // Short plantigrade hind legs, a deep belly and a forward-leaning neck.
+   const hip=smooth(0,13,y),neck=smooth(16,26,y)
+   x*=1+.14*hip-.14*neck
+   z+=3.1*neck-.95*hip
+   y-=3.4*hip+neck*(k<1?0:1.3)
+  }
   const u=x*cos(turn)+z*sin(turn)
   z=k*(z*cos(turn)-x*sin(turn));x=shiftX+u*k;y=y*k+base
-  if(y<6){
-   const key=Math.round(x/3)+','+Math.round(z/3)
-   if(!footings.has(key))footings.set(key,groundAt(x,z))
-   y+=footings.get(key)*(1-smooth(0,6,y))
-  }
   return [x,y,z]
  }
  const tube=(a,b,r,...args)=>yard.tube(fit(a),fit(b),k*r,...args)
@@ -985,7 +981,7 @@ function driftwoodArt(site,index){
    tube([-16,23.8,4.1*s],[-16,23.8,5*s],.49,0x2b2119,9)
   }
  }else if(index===1){
-  // Standing pair. The cub reaches up while the adult looks down.
+  // Standing pair with tucked forepaws and an upturned cub muzzle.
   for(const cub of [false,true]){
    shiftX=cub?-11:7;k=cub?.58:1;turn=cub?.66:-.47
    const coat=cub?sun:dark
@@ -997,12 +993,11 @@ function driftwoodArt(site,index){
      tube([toe,.67,-.4],[toe,.88,3.3-.13*j*j],.61,coat[j+2])
      tube([toe,.91,3-.13*j*j],[toe,.52,3.82-.13*j*j],.21,0x362619)
     }
-    const reach=cub&&side>0
-    bundle([[side*4.35,21,0,2.38,2.26],[side*6.29,18.8,1.8,1.92,2.18],
-     [side*7.08,reach?20:16,3,1.62,1.75],[side*(reach?9:6.61),reach?24:13.72,4.45,1.31,1.3]],12,.56,coat,true)
+    bundle([[side*4.35,21,0,2.38,2.26],[side*5.35,18.8,2.8,1.92,2.18],
+     [side*4.51,17,5.5,1.62,1.75],[side*3.46,15+side*.7,6.42,1.31,1.3]],12,.56,coat,true)
     for(let j=-1;j<=1;j++){
-     const y=reach?24:13.72,x=side*(reach?9:6.61)+j*.69
-     tube([x,y,4.45],[x,y+(reach?1.2:-1.24),5],.42,0x594531)
+     const y=15+side*.7,x=side*3.46+j*.69
+     tube([x,y,6.42],[x,y-1.34,6.8],.42,0x594531)
     }
    }
    bundle([[0,8,0,3.3,3.51],[0,11,.16,5.48,5.3],[0,15,.73,6.34,5.92],[0,19,.32,5.66,5.28],[0,22,0,5.3,4.57],[0,24,0,3.67,3.9]],31,.82,coat,true)
@@ -1064,16 +1059,16 @@ function driftwoodArt(site,index){
   tube([5.83,29.4,6],[6.19,27.6,6],.63,0xb27a29)
   tube([1.46,30.86,5],[1.46,30.86,6.66],.49,0x201816)
  }
- // Small soft shadows follow the actual ground under each paw or support.
+ // Soft contact shadows sit just above the planks.
  const shade=new T.MeshBasicMaterial({color:0x171309,transparent:true,opacity:.44,depthWrite:false,
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,side:T.DoubleSide})
  const mask=document.createElement('canvas');mask.width=mask.height=64
  const ctx=mask.getContext('2d'),gradient=ctx.createRadialGradient(32,32,0,32,32,32)
  gradient.addColorStop(0,'#fff');gradient.addColorStop(1,'#000')
  ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);shade.alphaMap=new T.CanvasTexture(mask)
- for(const [x,w] of index===1?[[7,19],[-11,12]]:[[index===0?8:0,17]]){
+ for(const [x,w] of index===1?[[7,19],[-11,12]]:[[centre,17]]){
   const pad=new T.PlaneGeometry(w,12,3,2).rotateX(-PI/2),p=pad.attributes.position
-  for(let i=0;i<p.count;i++)p.setXYZ(i,x+p.getX(i),groundAt(x+p.getX(i),p.getZ(i))+.11,p.getZ(i))
+  for(let i=0;i<p.count;i++)p.setXYZ(i,x+p.getX(i),.055,p.getZ(i))
   scene.body.add(new T.Mesh(pad,shade))
  }
  const art=yard.mesh()

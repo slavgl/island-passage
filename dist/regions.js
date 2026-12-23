@@ -10,11 +10,87 @@ const waterfronts=[
  [-3086,5153,'Salt Spring pottery','studio']
 ]
 const headlands=[
- [386,-7356,'Galiano sea cave'],[2830,-8052,'Galiano sandstone'],
- [1912,-6201,'Mayne tide pools'],[-6506,5522,'Fulford rock pools'],
- [-2772,8232,'Portland sea cave'],[9844,890,'Saturna bluffs'],
- [1563,-479,'Pender rock pools'],[1637,7654,'Moresby cliffs']
+ [386,-7356,'Galiano sea cave'],[-2772,8232,'Portland sea cave'],
+ [9844,890,'Saturna bluffs'],[1637,7654,'Moresby cliffs']
 ]
+// Roberts Bank, separate from the ferry causeway. Quay midpoint near
+// 49.0205 N, 123.151 W. Local +X runs NE, +Z faces the Strait.
+const deltaPort={x:14576,z:-24474,angle:1.009,length:1110,depth:488,
+ point(u,v){return [this.x+u*Math.cos(this.angle)+v*Math.sin(this.angle),this.z-u*Math.sin(this.angle)+v*Math.cos(this.angle)]},
+ contains(x,z){
+  const dx=x-this.x,dz=z-this.z
+  const u=.533*dx-.846*dz,v=.846*dx+.533*dz
+  return u>-610&&u<710&&v>-815&&v<90
+ }}
+function buildDeltaport(){
+ const {angle,x,z}=deltaPort
+ const yard=shipyard(),{tier,tube}=yard
+ const {length,depth}=deltaPort
+ obstacle(deltaPort.point(0,-depth/2),-angle,length,depth)
+ tier(-9,19,length/2,-depth,0,0x656b6a)
+ const paints=[0x843b30,0x39616a,0x385776,0xa65134,0xb5bcb4,0x36685d,0x9c3527]
+ let seed=457
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ for(let i=0;i<3;i++){
+  const centre=(i-1)*370
+  tier(10,.3,182,-39,-37,0xdbc788,0,centre)
+  for(let j=-8;j<=8;j++){
+   const u=centre+j*20
+   tier(1,10,1.6,-.8,1.6,0x20292e,0,u)
+   tier(10,1.6,1.8,-5,-2,0xe6b852,0,u)
+  }
+  for(let j=-4;j<=4;j++)for(let k=0;k<6;k++){
+   if(rand()<.1)continue
+   const u=centre+j*37,v=-69-42*k
+   for(let l=0,n=2+Math.floor(rand()*4);l<n;l++){
+    tier(10+l*3.1,3,12.2,v-13,v+13,paints[Math.floor(rand()*paints.length)],0,u)
+   }
+  }
+  for(let j=-1;j<=1;j++){
+   const u=centre+j*122
+   tube([u,10,-319],[u,53,-319],.84,0x444e53)
+   tier(53,2,5,-321,-317,0xbec6c4,0,u)
+  }
+ }
+ for(let j=0;j<5;j++){
+  const v=-350-13*j
+  for(const s of [-1,1])tier(10,.35,546,v+s-.2,v+s+.2,0x292e32)
+  for(let u=-510;u<460;u+=25)if(rand()<.72)tier(10.4,5.8,12,v-1.7,v+1.7,paints[Math.floor(rand()*paints.length)],0,u)
+ }
+ for(let i=-2;i<=2;i++){
+  tier(10,12,65,-475,-437,0x98a0a0,0,i*188)
+  tier(22,1,66,-476,-436,0xe0e1d6,0,i*188)
+ }
+ // Stagger office blocks, gate lanes and chassis between the working stacks.
+ for(let i=0;i<3;i++){
+  const u=-369+i*369
+  for(const side of [-1,1])tier(10,.15,.21,-312,-39,0xe6dcbe,0,u+side*167)
+  for(let j=0;j<6;j++){
+   const a=u+162,v=-54-j*44
+   if(rand()<.38)continue
+   tier(10,1.5,1.61,v-9,v+8,0x34434a,0,a)
+   tier(11.5,2.7,1.56,v-9,v-5,j%2?0xd8d3c0:0xb14f39,0,a)
+   tier(11.5,2.5,1.48,v-4,v+8,paints[(j+2*i)%7],0,a)
+  }
+ }
+ tier(22,13,29,-475,-437,0xc6c1b6,0,-376)
+ for(const h of [24,28,32])tier(h,1.8,29,-437.2,-436.7,0x314857,0,-376)
+ const lamps=shipyard()
+ for(let i=-4;i<=4;i++){
+  const u=i*123
+  for(const s of [-1,1])lamps.tier(52.5,1.9,1.85,-317.1,-316,0xffdb95,0,u+s*2.5)
+  lamps.tier(10,1,1.1,-3,0,0xffbf58,0,u)
+ }
+ const light=lamps.mesh()
+ light.material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false})
+ light.onBeforeRender=()=>{light.material.opacity=weather.night.value}
+ const port=yard.mesh();port.add(light)
+ port.position.set(x,0,z);port.rotation.y=angle;S.add(port)
+ const berth=deltaPort.point(348,30),cargo=passageShip('Container ship')
+ cargo.position.set(berth[0],0,berth[1]);cargo.rotation.y=angle-PI/2
+ cargo.scale.setScalar(.78);S.add(cargo)
+ obstacle(berth,-angle,322,54)
+}
 function coastalLocation(a,b){
  // Resolve half-metre rounding at the midpoint, without moving the shore.
  const edge=shores.find(([p,q])=>abs((p[0]+q[0])/2-a)<=.51&&abs((p[2]+q[2])/2-b)<=.51)
@@ -226,27 +302,7 @@ function sandstone([a,b,name]){
   `)
  }
  body.add(cliff)
- const pools=new T.Group()
- body.add(pools)
- for(let j=0;j<3;j++){
-  const x=j===1?22:-27+j*4,z=j===2?24:17
-  const ring=new T.TorusGeometry(5,1.7,5,16)
-  const p=ring.attributes.position
-  for(let i=0;i<p.count;i++){
-   const angle=Math.atan2(p.getY(i),p.getX(i)),k=1+.09*sin(5*angle)+.13*cos(3*angle)
-   p.setXYZ(i,p.getX(i)*k,p.getY(i)*k,p.getZ(i)*.63+.27*sin(6*angle))
-  }
-  ring.computeVertexNormals()
-  const rim=new T.Mesh(ring,new T.MeshLambertMaterial({color:0x666041,flatShading:true}))
-  rim.rotation.x=-PI/2;rim.scale.set(1.68,1,1);rim.position.set(x,.83,z);pools.add(rim)
-  const pool=new T.Mesh(new T.CircleGeometry(4.55,20),new T.MeshPhongMaterial({color:0x368383,specular:0xd6efdc,shininess:68,envMap:null}))
-  pool.rotation.x=-PI/2;pool.position.set(x,1.12,z);pool.scale.x=1.64;pools.add(pool)
- }
- scene.animate=(time=t)=>{
-  pools.visible=!arch&&scene.distance<800
-  pools.position.y=.53+.95*cos(time*.012+tidePhase*1.5)
-  for(let j=1;j<pools.children.length;j+=2)pools.children[j].rotation.x=-PI/2+.016*sin(time*2+j)
- }
+
 }
 
 // All dimensions below are local to the vessel. The tow and hull share

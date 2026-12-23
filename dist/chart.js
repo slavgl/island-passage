@@ -65,6 +65,12 @@ const voyageAtlas=(()=>{
   }
   g.fillStyle='#71977c'
   for(const p of rings)g.fill(p)
+  g.save();g.translate(deltaPort.x,deltaPort.z);g.rotate(-deltaPort.angle)
+  g.fillStyle='#918e7b'
+  g.fillRect(-deltaPort.length/2,-deltaPort.depth,deltaPort.length,deltaPort.depth)
+  g.fillStyle='#dfc599'
+  for(let i=-1;i<=1;i++)g.fillRect(i*370-165,-75,330,75)
+  g.restore()
   g.restore()
   if(!detail)return
   relief(g,v)
@@ -228,7 +234,10 @@ const voyageAtlas=(()=>{
    const titles=live?[originName(),destinationName()]:[book.origin,book.state==='Docked'?book.destination:'']
    ends.forEach((p,i)=>{
     if(!titles[i])return
-    const [a,b]=v.xy(p),u=max(158,min(842,a)),y=b+(b<500?-54:54)
+    const [a,b]=v.xy(p)
+    // Keep the two neighbouring causeways clear of the ferry port name.
+    const delta=titles[i]==='Tsawwassen'
+    const u=max(158,min(842,a+(delta?116:0))),y=b+(b<500?(delta?-77:-54):54)
     reserved.push([u,y,154,23],[a,b,27,27])
     label(g,titles[i],u,y,'bold 37px Georgia',gold,300)
    })
@@ -240,6 +249,15 @@ const voyageAtlas=(()=>{
     reserved.push([...v.xy([p.x,p.z]),32,32])
    }
    if(mission)for(const p of route)reserved.push([...v.xy(p),15,15])
+  }
+  const [qx,qy]=v.xy([deltaPort.x,deltaPort.z])
+  if(qx>204&&qx<994&&qy>18&&qy<960){
+   const u=qx-120,b=qy+13
+   if(!reserved.some(([a,c,w,h])=>abs(a-u)<w+79&&abs(c-b)<h+16)){
+    g.strokeStyle='#d9d8b5';g.lineWidth=2;g.beginPath();g.moveTo(qx,qy);g.lineTo(qx-42,b);g.stroke()
+    label(g,'Deltaport',u,b,'bold 26px Georgia',paper,145)
+    reserved.push([u,b,81,18])
+   }
   }
   names(g,v,reserved);compass(g,v)
   ctx.drawImage(backing,0,0)
