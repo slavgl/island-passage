@@ -279,6 +279,10 @@ function hauloutPortrait(site,restore,updates){
     float hair=texture2D(grain,st*vec2(21.,9.)).b;
     diffuseColor.rgb*=.68+.58*hair+.18*speck;
     diffuseColor.rgb*=.58+.42*smoothstep(0.,1.85,furPos.y);
+    float damp=1.-smoothstep(.6,4.5,furPos.y+1.43*(speck-.5)+.7*sin(peltSeed));
+    float neck=smoothstep(2.,5.,-furPos.z)*(1.-smoothstep(6.,9.,-furPos.z));
+    float fold=sin(6.7*furPos.z+1.42*furPos.y+speck);
+    diffuseColor.rgb*=(1.-.23*damp)*(1.+.094*neck*fold);
     `+(seal?`// Scattered pigmented rosettes follow the curved flank. The
     // angular seam runs along the belly, hidden against the ledge.
     vec2 cell=vec2(furPos.z,3.23*atan(furPos.x,furPos.y-2.77))*.91+peltSeed;
@@ -290,6 +294,7 @@ function hauloutPortrait(site,restore,updates){
     float halo=1.-smoothstep(.0,.086,abs(radius+.04-dist));
     float fade=smoothstep(-10.,-6.,furPos.z)*smoothstep(.05,.43,pattern.y);
     diffuseColor.rgb*=1.+fade*(.33*halo-.69*spot);`:''))
+   s.fragmentShader=s.fragmentShader.replace('#include <specularmap_fragment>','#include <specularmap_fragment>\n specularStrength*=.38+1.28*damp;')
   }
   pup.add(new T.Mesh(geo,mat))
   const wires=shipyard()
@@ -329,7 +334,7 @@ function hauloutPortrait(site,restore,updates){
    })
    eye.geometry=photoSphere;eye.position.set(s*1.64,.42,-2.24);face.add(eye);eyes.push(eye)
   }
-  const fins=[]
+  const fins=[],hind=[]
   for(const s of [-1,1]){
    const fin=figure(add=>{
     add(s*.22,.21,.28,1.25,.82,2.32,skin)
@@ -346,7 +351,7 @@ function hauloutPortrait(site,restore,updates){
     for(let l=0;l<5;l++)add(s*(.16+l*.39),0,.64,.43,.36,2.25+.44*cos(l*1.39),0x514840)
    })
    rear.geometry=photoSphere;rear.position.set(s*.13,.59,9.55);rear.rotation.y=s*.32
-   pup.add(rear)
+   pup.add(rear);hind.push(rear)
   }
   const root=new V(0,H,Z),bind=new T.Matrix4().makeTranslation(0,-H,-Z)
   const tempo=.76+.29*cos(3.78*j+.84),phase=j*2.73+.82
@@ -366,6 +371,10 @@ function hauloutPortrait(site,restore,updates){
    face.position.y+=stretch*.52
    pup.rotation.z=.067*stretch-.049*itch
    fins[1].rotation.x=-.36*stretch
+   for(const [i,foot] of hind.entries()){
+    foot.rotation.x=-.23*stretch-.16*itch*(1+sin(11*a+i))
+    foot.rotation.y=(i?1:-1)*(.32+.24*stretch+.12*itch*cos(14*a))
+   }
    jaw.rotation.x=-.07-(seal?.34:.57)*yawn
    for(const eye of eyes)eye.scale.y=1-.95*max(max(0,cos(a*1.61))**140,.79*yawn)
    face.updateMatrix();neckPose.multiplyMatrices(face.matrix,bind)

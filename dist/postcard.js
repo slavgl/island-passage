@@ -21,26 +21,14 @@ const voyageCards=(()=>{
   }
  }
  function routeStamp(g,cx,cy,r){
-  const points=book.path
-  let [west,north]=points[0],east=west,south=north
-  for(const [u,v] of points){
-   west=min(west,u);east=max(east,u);north=min(north,v);south=max(south,v)
-  }
-  const scale=r*1.63/max(1150,Math.hypot(east-west,south-north))
-  g.save();g.translate(cx,cy)
-  g.strokeStyle=teal;g.lineWidth=3;g.beginPath();g.arc(0,0,r+8,0,PI*2);g.stroke()
-  g.beginPath();g.arc(0,0,r,0,PI*2);g.clip()
-  g.fillStyle='#124653';g.fillRect(-r,-r,r*2,r*2)
-  g.scale(scale,scale);g.translate(-(east+west)/2,-(north+south)/2)
-  g.fillStyle='#7eaa94';paths.forEach(path=>g.fill(path))
-  g.lineCap=g.lineJoin='round';g.beginPath()
-  for(const [u,v,move] of points)move?g.moveTo(u,v):g.lineTo(u,v)
-  g.lineWidth=10/scale;g.strokeStyle=ink;g.stroke()
-  g.lineWidth=5/scale;g.strokeStyle='#ffce72';g.stroke()
-  for(const [u,v] of [points[0],points.at(-1)]){
-   g.beginPath();g.arc(u,v,8/scale,0,2*PI);g.fillStyle=stock;g.fill()
-   g.strokeStyle=ink;g.lineWidth=3/scale;g.stroke()
-  }
+  const points=book.path,n=2*r
+  const v=voyageAtlas.fit(points,n,2200,1.86)
+  g.save();g.translate(cx-r,cy-r)
+  voyageAtlas.disk(g,r,r,r+8,null,teal,3)
+  voyageAtlas.disk(g,r,r,r,null,null);g.clip()
+  voyageAtlas.base(g,v,false)
+  voyageAtlas.trace(g,v,points,'#ffce72',6)
+  for(const p of [points[0],points.at(-1)])voyageAtlas.disk(g,...v.xy(p),8,stock,ink,3)
   g.restore()
  }
  function draw(image,caption){
@@ -75,7 +63,7 @@ const voyageCards=(()=>{
    textAt(stats[i][0],left,y,'32px Arial',ink)
    textAt(stats[i][1],left+505,y,'bold 36px Georgia',ink,'right')
   }
-  routeStamp(g,1475,737,165)
+  routeStamp(g,1475,737,180)
   line(h-126)
   textAt(book.date,59,h-62,'bold 30px Georgia',gold)
   textAt(link.slice(8,-1),w-59,h-62,'30px Arial',teal,'right')

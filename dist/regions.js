@@ -580,20 +580,34 @@ function rescueFlight(){
 // the fades from the pose, so capturing a still never advances them.
 function syncSeaLife(uniforms){
  let count=0,left=Infinity,right=-Infinity,near=Infinity,far=-Infinity
- for(const animal of pod){
-  if(animal.dove||!animal.body.visible||count>=uniforms.divers.value.length)continue
-  const p=animal.body.position
-  const depth=max(0,-p.y),air=max(0,p.y)
-  const silhouette=(1-smooth(13,36,depth))*(1-smooth(0,9,air))
-  const dolphin=animal.kind==='dolphin'
-  const trail=(1-smooth(4,23,depth))*(1-smooth(1,dolphin?26:14,air))
-  if(!silhouette&&!trail)continue
-  const reach=animal.length*1.62
+ function footprint(p,size,heading,tilt,roll,kind){
+  if(count>=uniforms.divers.value.length)return
+  const depth=max(0,-p.y),air=max(0,p.y),dolphin=kind===0
+  const silhouette=(1-smooth(size*.35,size*1.1,depth))*(1-smooth(0,size*.38,air))
+  const trail=kind===3?0:(1-smooth(4,23,depth))*(1-smooth(1,dolphin?26:14,air))
+  if(!silhouette&&!trail)return
+  const reach=size*1.62
   left=min(left,p.x-reach);right=max(right,p.x+reach)
   near=min(near,p.z-reach);far=max(far,p.z+reach)
-  uniforms.divers.value[count].set(p.x,p.z,sin(animal.heading),-cos(animal.heading))
-  uniforms.dives.value[count].set(animal.length,depth,silhouette,trail*(dolphin?1.27:1))
+  uniforms.divers.value[count].set(p.x,p.z,sin(heading),-cos(heading))
+  uniforms.dives.value[count].set(size,-p.y,silhouette,trail*(dolphin?1.27:1))
+  uniforms.divePose.value[count].set(sin(tilt),sin(roll),kind===0?.175:.226,kind)
   count++
+ }
+ for(const {body,dove,kind} of pod){
+  if(dove||!body.visible)continue
+  footprint(body.position,body.scale.x*17,-body.rotation.y,body.rotation.x,body.rotation.z,kind==='orca'?1:kind==='whale'?2:0)
+ }
+ // Use world space for the two porpoises, which share a rotating parent.
+ for(const scene of coastScenes){
+  if(!scene.body.visible||(!scene.swimmingPair&&!scene.paws))continue
+  const {position,rotation}=scene.body
+  if(Math.hypot(position.x-x,position.z-z)>1550)continue
+  if(scene.paws)footprint(position,10,PI/2-rotation.y,0,0,3)
+  else for(const {object} of scene.swimmingPair){
+   const p=object.getWorldPosition(object.userData.waterPoint??=new V())
+   footprint(p,14,-rotation.y,object.rotation.x,0,0)
+  }
  }
  if(count)uniforms.diverBounds.value.set((left+right)/2,(near+far)/2,(right-left)/2,(far-near)/2)
  uniforms.diverCount.value=count
@@ -839,6 +853,7 @@ function seabird(eagle){
 // everything behind it. Keep markings in the original skin coordinates.
 function flexSkin(body,material){
  const flex=body.userData.flex??=new T.Vector3()
+ body.userData.rakeSeed??=Math.random()
  const mirrorLine=body.userData.mirrorLine??={value:-1e5}
  body.userData.curl??=new T.Vector2()
  const finish=material.onBeforeCompile,key=material.customProgramCacheKey()
@@ -851,13 +866,19 @@ function flexSkin(body,material){
   shader.uniforms.wetSun=weather.lightDir
   shader.uniforms.wetNight=weather.night
   shader.uniforms.wetRain=weather.rainfall
-  shader.uniforms.rakeSeed={value:body.userData.rakeSeed??=Math.random()}
+  shader.uniforms.rakeSeed={value:body.userData.rakeSeed}
   shader.vertexShader='varying vec3 flank;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n flank=position;')
   shader.fragmentShader=`varying vec3 flank;uniform vec3 wetSun;uniform float wetNight,wetRain,rakeSeed;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 toEye=normalize(vViewPosition);
    float mirror=max(0.,dot(reflect(-toEye,normal),mat3(viewMatrix)*wetSun));
-   float glaze=pow(mirror,58.)*.53+.048*pow(mirror,6.);
+   float edgeWet=pow(1.-clamp(dot(toEye,normal),0.,1.),3.);
+   float glaze=pow(mirror,64.)*.36+.09*pow(mirror,11.);
+   // Sky sheen on the curved back, strongest at grazing angles.
+   float upward=smoothstep(-.25,.86,dot(normal,viewMatrix[1].xyz));
+   outgoingLight+=mix(vec3(.09,.17,.225),vec3(.32,.37,.39),upward)*
+    (.026+.31*edgeWet)*(.98-.68*wetNight);
+   outgoingLight*=1.-.18*(1.-smoothstep(-.2,.68,hideHeight));
    float line=flank.y+.25*flank.z+.17*sin(flank.z*.8)-rakeSeed;
    float scratch=abs(line-clamp(floor(line/.18+.5),-1.,1.)*.18);
    float scar=(1.-smoothstep(.014,.044+fwidth(line),scratch))*(1.-smoothstep(.27,1.6,abs(flank.z+4.-7.*rakeSeed)));
@@ -912,7 +933,11 @@ function killerWhale(smaller,pale=false){
    float bib=-y-2.78+1.92*smoothstep(8.,16.,-z)+1.8*exp(-.084*(z-6.)*(z-6.));
    float saddle=length(vec2((z-4.4+.6*(y-2.)+.63*marking)/(2.7+.55*marking),(y-3.74)/1.79));
    saddle+=smoothstep(.1,.9,marking)*.46*exp(-2.*abs(z-4.3+.5*y));
-   eye*=1.+.13*marking;
+   float side=sign(localSkin.x);
+   eye*=1.+.09*marking+.035*side*marking;
+   eye+=.16*smoothstep(-8.,-5.,z)*smoothstep(1.1,1.9,y);
+   bib+=.54*sin(z*.65+.6*marking)*smoothstep(-6.,4.,z);
+   saddle+=.14*side*marking+.08*sin(1.6*z+marking);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.216,.24),1.-smoothstep(.68,1.,saddle));
    float pale=max(1.-smoothstep(.93,1.,eye),smoothstep(-.09,.05,bib));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.96,.89),pale);
@@ -940,11 +965,24 @@ function killerWhale(smaller,pale=false){
  m.add(skin)
  const fins=shipyard()
  last=null
- for(const [y,z,w,d] of [[3,-.25,.88,3.5],[5,-.11,.62,2.04],[8,.24,.39,1.19],[11,.77,.24,.71],[13,1.41,.09,.18]]){
-  const next=Array.from({length:10},(_,i)=>[w*cos(i*PI/5),3+(y-3)*(smaller?.6:1)*(1+.13*variation),z+d*sin(i*PI/5)+(y-3)*((smaller?.2:0)+.11*variation)])
+ // A tall, straighter dorsal on mature bulls and a swept sickle on
+ // smaller whales. The trailing edge has its own individual nick.
+ const juvenile=smaller&&variation<-.32
+ const height=(juvenile?.43:smaller?.65:1)*(1+.09*variation)
+ const notch=.39+.34*Math.abs(variation)
+ const levels=[0,.09,.2,.38,.58,.78,.92,.98,1,notch-.04,notch,notch+.035].sort((a,b)=>a-b)
+ for(const f of levels){
+  const y=3+10*height*f
+  const front=-3.35+3.9*f+f*f*(smaller?2.23:.92)
+  const aft=3.4-2.47*Math.sqrt(f)+f*f*(smaller?1.85:.54)-(f===notch?.28:0)
+  const next=Array.from({length:14},(_,i)=>{
+   const a=i*PI/7
+   return [(.81*(1-f)**.68+.025)*cos(a)+.54*variation*f*f,y,(front+aft)/2+max(.025,(aft-front)/2)*sin(a)]
+  })
   if(last)fins.bridge(last,next,ink)
   last=next
  }
+ fins.cap(last,ink)
  for(let s of [-1,1]){
   last=null
   for(const [x,y,z,h,d] of [[0,.28,16,.73,1.69],[3,.16,16.2,.58,2.22],[5.4,.22,16.95,.4,1.57],[7.75,.9,18.67,.08,.09]]){
@@ -957,7 +995,7 @@ function killerWhale(smaller,pale=false){
  }
  const appendages=fins.mesh()
  flexSkin(m,skin.material);flexSkin(m,appendages.material)
- m.add(appendages);m.scale.setScalar(smaller?1.12:1.35);S.add(m)
+ m.add(appendages);m.scale.setScalar(juvenile?.92:smaller?1.12:1.35);S.add(m)
  return m
 }
 
@@ -1024,34 +1062,57 @@ function marineMammal(kind){
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  geo.setIndex(indices);geo.computeVertexNormals()
- // Individual pale fluke patches and narrow, swept dolphin flank blazes.
+ // Sweep a pale blaze along the dolphin flank.
  const pattern=Math.random()
  const tint=geo.attributes.color
  for(let j=0;j<tint.count;j++){
   const x=abs(positions[j*3]),y=positions[j*3+1],z=positions[j*3+2]
-  const patch=small?(!porpoise&&x>1.51&&abs(y+.75-.072*z)<.39+pattern*.58):
-   z>14&&x>1&&sin(1.5*x+z+pattern*17)+cos(x*.72-z)>.95-pattern*1.2
+  const patch=small&&!porpoise&&x>1.51&&abs(y+.75-.072*z)<.39+pattern*.58
   if(patch){
-   shade.fromBufferAttribute(tint,j).lerp(pale,small?.53:.83)
+   shade.fromBufferAttribute(tint,j).lerp(pale,.53)
    tint.setXYZ(j,shade.r,shade.g,shade.b)
   }
  }
  const skin=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x566976,shininess:44})
  if(!small){
   skin.onBeforeCompile=shader=>{
+   shader.uniforms.flukeSeed={value:pattern}
    shader.uniforms.grain={value:grain}
    shader.vertexShader='varying vec3 hidePos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhidePos=position;')
-   shader.fragmentShader='varying vec3 hidePos;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   shader.fragmentShader='uniform float flukeSeed;varying vec3 hidePos;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     float grooves=atan(hidePos.x,max(.2,-hidePos.y))*29.;
     float throat=smoothstep(1.,3.,-hidePos.y)*smoothstep(0.,7.,-hidePos.z);
     float pattern=pow(.5+.5*cos(grooves),4.)*(1.-smoothstep(.5,2.,fwidth(grooves)));
     float mottling=texture2D(grain,hidePos.xz*.042+hidePos.y*.013).r;
     diffuseColor.rgb*=.78+.44*mottling-.45*throat*pattern;
+    // Broken black margin around the pale underside, unique to each tail.
+    if(hidePos.z>13.5&&abs(hidePos.x)>1.){
+     float x=abs(hidePos.x);
+     float band=abs(hidePos.z-16.+.31*sin(x*2.+flukeSeed*21.)-.021*x*x);
+     float white=1.-smoothstep(.78,1.56,band+.1*x+.62*(mottling-flukeSeed));
+     float lower=1.-smoothstep(.06,.28,hidePos.y);
+     diffuseColor.rgb=mix(vec3(.032,.053,.064),vec3(.82,.83,.74),white*(.12+.88*lower));
+    }
    `)
   }
   const blow=whaleBreath()
   m.add(blow);m.userData.blow=blow
+ }else{
+  skin.customProgramCacheKey=()=>porpoise?'harbour':'whiteSide'
+  skin.onBeforeCompile=shader=>{
+   shader.uniforms.stripeSeed={value:pattern}
+   shader.vertexShader='varying vec3 swimPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n swimPos=position;')
+   shader.fragmentShader='uniform float stripeSeed;varying vec3 swimPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float z=swimPos.z;
+    float y=swimPos.y+.73-.065*z-.32*cos(.44*z+stripeSeed);
+    float stripe=(1.-smoothstep(.17,.69,abs(y)))*smoothstep(-13.,-7.,z)*(1.-smoothstep(4.,13.,z));
+    float cape=smoothstep(.3,1.85,y-.68*cos(z*.51));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.055,.084),cape*.53);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.65,.77,.8),stripe*${porpoise?'.13':'.57'});
+   `)
+  }
  }
  flexSkin(m,skin)
  m.add(new T.Mesh(geo,skin))
@@ -1088,9 +1149,106 @@ function paveApproach({triangle},{axis,bend,end,wide,main}){
   }
  }
 }
+// Local -Z faces the inbound ferry. Keep the small-craft docks on the
+// sheltered side of the existing approach, outside the docking channel.
+function landingWaterfront(yard,index){
+ const {tier,tube,triangle,bridge,cap}=yard
+ const cream=0xffedc9,cedar=0xa3653f,rail=0x344d52,pine=0x23655d
+ const box=(x,y,z,w,h,d,c)=>tier(y,h,w/2,z-d/2,z+d/2,c,0,x)
+ const pole=(x,y,z,h,r,c)=>tube([x,y,z],[x,y+h,z],r,c,8)
+ function deck(x,z,w,d,y){
+  box(x,y-2,z,w,2,d,0x644b39)
+  for(let j=0;j<d;j+=3)box(x,y,z-d/2+j+1.5,w,.34,2.9,j%2?0xb68a61:0xc0956f)
+  for(let s of [-1,1])for(let j of [-1,1]){
+   const u=x+s*(w/2-1.6),v=z+j*(d/2-1.6)
+   pole(u,-6,v,y+11,1.25,rail);pole(u,y+4,v,1.2,1.34,cream)
+  }
+ }
+ function skiff(x,y,z,length,width,paint,sail=false){
+  const ring=(h,w,d)=>[[0,-.53],[.38,-.32],[.5,0],[.4,.44],[-.4,.44],[-.5,0],[-.38,-.32]].map(([a,b])=>[x+a*w,y+h,z+b*d])
+  const top=ring(width*.28,width,length)
+  bridge(ring(-width*.12,width*.65,length*.82),top,paint)
+  bridge(top,ring(width*.32,width,length),cream)
+  cap(ring(width*.32,width,length),cedar)
+  box(x,y+width*.32,z+length*.19,width*.58,.4,length*.22,rail)
+  if(!sail)return
+  box(x,y+width*.32,z-3,width*.77,4,14,cream)
+  box(x,y+width*.32+2,z-3,width*.79,1.35,12,rail)
+  const tip=y+length*1.26
+  pole(x,y+4,z-5,tip-y-4,.47,cream)
+  tube([x,tip-3,z-5],[x,y+5,z-length*.48],.16,rail)
+  tube([x,tip-2,z-5],[x,y+5,z+length*.42],.16,rail)
+  tube([x,y+11,z-5],[x,y+11,z+14],1.3,paint)
+  triangle([x,tip,z-5],[x,tip-5,z-5],[x+8,tip-3,z-4],0xe27a40)
+ }
+ function table(x,y,z){
+  for(let s of [-1,1]){
+   tube([x-6,y,z+s*4],[x+3,y+4,z+s*4],.55,cedar)
+   tube([x+6,y,z+s*4],[x-3,y+4,z+s*4],.55,cedar)
+   box(x+s*5,y+2,z,3,.7,12,cedar)
+  }
+  box(x,y+4,z,7,.65,13,0xc89b65)
+ }
+ if(index===0){
+  // Fulford market veranda, produce stalls and striped parasols.
+  deck(-109,168,124,62,14)
+  for(let i=0;i<3;i++){
+   const x=-148+i*38,z=154+(i%2)*16
+   table(x,14.4,z);pole(x,18,z,14,.4,rail)
+   for(let j=0;j<12;j++){
+    const edge=a=>[x+14*cos(a),29,z+14*sin(a)]
+    triangle([x,34,z],edge(j*PI/6),edge((j+1)*PI/6),j%2?cream:[0xbf4735,pine,0xd79634][i])
+   }
+   box(x,14.3,188,26,6,9,cedar)
+   for(let k=0;k<6;k++)box(x-10+k*4,20.3,188,3.6,2,7,[0xd95936,0x89a644,0xeca64a][k%3])
+  }
+  for(let i=0;i<=10;i++)pole(-169+i*12,14,138,6,.41,cream)
+  tube([-169,20,138],[-49,20,138],.55,cream)
+ }else if(index===2){
+  // Mayne's tidal launch and park picnic grove.
+  const a=[-129,-2,164],b=[-99,-2,164],c=[-99,15,263],d=[-129,15,263]
+  triangle(a,b,c,0xb1a899);triangle(a,c,d,0xb1a899)
+  for(let i=0;i<=19;i++){
+   const z=164+i*5,y=-2+17*(z-164)/99
+   tube([-129,y,z],[-99,y,z],.35,0x847d70)
+  }
+  box(-114,1,280,30,14,35,0xadaba2)
+  deck(-72,290,49,48,14)
+  table(-64,14.4,283);table(-85,14.4,292)
+ }else{
+  const marina=index===1
+  const z=marina?211:191
+  deck(-58,z,22,23,14)
+  for(let side of [-1,1]){
+   const v=z+side*7
+   for(let h of [0,6])tube([-69,14+h,v],[-112,3+h,v],.66,cream)
+   for(let i=0;i<=6;i++)pole(-69-i*7,14-i*1.8,v,6,.37,rail)
+  }
+  for(let j=0;j<12;j++)box(-71-j*3.6,13.3-j*.92,z,3.8,.86,14,cedar)
+  deck(-128,z,32,marina?108:69,3)
+  if(marina){
+   for(let i=0;i<3;i++){
+    const v=z-43+i*38
+    deck(-92,v,39,8,3)
+    skiff(-92,.3,v+17,27,10,[0x327987,0xa63f32,cream][i])
+   }
+   skiff(-154,.2,z-22,42,15,0x265d80,true)
+   skiff(-154,.2,z+20,37,14,cream,true)
+   for(let i=0;i<4;i++)skiff(-137+i*5,4,z+26,22,4,[0xf8b337,0xc2462f,0x298b85,0xf08544][i])
+  }else{
+   skiff(-154,.2,z+6,43,15,0x91352c,true)
+   skiff(-102,.2,z+26,24,9,0x426755)
+   pole(-122,3,z-22,42,.58,cream)
+   for(let i=0;i<5;i++)triangle([-122,42-i*5,z-22],[-122,38-i*5,z-22],[-114,40-i*5,z-22],i%2?cream:0xca5244)
+   for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(-135+i*5,3.5+j*4,z-20,4.7,3.8,6,j?cedar:pine)
+  }
+ }
+}
+
 function landingVillage(dock,index){
  const {centre}=landings[index]
- const {tier,triangle,tube,mesh}=shipyard()
+ const yard=shipyard(),{tier,triangle,tube,mesh}=yard
+ landingWaterfront(yard,index)
  const chalk=0xfaf0d8,glass=0x203e4a,timber=0x745340,iron=0x344650,asphalt=0x555e61
  paveApproach({triangle},accessRoads[index])
  const palette=[0xa33e29,0x518a85,0xe1b15d,0xf5edda,0x4a7086,0xb06243]
@@ -1196,7 +1354,7 @@ function tsawwassen({block,lanes,label,hall,parked}){
    block(u+side*(i*1.75+.8),70-i,462,2,2.6,99,blue)
   block(u,56,411,28,7,2,glass)
  }
- label('QUAY MARKET',86,36,416,73,10)
+ label('QUAY MARKET',86,36,410,73,10)
  hall(-254,466,91,84,34)
  hall(-270,470,39,45,70)
  block(-270,89,470,62,15,52,glass)
