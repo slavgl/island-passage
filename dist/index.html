@@ -475,14 +475,6 @@ main:has(#loss:not([hidden]))>:not(#loss){visibility:hidden}
  #loadingHarbour i:nth-child(2){animation-delay:.18s}
  #loadingHarbour i:nth-child(3){animation-delay:.36s}
  @keyframes harbourDot{0%,65%,100%{opacity:.22}30%{opacity:1}}
- .littleFerry{transform-origin:228px 164px;animation:bob 3.7s ease-in-out infinite alternate}
- .littleFlock{animation:glide 9s ease-in-out infinite alternate}
- .littleWaves{animation:swash 2.7s ease-in-out infinite alternate}
- .mastLight{animation:blinkLight 2.8s ease-in-out infinite}
- @keyframes bob{from{transform:translate(-15px,1px) rotate(-1deg)}to{transform:translate(14px,-2px) rotate(1deg)}}
- @keyframes glide{from{transform:translate(-12px,5px)}to{transform:translate(46px,-7px)}}
- @keyframes swash{to{transform:translate(8px,1px);opacity:.54}}
- @keyframes blinkLight{0%,14%,100%{opacity:1}23%,84%{opacity:.18}}
 }
 main[hidden]{display:none!important}
 main.harbour> :not(header,#welcomeActions,#byline),body:has(#departures[open]) main>*{display:none!important}
@@ -620,21 +612,20 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
  <use href="#littleGrove" transform="translate(78 78) scale(1.8)"/><use href="#littleGrove" transform="translate(118 108) scale(1.25)"/>
  <use href="#littleGrove" transform="translate(311 103) scale(1.35)"/><use href="#littleGrove" transform="translate(347 77) scale(1.86)"/>
  <path d="M30 164q26-56 69-42t99 42M256 164q67-43 108-42t48 42" fill="#0d3941"/>
- <g class="littleFlock"><use href="#littleGull" x="145" y="55"/><use href="#littleGull" transform="translate(178 66) scale(.7)"/><use href="#littleGull" transform="translate(191 46) scale(.46)"/></g>
+ <g><use href="#littleGull" x="145" y="55"/><use href="#littleGull" transform="translate(178 66) scale(.7)"/><use href="#littleGull" transform="translate(191 46) scale(.46)"/></g>
  <path d="M25 162h390l-99 62H128Z" fill="url(#passageSea)"/>
- <g class="littleFerry">
+ <g>
   <path d="M145 149h156l-15 19H159Z" fill="#092d42"/>
   <path d="M145 149h156l-4 5H148Z" fill="#ffc777"/>
   <path d="M157 149v-14h14v-14h98v-12h21l-4 25h6v15Z" fill="#fff0cc"/>
   <path d="M188 121v-13h13v13m9 0v-13h13v13" fill="#094862"/>
   <path d="M188 110h13m9 0h13" stroke="#ffb656" stroke-width="4"/>
   <path d="M278 109V88m-7 9h14" stroke="#ffedc0" stroke-width="2"/>
-  <circle class="mastLight" cx="278" cy="87" r="3.4" fill="#fffacc"/>
+  <circle cx="278" cy="87" r="3.4" fill="#fffacc"/>
   <path d="M264 110h30m-129 24h126m-118-13h90" stroke="#0d3b4d" stroke-width="3"/>
   <path d="M177 128h101m-114 15h123m-14-27h13" stroke="#164353" stroke-width="5" stroke-dasharray="7 3"/>
-  <path d="M121 167h39m124-1 16-3 11 4" stroke="#b3e0d5" stroke-width="2.3"/>
  </g>
- <g class="littleWaves" stroke-linecap="round" stroke-width="2.1">
+ <g stroke-linecap="round" stroke-width="2.1">
   <path d="M62 172h27m9 0h19m-12 13h67m13 0h29m87-12h57m-58 12h25m-174 15h39" stroke="#78b6b5"/>
   <path d="M202 175h79m-36 6h29m-53 8h73m-61 6h26m9 0h13m-59 9h22" stroke="#efc684"/>
  </g>
