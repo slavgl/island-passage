@@ -3,6 +3,17 @@ const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
 const source=fs.readFileSync(require.resolve('../dist/game.js'),'utf8')
+test('Bigfoot is a rare departure draw and avoids every berth, including unrelated ports',()=>{
+ const ctx={legends:[4000,8000,12000].map(x=>({origin:{x,z:0}})),
+  terminals:[{point:[0,0]},{point:[8001,30]}],deltaPort:{x:16000,z:0}}
+ vm.runInNewContext(source.slice(source.indexOf('function awayFromTerminals('),source.indexOf('// Use surveyed ledges')),ctx)
+ for(let route=-1;route<5;route++)assert.equal(ctx.chooseLegend(route,.1),null)
+ assert.equal(ctx.chooseLegend(0,.099),ctx.legends[0])
+ assert.equal(ctx.chooseLegend(1,0),null)
+ assert.equal(ctx.chooseLegend(4,0),ctx.legends[2])
+ assert.equal(ctx.awayFromTerminals(15900,0,2000),false)
+ assert.equal(ctx.awayFromTerminals(6900,0,2000),false)
+})
 test('the northern speed restriction needs a bank on both sides of the ferry',()=>{
  const ctx={sin:Math.sin,cos:Math.cos,dry:x=>x>100}
  vm.runInNewContext(source.slice(source.indexOf('function tightPass('),source.indexOf('function frame(now)')),ctx)
@@ -16,7 +27,7 @@ test('the northern speed restriction needs a bank on both sides of the ferry',()
 
 test('traffic thinning retains the catamaran and hides unused wakes',()=>{
  const traffic=['Motorboat','Catamaran','Fishing boat'].map(kind=>({kind,v:8300,body:{},wake:{}}))
- const ctx={mission:true,traffic,shuffled:a=>a.slice(),restingLanes:[]}
+ const ctx={sightingMode:'balanced',mission:true,traffic,shuffled:a=>a.slice(),restingLanes:[]}
  vm.runInNewContext(source.slice(source.indexOf('function thinChannelTraffic('),source.indexOf('function arrangeTraffic(')),ctx)
  ctx.thinChannelTraffic()
  assert.deepEqual(traffic.map(s=>s.kind),['Catamaran'])
@@ -180,7 +191,7 @@ test('Tsawwassen SOS needs elapsed time and route progress in either direction',
 function crossingSchedule(roll){
  const sailing={},events=[]
  const context={
-  sailing,sailings:[sailing],mission:true,t:0,logbook:{started:false,elapsed:0,events:0},
+  sightingMode:'balanced',sailing,sailings:[sailing],mission:true,t:0,logbook:{started:false,elapsed:0,events:0},
   Math:Object.assign(Object.create(Math),{random:()=>roll}),abs:Math.abs,max:Math.max,min:Math.min,
   difficulty:{interval:23,crossing:75,recovery:7},difficultyLevels:{},
   route:Array(6).fill([0,-5000]),leg:3,goal:5,course:()=>0,angleDiff:()=>0,
@@ -218,6 +229,17 @@ test('Deltaport trims only the mainland jetty and clears the southern berth end'
   assert.ok((p[0]-d.x)*Math.cos(d.angle)-(p[1]-d.z)*Math.sin(d.angle)>=-d.length/2)
  }
  assert.ok(changed>0)
+})
+
+test('Sightings adjusts the gap while keeping the first appearance at ten seconds',()=>{
+ for(const [sightingMode,gap] of [['quiet',33],['balanced',20],['lively',14.4]]){
+  const {context:c,events,at}=crossingSchedule(.1)
+  Object.assign(c,{sightingMode,speed:18,leg:1})
+  c.logbook.started=true
+  at(120);at(129);at(130)
+  assert.deepEqual(events,[['flight',130]])
+  assert.ok(Math.abs(c.sightingGap()*20-gap)<1e-6)
+ }
 })
 
 test('A routine pass allows a non-crossing sighting on long first legs',()=>{
@@ -289,4 +311,34 @@ test('Danger at departure still postpones the first sighting',()=>{
  assert.deepEqual(events,[])
  at(137)
  assert.deepEqual(events,[['flight',137]])
+})
+
+test('Motion starts at shutter time even after background capture, and resumes in place',()=>{
+ for(const delay of [0,2,11]){
+  const frames=[],shot={item:{actor:{kind:'orca'}},motion:3.25}
+  const canvas={getContext:()=>({drawImage:()=>frames.push(shot.motion)}),captureStream:()=>({getTracks:()=>[],getVideoTracks:()=>[]})}
+  class Recorder{
+   static isTypeSupported(){return true}
+   start(){this.state='recording'}
+   stop(){this.state='inactive'}
+   pause(){this.state='paused'}
+   resume(){this.start()}
+  }
+  const context={logbook:{},$:()=>canvas,R:{domElement:{width:960,height:540}},
+   crop:{getBoundingClientRect:()=>({width:450,height:300})},innerWidth:480,innerHeight:270,
+   window:{MediaRecorder:Recorder},MediaRecorder:Recorder,motionIcon(){},
+   advancePhotoOrbit(dt){shot.motion+=dt}}
+  vm.runInNewContext(source.slice(source.indexOf('function motionCrop('),source.indexOf('let motionTimer,')),context)
+  context.beginMotion(shot,{})
+  shot.clip.step(delay)
+  assert.equal(shot.motion,3.25+delay)
+  shot.clip.toggle()
+  assert.equal(frames.at(-1),3.25)
+  shot.clip.step(.25)
+  shot.clip.toggle()
+  shot.clip.step(2)
+  shot.clip.toggle()
+  assert.equal(shot.motion,3.5)
+  shot.clip.finish()
+ }
 })

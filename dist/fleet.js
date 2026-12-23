@@ -180,7 +180,7 @@ function buildPattern(model){
   box(0,H+3,z-1.6,1.2,4,1.4,steel)
  }
  // Each stack owns its smoke origins.
- const stacks=compact?[[-20,-39],[20,39]]:classic?[[0,0]]:big?[[-11,-4],[11,-4]]:[[-13,0],[13,0]]
+ const stacks=compact?[[-20,39],[20,39]]:classic?[[0,0]]:big?[[-11,-4],[11,-4]]:[[-13,0],[13,0]]
  for(const [x,z] of stacks){
   const y=compact?roof:roof+6.7,h=compact?10:big?19:classic?16:14,w=compact?5.3:classic?15:9,d=compact?9:18
   if(classic){
@@ -221,9 +221,10 @@ function buildPattern(model){
  }
  const coats=[0xb33f36,0xd3912c,0x3c537f,0xefad61,0x237572,0xcf6447]
  for(let side of [-1,1]){
-  const group=compact?[-26,-21,23,26]:big?[-108,-103,-81,-76,-6,2,75,80,103,109]:[-67,-62,-6,0,58,63]
+  // Leave room for the same folding umbrellas as the player's sundeck.
+  const group=compact?[-28,-21,21,28]:big?[-110,-103,-81,-74,-6,2,74,81,103,110]:[-68,-61,-6,1,58,65]
   group.forEach((z,j)=>kit.passenger(side*(B-3.85-j%2),z,side*(1.16+.67*(j%2)),j===2?4.8:6.24,
-   coats[(j+(side>0?1:0))%6],[0xb37955,0xe4ad81,0x925e41][j%3],0x362921,j%3,true))
+   coats[(j+(side>0?1:0))%6],[0xb37955,0xe4ad81,0x925e41][j%3],0x362921,j%3))
  }
  finish('Promenade',roof-41)
  const flag=boat.getObjectByName('Canadian flag').clone()

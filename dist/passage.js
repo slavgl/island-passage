@@ -650,8 +650,9 @@ function beachParty(scene,index){
   const dome=kit.mesh()
   body.add(dome);variants.push(dome)
  }
- const toys=shipyard()
+ const toys=shipyard(),cx=index%2?22.9:-22.9
  for(let side of [-1,1]){
+  if(side*cx>0)continue
   const z=11,x=side*21,h=scene.sandHeight(x,z)+.36
   let prev
   for(let i=-8;i<=8;i++){
@@ -665,37 +666,63 @@ function beachParty(scene,index){
   toys.tube([x-6,h+1.85,z-1],[x+6,h+1.85,z+1],.15,white)
  }
  const kayaks=toys.mesh()
- const kids=figure(add=>{
-  for(let s of [-1,1]){
-   const x=26*s,z=5,y=scene.sandHeight(x,z),coat=s<0?0xf37a22:0x379cb9
-   for(let j of [-1,1]){
-    add(x+j*.48,y+1,z,.46,1.18,.51,navy)
-    add(x+j*.92,y+2.65,z+.62,.34,1,.36,coat,0,-.7)
-   }
-   add(x,y+2.63,z,.98,1.26,.81,coat)
-   add(x,y+4.32,z,.9,.98,.93,0xc48b68)
-   add(x,y+5.13,z,.97,.57,1.04,0xffca4f)
-   for(const j of [-1,1]){
-    add(x+j*.34,y+4.42,z+.846,.103,.132,.087,0x2d231f)
-    add(x+j*.34-.025,y+4.46,z+.918,.031,.035,.025,white)
-   }
-   add(x,y+4.16,z+.91,.131,.118,.126,0xb37954)
-   add(x,y+3.98,z+.843,.19,.05,.05,0x703b30)
-   add(x,y+.66,z+2.33,.77,.84,.76,0xe95037)
-  }
- })
- const sand=shipyard(),nightGroup=new T.Group(),arms=[]
+ const kids=new T.Group(),sand=shipyard(),nightGroup=new T.Group(),arms=[],play=[]
+ // One building site between the tents and the pulled-up kayaks.
+ const cz=7.4,h=scene.sandHeight(cx,cz)
+ sand.tier(h-.95,1.92,1.94,cz-1,cz+1,0xbc935c,.18,cx)
+ sand.tier(h-.25,1.07,.38,cz+.93,cz+1.04,0x684531,0,cx)
  for(const side of [-1,1]){
-  const x=side*23,z=6,h=scene.sandHeight(x,z)
-  sand.tier(h-.53,1.4,1.84,z-1.3,z+1.22,0xbc935c,.22,x)
+  const u=cx+1.38*side
+  sand.tier(h-.42,2.12,.58,cz-.66,cz+.65,0xd6af75,.12,u)
+  for(const k of [-1,1])sand.tier(h+1.7,.31,.14,cz-.48,cz+.47,0xe1bd82,0,u+k*.31)
+ }
+ sand.tube([cx,h+.93,cz],[cx,h+3.24,cz],.046,0x573a21)
+ sand.triangle([cx,h+3.24,cz],[cx,h+2.62,cz],[cx+1,h+3.08,cz],0xba3826)
+ for(const side of [-1,1]){
+  const child=new T.Group(),x=cx+side*3.17,z=cz-.62
+  const shirt=side<0?0xe76a25:0x379cb9,skin=side<0?0xb77b54:0xe4ab82
+  child.position.set(x,scene.sandHeight(x,z),z)
+  child.rotation.y=-side*1.12
+  child.scale.setScalar(side<0?1:.92)
+  kids.add(child)
+  child.add(figure(add=>{
+   for(const j of [-1,1]){
+    add(.44*j,.28,-.26,.39,.36,.98,navy)
+    add(.44*j,.62,.29,.41,.46,.67,navy)
+    add(.44*j,.27,-1.14,.32,.32,.43,0x49332c)
+   }
+   add(0,1.55,.07,.84,1.04,.7,shirt,0,.23)
+   add(0,2.95,.47,.82,.88,.84,skin)
+   add(0,3.39,.26,.86,.62,.86,side<0?0x462820:0x834328,0,.19)
+   add(0,3.63,.54,.96,.21,1.07,side<0?0xffca4f:0xe84d37,0,.25)
+   add(0,3.8,.39,.73,.45,.74,side<0?0xffca4f:0xe84d37)
+   for(const j of [-1,1]){
+    // Face the eyes along the cheek and angle the gaze down at the sand.
+    add(.295*j,2.919,1.232,.12,.071,.025,0xd6bba2,0,0,j*.38)
+    add(.289*j,2.914,1.25,.057,.06,.022,0x3b2921,0,0,j*.38)
+    add(.295*j,2.977,1.235,.12,.016,.023,0x513425,-j*.06,0,j*.38)
+    add(.301*j,3.101,1.208,.124,.024,.027,0x754e38,-j*.105,0,j*.38)
+    add(.765*j,2.88,.45,.13,.19,.14,skin)
+   }
+   add(0,2.74,1.266,.12,.1,.115,skin)
+   for(const j of [-1,1])add(j*.081,2.575,1.218,.101,.021,.026,0x783f32,j*.28,0,j*.14)
+  }))
+  // Pivot at the shoulder. The bent forearm, palm and thumb move together.
   for(const j of [-1,1]){
-   const u=x+1.45*j
-   sand.tier(h-.36,2.21,.61,z-.72,z+.65,0xd6af75,.13,u)
-   for(const k of [-1,1])sand.tier(h+1.85,.32,.147,z-.5,z+.51,0xe1bd82,0,u+k*.32)
+   const limb=figure(add=>{
+    add(0,-.41,.14,.27,.57,.27,shirt,0,-.36)
+    add(0,-.89,.38,.202,.35,.204,skin,0,-.56)
+    add(0,-1.25,.81,.18,.52,.18,skin,0,-.97)
+    add(0,-1.54,1.29,.206,.14,.32,skin,0,.23)
+    add(-j*.165,-1.48,1.25,.092,.088,.17,skin,0,.28)
+   })
+   limb.position.set(j*.723,2.06,.21)
+   child.add(limb)
+   if(j===side)play.push(limb)
+   else limb.rotation.x=.46
   }
-  sand.tier(h+.02,.67,.31,z+1.07,z+1.26,0x684531,0,x)
-  sand.tube([x+1.46,h+1.82,z],[x+1.46,h+3.65,z],.056,0x573a21)
-  sand.triangle([x+1.46,h+3.65,z],[x+1.46,h+3.06,z],[x+.46,h+3.48,z],0xb23a25)
+ }
+ for(const side of [-1,1]){
   // The blankets follow the sand. Resting campers look up from rolled pillows.
   const mat=shipyard(),u=side*24
   for(let j=0;j<11;j++){
@@ -717,7 +744,7 @@ function beachParty(scene,index){
    add(-2.15,1.79,0,.128,.14,.13,0xbc8258)
    add(-.52,.63,0,1.34,.75,1,shirt)
    for(const j of [-1,1]){
-    add(-2.36,1.775,j*.33,.093,.085,.105,0x211d19)
+    add(-2.36,1.766,j*.33,.11,.039,.057,0x392a23,0,j*.39)
     add(1.87,.44,j*.5,1.57,.45,.429,navy)
     add(3.25,.59,j*.51,.44,.64,.44,0x35282b)
    }
@@ -737,6 +764,10 @@ function beachParty(scene,index){
   nightGroup.visible=weather.night.value>.55
   kids.visible=scene.familyCamp&&!nightGroup.visible
   kayaks.visible=scene.paddling&&!nightGroup.visible
+  if(kids.visible)play.forEach((arm,i)=>{
+   arm.rotation.x=-.27-.29*sin(time*(i?2.38:3.1)+i*2)
+   arm.rotation.y=(i?1:-1)*.18*cos(time*1.7+i)
+  })
   if(nightGroup.visible)arms.forEach((arm,i)=>{
    arm.rotation.z=-1.48+1.36*smooth(-.7,.3,sin(time*.63+i*2.8))
    arm.rotation.x=.13*cos(time*.95+i)
@@ -856,6 +887,10 @@ function crewRig(people,surface=(x,z,y)=>y){
   matrix.makeScale(w,h,d).setPosition(x,y,z)
   put(parent,colour)
  }
+ function eyePart(s,y,z,w,h,colour){
+  matrix.makeRotationY(-s*.39).scale(scale.set(w,h,.025)).setPosition(s*.31,y,z)
+  put(head,colour)
+ }
  function limb(parent,a,b,r,colour){
   axis.subVectors(b,a)
   const length=axis.length()
@@ -972,10 +1007,10 @@ function crewRig(people,surface=(x,z,y)=>y){
    const sun=shades?smooth(.42,.86,weather.dusk.value):0
    const blink=1-.89*smooth(.995,1,cos(clock*1.46+.37*sin(clock*.81)))
    for(const s of sides){
-    part(head,s*.31,.105,-.754,.125,.074*blink,.047,0xc7b39d)
-    part(head,s*.31,.11,-.787,.074,.076*blink,.042,0x2b2220)
-    part(head,s*.31-.017,.105+.03*blink,-.825,.019,.019*blink,.012,0xfff5d9)
-    part(head,s*.31,.29,-.722,.16,.044,.056,hair)
+    eyePart(s,.105,-.753,.128,.059*blink,0xd6bdab)
+    eyePart(s,.11,-.772,.061,.06*blink,0x352923)
+    eyePart(s,.105+.043*blink,-.762,.132,.02,0x493428)
+    eyePart(s,.267,-.733,.153,.031,hair)
     part(head,s*.81,0,.01,dj?.3:.13,dj?.54:.23,dj?.53:.17,dj?0x65eced:skin)
     if(shades){
      // Retract the complete frame into the head as the sunlight fades.

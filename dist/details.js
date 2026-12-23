@@ -864,6 +864,52 @@ function heartGarden(parent){
 
 // Each cross-section describes the centre of a bundle, its vertical
 // radius and depth. Broken, overlapping sticks follow the animal's form.
+// Broad, chipped bearing faces keep the stacked stones in contact.
+function stoneFigure(site,index){
+ const scene=shoreScene(site,'Inukshuk',22,16,-13,1300)
+ const kit=shipyard(),ray=new T.Raycaster(),land=new T.Mesh(geo,ground)
+ const pos=scene.body.position
+ ray.set(new V(pos.x,300,pos.z),new V(0,-1,0))
+ pos.y=ray.intersectObject(land,false)[0]?.point.y??pos.y
+ scene.origin.copy(pos)
+ const granite=[0x797775,0x948a7f,0x595c61,0x847465,0xaaa49a,0x636664]
+ let id=index*13
+ function slab(x,y,w,h,d){
+  const seed=++id*4.27,color=granite[id%6]
+  let prev
+  for(const [height,scale] of [[0,.78],[.23,1],[.76,.96],[1,.74]]){
+   const ring=Array.from({length:10},(_,j)=>{
+    const a=PI*(j*.2+.036*sin(seed+j)),r=scale*(1+.11*sin(seed+j*3+height*2))
+    return [x+w*r*cos(a),y+h*(height+.048*sin(a*3+seed)),d*r*sin(a)+.31*cos(seed)]
+   })
+   if(prev)kit.bridge(prev,ring,color)
+   else kit.cap(ring,color)
+   prev=ring
+  }
+  kit.cap(prev,color)
+ }
+ slab(0,-8,14,11,9)
+ for(const s of [-1,1]){
+  slab(s*5,2.65,4.1,5,4)
+  slab(s*4.8,7.3,3.61,5.2,3.88)
+ }
+ slab(0,12,10,4,5)
+ slab(index-1,15.6,6.4,5,4.75)
+ slab(.4,20.15,17+index,3.7,4.25)
+ slab(-.3,23.55,4.6,2.46,3.76)
+ slab(index-.8,25.7,4.32,6+index,4)
+ const rock=kit.mesh()
+ rock.material.onBeforeCompile=shader=>{
+  shader.uniforms.grain={value:grain}
+  shader.vertexShader='varying vec3 stone;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstone=position;')
+  shader.fragmentShader='varying vec3 stone; uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 st=stone.xy+stone.z*vec2(.6,.2);
+   diffuseColor.rgb*=.55+.56*texture2D(grain,st*.026).r+.34*texture2D(grain,st*.16).b;
+  `)
+ }
+ scene.body.add(rock)
+}
 function driftwoodArt(site,index){
  const name=['orca','bear and cub','humpback','bald eagle'][index]
  const scene=shoreScene(site,'Driftwood '+name,[24,21,25,25][index],[23,17,20,20][index],-11,1000)
@@ -915,11 +961,18 @@ function driftwoodArt(site,index){
  const sun=[0xd5b789,0xc2a077,0xe1c899,0xb59672,0xd9b989]
  const dark=[0x74523d,0x936b4e,0x836349,0x674e40,0xa28060]
  const bleached=[0xffedc5,0xf3dcae,0xead6b5]
+ // Bark, grey weathered fir, reddish cedar and exposed heartwood.
+ const mixed=index===1||index===3
+ if(mixed){
+  dark.push(0x483228,0xb77b51,0x92877b,0x655e56,0xb09a7e,0x894d32)
+  sun.push(0xbf855e,0xe0cfae,0xa89989,0xcb9063,0xd4c4ad)
+  bleached.push(0xd7caba,0xe8ceb1,0xc4b8a3)
+ }
  function bundle(rows,n,width,palette=dark,rise=false){
   for(let i=0;i<n;i++){
    const phase=2*PI*(i+.29*random())/n
    const wood=typeof palette==='function'?palette(phase):palette
-   const cut=Math.floor(random()*5),tone=wood[Math.floor(random()*wood.length)]
+   const cut=Math.floor(random()*(mixed?7:5)),tone=wood[Math.floor(random()*wood.length)]
    let prev
    for(let j=0;j<rows.length;j++){
     const [x,y,z,h,d]=rows[j],a=phase+.11*sin(j*2+i)+.07*random()
@@ -930,7 +983,12 @@ function driftwoodArt(site,index){
      const color=cut===3&&wood===dark?0x514036:cut===2&&wood===sun?0xb2a490:tone
      const end=pt.map((v,k)=>v+(v-prev[k])*(.03+.09*random()))
      const mid=end.map((v,k)=>(v+prev[k])*.5+(random()-.5)*r*.92)
-     if(cut===0){
+     if(cut===5){
+      // Broken half-round with a sliver of pale sapwood.
+      mid[2]+=r*.72
+      tube(prev,mid,r*1.14,color,5);tube(mid,end,r*.65,color,5)
+      tube(prev,mid.map((v,l)=>l===2?v+r:v),r*.18,0xe4c8a2,4)
+     }else if(cut===0){
       // Flattened cedar splits with exposed edges and irregular end grain.
       const plank=(pt,w)=>[-1,1].flatMap(s=>[s,-s].map(t=>{
        const v=pt.slice()
@@ -1049,8 +1107,25 @@ function driftwoodArt(site,index){
    bundle([[side*2,24,0,3,2.4],[side*9,22,-2,5.5,2.14],[side*17,25,-2,4.9,1.88],[side*22,30,0,3.5,1.5],[side*25,32,1,1.46,1.24]],17,.74,dark)
    for(let i=0;i<10;i++){
     const x=side*(15+i),y=21+i*1.04
-    tube([x,y,0],[side*(32-abs(i-4)*1.12),y+i*.97-2,-2],.81, i%3?0x533c2c:0x71533a)
-    tube([side*(5+i*1.35),25,1.7],[side*(9+i*1.5),16+i*.57,0],.61,sun[i%5])
+    const reach=32-abs(i-4)*1.12+random()*1.6,tipY=y+i*.97-2+random()*1.3
+    const bend=[side*(reach-3.5),tipY-.62-random()*1.4,-1.5]
+    const bark=dark[(i*3+1)%dark.length]
+    tube([x,y,0],bend,.67+.16*cos(i*2),bark)
+    tube(bend,[side*reach,tipY,-2],.28+random()*.22,bark,5)
+    // Overlapping split cedar feathers follow the curve of each wing.
+    const root=4.1+i*1.62,tip=root+1.6+i*.55+random()*.95
+    const top=23.4+5.1*(i/9)**2+.76*random(),bottom=15.4+7.8*(i/9)**1.7+random()*1.52
+    const width=.77+.41*random(),z=1.05+.52*random(),twist=.36*(random()-.5)
+    function split(u,x,y,depth,w){
+     return [[-1,0],[0,1],[1,0],[.51,-.69],[-.64,-.66]].map(([a,b])=>
+      fit([side*(x+w*a),y+a*u,depth+b*w*.53+a*twist]))
+    }
+    const a=split(0,root,top,z,width*.72)
+    const b=split(.21,root*.64+tip*.36+.46*sin(i),top*.55+bottom*.45,z+.55,width)
+    const c=split(random()-.5,tip,bottom,z+.27,width*(i%3===0?.42:.17))
+    const tone=sun[Math.floor(random()*sun.length)]
+    yard.bridge(a,b,tone);yard.bridge(b,c,tone);yard.cap(c,0xd6bd92)
+    if(i%3!==1)tube(b[1],[side*(tip-.11),bottom+.52,z+.43],.085,0x936847,4)
    }
    for(let j=-1;j<=1;j++)tube([side*2+j*.5,16,1.6],[side*2+j*.66,13.6+side*.26,1.1],.36,0xca8533)
   }

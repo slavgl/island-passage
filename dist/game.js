@@ -422,8 +422,8 @@ function changeWeather(dt){
  weather.lightDir.value.set(.44-evening*(.79+.21*skyPlan.y)-night*.08,.57-evening*(.465-.028*skyPlan.x)-fog*.49-night*.45,-1).normalize()
  // Keep the chart-like overhead view legible even above a fog bank.
  // At Tsawwassen the first forested ridges are over 15 km away.
- // Keep optical depth near one across the Strait in clear evening air.
- let opacity=mode===1?.000093:.000124+.000057*cloud-.000069*evening+.00049*rain+.00122*fog*(1-.66*intro)
+ // Leave a veil on distant ridges, with clearer mid-distance silhouettes.
+ let opacity=mode===1?.000093:.000124+.000057*cloud-.000085*evening+.00049*rain+.00122*fog*(1-.66*intro)
  S.fog.density=weather.density.value=opacity
  let storm=rain*.93+fog*.48
  horizon.setHex(0xc4e4ed).lerp(air.setHex(0x758995),storm).lerp(air.setHex(0xf6d6bc),fog*.55).lerp(air.setHex(0xc2a5a2),evening)
@@ -620,12 +620,20 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     vec2 whorl=textureLod(grain,spin*field*3.2+basin*.003,0.).gb-.5;
     float dust=textureLod(grain,field*9.6+whorl*.002,0.).b-.5;
     float lane=latitude+.083*basin.r+.031*whorl.y+.014*dust;
-    float split=1.-.82*exp(-1180.*lane*lane);
+    // Broken, branching dust lanes and cool knots around the warmer core.
+    vec2 fine=textureLod(grain,spin*field*29.+whorl*.013,0.).rb-.5;
+    float spur=lane+.049+.07*basin.g+.024*whorl.x+.012*fine.r;
+    float width=clamp(1.+1.2*basin.y+.84*whorl.r,.43,1.65);
+    float split=(1.-.79*exp(-1330.*lane*lane/width))*(1.-.55*exp(-6300.*spur*spur));
     float clouds=clamp(.56+.55*basin.g+.38*whorl.x+.3*dust,.05,1.);
     float band=(.24*exp(-29.*lane*lane)+.76*exp(-109.*lane*lane))*split;
-    vec3 tint=mix(vec3(.023,.039,.076),vec3(.075,.065,.066),clouds);
+    float core=smoothstep(.29,.87,clouds+.25*whorl.y+.19*fine.g);
+    vec3 tint=mix(vec3(.016,.038,.098),vec3(.068,.054,.105),core);
+    tint=mix(tint,vec3(.114,.071,.048),core*smoothstep(-.11,.29,basin.r+.4*dust));
+    float knots=smoothstep(.15,.45,fine.y+.49*dust+.42*whorl.y);
+    tint+=vec3(.034,.016,.032)*knots;
     // Resolve a pale core and mottled dust lanes without brightening the horizon.
-    float filaments=clamp(1.+.52*whorl.y+.36*dust,.65,1.4);
+    float filaments=clamp(.89+.88*whorl.y+.63*dust+.53*fine.x,.27,1.68);
     dark+=2.42*tint*band*clouds*filaments*smoothstep(.035,.21,alt)*smoothstep(.07,.35,r)*(1.-smoothstep(.30,.44,abs(latitude)));
    }
    for(int i=0;i<4;i++){
@@ -1164,10 +1172,12 @@ const campSites=[[-6246,4852],[-2723,5149],[1809,-2240],[1244,-7036],[3620,-7776
 // Surveyed shoreline segments, in sailing order. Reserve the same small
 // clearing on return crossings, without modifying any terrain vertices.
 const driftSites=[[-5955,5012],[1212,-6339],[2461,7],[3610,-6639]]
+const stoneSites=[[-4997,9971],[2320,-2444],[2814,-7938]]
+const artSites=driftSites.concat(stoneSites)
 const poleSites=[[-6078,6078],[2158,-37],[-268,-3396],[2673,-7081],[755,-6482]]
 function siteClear(x,z){
  if(deltaPort.contains(x,z))return true
- if(driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<92**2))return true
+ if(artSites.some(([u,v])=>(u-x)**2+(v-z)**2<92**2))return true
  if(poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<64**2))return true
  if(landingDistance(x,z)<166||onApproach(x,z))return true
  return waterfronts.some(([a,b])=>(a-x)**2+(b-z)**2<78**2)||lightSites.some(([a,b])=>(a-x)**2+(b-z)**2<76**2)||villaSites.some(([a,b])=>(a-x)**2+(b-z)**2<100**2)||campSites.some(([a,b])=>(a-x)**2+(b-z)**2<48**2)
@@ -1429,7 +1439,7 @@ const reflection=new T.WebGLRenderTarget(1,1),mirror=C.clone()
 // Sample the nearest coastline segment on a world-locked grid. A single
 // distance per texel avoids overlapping surf ribbons at bends and coves.
 const gridSize=1536,cell=4,span=gridSize*cell
-const surfRocks=[]
+const surfRocks=[],sandFronts=[]
 const shoalOrigin=new T.Vector2(Infinity,Infinity)
 const shoals=new T.DataTexture(new Uint8Array(gridSize*gridSize*2),gridSize,gridSize,T.RGFormat)
 shoals.magFilter=shoals.minFilter=T.LinearFilter
@@ -1466,6 +1476,21 @@ function updateShoals(){
    const k=(j*gridSize+i)*2,d=cell*Math.sqrt((a-i)**2+(b-j)**2)-r
    const shore=data[k]*96/255
    if(d<shore)data[k]=Math.round(255*max(0,d+(shore-d)*smooth(21,48,d))/96)
+  }
+ }
+ // The campsite sand extends past the chart line. Sample its actual
+ // waterline in local space and blend back to the chart at either end.
+ for(const {x,z,c,s,edge} of sandFronts){
+  const a=(x-left)/cell,b=(z-top)/cell
+  for(let j=max(0,Math.ceil(b-24));j<=min(gridSize-1,b+24);j++)
+  for(let i=max(0,Math.ceil(a-24));i<=min(gridSize-1,a+24);i++){
+   const dx=(i-a)*cell,dz=(j-b)*cell,u=dx*c-dz*s,v=dx*s+dz*c
+   if(abs(u)>=51||v<0||v>=74)continue
+   const n=Math.floor(u)+51,f=u-Math.floor(u),k=(j*gridSize+i)*2
+   const distance=max(0,v-edge[n]*(1-f)-edge[n+1]*f)
+   const weight=(1-smooth(31,51,abs(u)))*(1-smooth(34,74,v))*smooth(0,6,v)
+   data[k]=Math.round(data[k]+weight*(distance*255/96-data[k]))
+   data[k+1]=Math.round(data[k+1]+weight*(255-data[k+1]))
   }
  }
  shoals.needsUpdate=true
@@ -1676,16 +1701,17 @@ const bowCount={value:0}
 function markBows(centre){
  const d2=p=>(p.x-centre.x)**2+(p.z-centre.y)**2
  let n=0
- function mark(p,heading,length,beam,force){
+ function mark(p,heading,length,beam,force,spacing=0){
   if(n>=bowSlots||d2(p)>1450**2||force<.01)return
   const sx=sin(heading),sz=-cos(heading)
   bows.value[n].set(p.x+sx*length,p.z+sz*length,sx,sz)
-  beams.value[n++].set(beam,length,force,0)
+  beams.value[n++].set(beam,length,force,spacing)
  }
  if(boat.visible)mark(boat.position,speed<0?yaw+PI:yaw,93,24,smooth(1,19,abs(speed)))
  for(const ship of traffic.filter(s=>s.body.visible&&s.wake.visible).sort((a,b)=>d2(a.body.position)-d2(b.body.position))){
   const tug=ship.kind==='Tug and log boom'
-  mark(ship.body.position,ship.heading,tug?161:ship.length,tug?14:ship.width,ship.wake.material.uniforms.power.value)
+  const cat=ship.kind==='Catamaran'
+  mark(ship.body.position,ship.heading,tug?161:ship.length,tug?14:cat?3.65:ship.width,ship.wake.material.uniforms.power.value,cat?11:0)
   if(n===bowSlots)break
  }
  bowCount.value=n
@@ -1702,6 +1728,7 @@ const pressureShader=`uniform vec4 bows[${bowSlots}],beams[${bowSlots}];uniform 
    if(aft< -beam*1.3||aft>beams[i].y*2.4)continue;
    vec2 across=vec2(-fwd.y,fwd.x);
    float side=dot(q,across);
+   side-=sign(side)*beams[i].w;
    float width=max(5.,.56*beam);
    float edge=abs(side)-beam*.74-.24*aft;
    if(abs(edge)>3.*width)continue;
@@ -1722,11 +1749,25 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
   rip:{value:new T.Vector4()},ripDir:{value:new T.Vector2()},
   kelp:{value:R?kelpCanopy():null},hullPose:{value:new T.Vector4()},t:{value:0},grain:{value:grain},reflected:{value:reflection.texture},shoals:{value:shoals},shoalOrigin:{value:shoalOrigin},shoalSpan:{value:span},checkpoint:{value:checkpoint}},
- vertexShader:washGLSL+swellShader+pressureShader+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
+ vertexShader:washGLSL+swellShader+pressureShader+swashGLSL+`
+ uniform sampler2D shoals;uniform vec2 shoalOrigin;uniform float shoalSpan,breeze;
+ varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  void main(){
   p=(modelMatrix*vec4(position,1.)).xyz;
   sea=hullSurface(p.xz);
   washHeight=distance(p.xz,seaCentre)<1230.?passingWash(p.xz):0.;
+  // Flatten the offshore swell over shallow sand. Link the final
+  // shoreward rise to the same advancing crest as the fragment foam.
+  vec2 bankUV=(p.xz-shoalOrigin)/shoalSpan;
+  if(max(abs(bankUV.x),abs(bankUV.y))<.49){
+   vec2 shore=texture2D(shoals,bankUV+.5).rg;
+   float dist=shore.r*96.;
+   float sand=shore.g*(1.-smoothstep(5.,36.,dist));
+   float phase=swashPhase(p.xz,seaTime)+2.07*(sqrt(dist+4.)-2.);
+   sea.xyz*=1.-.71*sand;
+   washHeight*=1.-.72*sand;
+   sea.z+=sand*(.26+.37*breeze)*sin(phase);
+  }
   p.y+=sea.z+1.44*washHeight;
   clipPos=projectionMatrix*viewMatrix*vec4(p,1.);
   gl_Position=clipPos;
@@ -2046,7 +2087,8 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float retreat=metres/reach-.49+.38*sin(swashPhase(p.xz,t)-1.22)+.24*chop.y;
    float strands=(1.-smoothstep(.03,.31,abs(retreat)))*smoothstep(.29,.7,flow.r+.32*detail.y);
    float pocket=(1.-peel)*cling*(.54+.46*flow.r);
-   float froth=.76*abs(washHeight)*surf+max(suds,cling*.68)+.48*strands*resolved+.35*pocket;
+   float runup=(1.-smoothstep(.4,3.6+1.8*breeze,metres))*(.23+.65*lace)*(.71+.29*lipPhase);
+   float froth=.76*abs(washHeight)*surf+max(suds*(1.-.33*beach),max(cling*.51,runup*beach))+.28*strands*resolved+.28*pocket;
    c=mix(c,foamTint,min(.92,froth*shoreFade*(.61+.29*breeze)));
   }
   // Blend directly into the sea so the ring cannot flicker against it.
@@ -2109,7 +2151,7 @@ function buildShore(){
    let inset=ledge?depth*.84:depth*.48
    pose.scale(new V(size*1.42,h,depth)).setPosition(x-nx*inset,ledge?base:h*.27,z-nz*inset)
    let color=new T.Color(0x393937).lerp(new T.Color(0xa49782),random()*.78)
-   if(deltaPort.contains(x,z)&&z> -24320||driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2)
+   if(deltaPort.contains(x,z)&&z> -24320||artSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2)
     ||poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<34**2))continue
    groups.get(id).push([pose,color])
    if(depth>8&&(!ledge||base<h+1))surfRocks.push([x-nx*inset,z-nz*inset,depth*.93])
@@ -2469,12 +2511,12 @@ function ferryKit(boat,deckGuests=[]){
   oval(0,5.04,.558,.19,.24,.21,skin,3)
   for(let s of [-1,1]){
    oval(.52*s,5.1,.01,.185,.3,.2,skin,3)
-   oval(.214*s,5.19,.529,.171,.096,.061,0xcbb39e,3)
-   oval(.214*s,5.19,.553,.098,.097,.054,0x302420,3)
-   panel(3,.202*s,5.21,.582,.024,.022,.012,pearl)
+   oval(.204*s,5.19,.481,.159,.069,.038,0xd3b6a2,3).rotation.y=s*.39
+   oval(.204*s,5.19,.497,.074,.068,.032,0x382b24,3).rotation.y=s*.39
+   oval(.204*s,5.218,.492,.17,.024,.025,0x503528,3).rotation.y=s*.39
    panel(3,.096*s,4.876,.528,.122,.043,.045,0x894239)
    boat.children.at(-1).rotation.z=s*.39
-   panel(3,.214*s,5.31,.513,.208,.05,.049,hair)
+   oval(.207*s,5.299,.46,.19,.035,.035,hair,3).rotation.y=s*.39
   }
   panel(3,0,4.851,.531,.115,.043,.043,0x894239)
   if(pose===1&&style===1){
@@ -3524,7 +3566,12 @@ function showMenu(menu){
  releaseControls();menu.showModal();syncSound()
 }
 for(let menu of [routeScreen,weatherScreen,settingsScreen,$('journal')])menu.onclose=()=>{releaseControls();syncSound()}
+$('welcomeSettings').onclick=()=>{
+ $('voyageActions').hidden=true
+ showMenu(settingsScreen)
+}
 $('settings').onclick=()=>{
+ $('voyageActions').hidden=false
  if(shutterBusy||failed||secured||!$('panel').hidden)return
  showMenu(settingsScreen)
 }
@@ -4374,7 +4421,7 @@ function showPointer(){
   py=max(short?169:min(246,h*.45),min(h*.61,py))
  }else{
   let floor=pad
-  if(py<295)for(let id of ['voyage','photoJournal','forecast','settings','chart']){
+  if(py<295)for(let id of ['voyage','impactWarning','photoJournal','forecast','settings','chart']){
    let box=$(id).getBoundingClientRect()
    if(px>box.left-22&&px<box.right+22)floor=max(floor,box.bottom+pad)
   }
@@ -4766,7 +4813,7 @@ function placeHaulouts(){
   let dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)
   let nx=dz/len,nz=-dx/len
   let x=(a[0]+b[0])/2+nx*9,z=(a[2]+b[2])/2+nz*9
-  if(dry(x,z)||apronDistance(x,z)<500||driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<90**2))return
+  if(dry(x,z)||apronDistance(x,z)<500||artSites.some(([u,v])=>(u-x)**2+(v-z)**2<90**2))return
   if(haulouts.some(p=>Math.hypot(x-p.x,z-p.z)<spacing))return
   let colonySite={x,z,kind:haulouts.length%2?'Harbour seals':'Sea lions',heads:[],axis:-Math.atan2(dz,dx)}
   haulouts.push(colonySite)
@@ -4808,7 +4855,7 @@ function tideLine(){
   function stem(start,end,r,color){
    let line=end.clone().sub(start),mid=start.clone().lerp(end,.5)
    let scale=new V(r,line.length(),r)
-   if(deltaPort.contains(mid.x,mid.z)||driftSites.some(([a,b])=>(a-mid.x)**2+(b-mid.z)**2<86**2))return
+   if(deltaPort.contains(mid.x,mid.z)||artSites.some(([a,b])=>(a-mid.x)**2+(b-mid.z)**2<86**2))return
    wood.push([new T.Matrix4().compose(mid,new T.Quaternion().setFromUnitVectors(up,line.normalize()),scale),color])
   }
   if(h<26&&(channel||random()<.65)){
@@ -5106,9 +5153,9 @@ function flyBy(start=false){
   // Keep the crossing point in front of the ferry through acceleration.
   let range=640+Math.random()*180+max(12,speed)*metresPerKnotSecond*5.8
   let u=x+sin(yaw)*range,v=z-cos(yaw)*range
-  f.altitude=115
+  f.altitude=145
   for(let offset=-520;offset<=520;offset+=65){
-   if(dry(u+offset*cos(yaw),v+offset*sin(yaw)))f.altitude=228
+   if(dry(u+offset*cos(yaw),v+offset*sin(yaw))){f.altitude=258;break}
   }
   if(f===plane)f.body.userData.repaint()
   f.side*=-1
@@ -5666,8 +5713,8 @@ const detailShape=new T.SphereGeometry(1,8,5),detailPaint=new T.MeshLambertMater
 const frenzy=R?feedingSchool():null
 function figure(build){
  const parts=[]
- build((x,y,z,w,h,d,color,roll=0,pitch=0)=>{
-  let m=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,0,roll))
+ build((x,y,z,w,h,d,color,roll=0,pitch=0,yaw=0)=>{
+  let m=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,yaw,roll))
   parts.push([m.scale(new V(w,h,d)).setPosition(x,y,z),new T.Color(color)])
  },()=>parts.length)
  let mesh=new T.InstancedMesh(detailShape,detailPaint,parts.length)
@@ -5725,8 +5772,8 @@ function paddleboard(style=0){
   add(0,4.19,.26,.94,1.07,.84,0x3b2826)
   add(0,4.13,-.92,.17,.2,.2,skin)
   for(const s of [-1,1]){
-   add(s*.31,4.35,-.86,.094,.11,.09,0x332420)
-   add(s*.31,4.57,-.81,.16,.045,.09,0x3b2826)
+   add(s*.31,4.35,-.837,.113,.061,.046,0x382c25,0,0,-s*.39)
+   add(s*.31,4.51,-.784,.14,.03,.047,0x493529,0,0,-s*.39)
   }
   if(style===0){
    add(0,4.94,0,1,.53,1.04,0xffc646)
@@ -5973,8 +6020,20 @@ function lookoutSite(big,a,b,legIndex,trip){
 }
 const bearCoats=[0x292427,0x302726,0x282528,0x382b24]
 const bears=R?[lookoutSite(false,-4262,10965,1,sailings[0]),lookoutSite(false,2626,-6918,15,sailings[4])]:[]
-const legends=R?[[-6170,5894,4],[-2389,4596,4],[-268,-3396,9],[-147,-6687,11],[1489,-6801,13]]
- .map(([a,b,i],j)=>lookoutSite(true,a,b,i,sailings[j])):[]
+// Remote ledges face the crossing, in either direction. The three northern
+// routes share the Otter Bay channel and the leg north of it.
+const legends=R?[lookoutSite(true,-5894,7702,3,sailings[0]),
+ lookoutSite(true,-2389,4596,5,sailings[1]),lookoutSite(true,-362,-2423,8,sailings[2])]:[]
+function awayFromTerminals(x,z,clearance){
+ return terminals.every(({point:[u,v]})=>(x-u)**2+(z-v)**2>=clearance**2)&&
+  (x-deltaPort.x)**2+(z-deltaPort.z)**2>=clearance**2
+}
+function chooseLegend(routeIndex,roll=Math.random()){
+ if(roll>=.1)return null
+ const sites=routeIndex<0?legends:routeIndex===0?[legends[0]]:routeIndex===1?[legends[1]]:legends.slice(1)
+ const remote=sites.filter(({origin:p})=>awayFromTerminals(p.x,p.z,3200))
+ return remote[Math.floor(Math.random()*remote.length)]??null
+}
 // Use surveyed ledges on both sides of the narrower Fulford crossing.
 const alternateBear=R?lookoutSite(false,-5606,7539,3,sailings[0]):null
 if(R)bears.push(alternateBear,lookoutSite(false,-2845,8950,3,sailings[1]))
@@ -5983,7 +6042,7 @@ function shoreWatch(){
  glimpse=null
  for(let animal of [...bears,...legends]){
   let {body,big}=animal
-  if(animal.skipped||big&&animal!==activeLegend){body.visible=false;continue}
+  if(animal.skipped||big&&(animal!==activeLegend||!logbook.started||!awayFromTerminals(x,z,2000))){body.visible=false;continue}
   let dx=body.position.x-x,dz=body.position.z-z,d=Math.hypot(dx,dz)
   let ahead=dx*sin(yaw)-dz*cos(yaw)
   // Pick a three-quarter profile before the family is visible, never
@@ -6229,7 +6288,7 @@ function danceFloor(stage){
     hand.set(elbow.x+side*(raised?.38*step:-.48),elbow.y+(raised?1.22:.44+.53*bounce),elbow.z-(raised?.24:1.04))
     link(shoulder,elbow,.34,shirt);link(elbow,hand,.26,skin)
     oval(hand.x,hand.y,hand.z,.31,.37,.32,skin)
-    oval(neck+side*.28,h+3.4,-.74,.09,.105,.08,0x261a27)
+    oval(neck+side*.28,h+3.4,-.718,.102,.057,.036,0x39281f)
    }
   }
   crowd.count=index;crowd.instanceMatrix.needsUpdate=true
@@ -6593,6 +6652,7 @@ function swimParty(){
 // Local wake coordinates run aft from the bow. The clock also advances
 // while the voyage is held for a photograph. Powered bows also throw spray.
 function craftWake(kind,tug,length,width){
+ const twin=kind==='Catamaran'
  const passive=kind==='Sailing regatta'||kind==='Catamaran'||kind==='Paddleboarders'||kind==='Kayak'||kind==='Sailboat'||kind==='Vintage schooner'
  const scale=tug?1:length/30
  const span=tug?460:204
@@ -6600,7 +6660,7 @@ function craftWake(kind,tug,length,width){
  geo.rotateX(-PI/2);geo.translate(0,.42,span/2-(tug?168:31))
  const mat=new T.ShaderMaterial({
   transparent:true,depthWrite:false,
-  defines:tug?{TOW:1}:kind==="Ferry"?{FERRY:1}:{},
+  defines:tug?{TOW:1}:kind==="Ferry"?{FERRY:1}:twin?{TWIN:1}:{},
   uniforms:{...weather,...seaUniforms,grain:{value:grain},power:{value:0},flowRate:{value:0},drive:{value:passive?0:1}},
   vertexShader:swellShader+`uniform float power,weatherTime;
    varying vec2 local;
@@ -6618,6 +6678,10 @@ function craftWake(kind,tug,length,width){
      float edge=beam*smoothstep(-3.,beam*1.9,z)+.25*z;
     #endif
     float ridge=1.-smoothstep(0.,beam*.7,abs(abs(p.x)-edge));
+    #ifdef TWIN
+     // The two narrow bows cut the surface independently.
+     ridge=.52*(1.-smoothstep(0.,3.6,abs(abs(p.x)-11.-.27*z)));
+    #endif
     p.y+=power*ridge*(1.-smoothstep(0.,beam*5.,z))*(1.8+.6*sin(z*.64-weatherTime*6.));
     vec4 world=modelMatrix*vec4(p,1.);
     world.y+=surfaceAt(world.xz).z;
@@ -6662,6 +6726,19 @@ function craftWake(kind,tug,length,width){
      breaker+=(1.-smoothstep(10.,38.,z))*(.48+bubbles)*band(x-edge-wave*.84,2.1);
     #endif
     float wash=(breaker+(.12+.24*drive)*churn)*fade;
+    #ifdef TWIN
+     // Local X is in hull metres. Each transom sheds a narrow ribbon
+     // of aerated water, with smaller waves crossing between the hulls.
+     float lateral=x-11.;
+     float crest=3.65*smoothstep(0.,12.,z)+.29*z;
+     float lip=band(abs(lateral)-crest,2.4+.042*z);
+     float cut=band(abs(lateral)-3.65*smoothstep(0.,12.,z),2.1);
+     float spread=3.6+.073*aft;
+     float track=band(lateral-.033*aft-wave*.63,spread);
+     float ripple=band(lateral+.146*aft,2.3+.038*aft);
+     float trail=(track*(.85+.31*bubbles)+.34*ripple)*smoothstep(52.,61.,z);
+     wash=fade*(.83*lip+.58*cut*(1.-smoothstep(48.,62.,z))+trail);
+    #endif
     #ifdef TOW
      // The bridle splits the prop wash, then each bundle trails small eddies.
      float along=local.y+23.;
@@ -6686,7 +6763,8 @@ function craftWake(kind,tug,length,width){
  })
  const wake=new T.Mesh(geo,mat)
  if(!tug)wake.scale.set(width/10,min(1.55,scale),scale)
- wake.userData.strength=kind==='Paddleboarders' ? .52 : kind==='Kayak' ? .32 : passive ? .55 : kind==='Motorboat' ? 1 : .84
+ if(twin)wake.scale.x=1
+ wake.userData.strength=kind==='Paddleboarders' ? .52 : kind==='Kayak' ? .32 : twin ? .79 : passive ? .55 : kind==='Motorboat' ? 1 : .84
  if(passive)return wake
  // Small ballistic fans at the two bow shoulders. Each particle has a
  // fixed launch seed; a camera zoom changes apparent size, not its path.
@@ -6748,7 +6826,7 @@ function nameCraft(ship){
   const [w,y,z,width,height]=spec
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=64
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  const mat=new T.MeshLambertMaterial({map})
+  const mat=new T.MeshLambertMaterial({map,alphaTest:.35})
   const geometry=new T.PlaneGeometry(width,height)
   ship.plates=ship.kind==='Vintage schooner'?[0]:[-1,1]
   ship.plates=ship.plates.map(side=>{
@@ -6758,9 +6836,9 @@ function nameCraft(ship){
   })
  }
  const map=ship.plates[0].material.map,c=map.image.getContext('2d')
- c.fillStyle='#102837';c.fillRect(0,0,384,64)
- c.strokeStyle='#beaa79';c.lineWidth=2;c.strokeRect(3,3,378,58)
- c.fillStyle='#fff1c8';c.font='bold 46px Georgia';c.textAlign='center'
+ c.clearRect(0,0,384,64)
+ c.fillStyle=['Container ship','Cruise ship','Vintage schooner','Superyacht','Motorboat','Fishing boat'].includes(ship.kind)?'#fff1c8':'#102d49'
+ c.font='bold 46px Georgia';c.textAlign='center'
  c.fillText(ship.title.toUpperCase(),192,48,358);map.needsUpdate=true
 }
 function createCraft([kind,u,v,bearing,cruise,start,end,path,model]){
@@ -6799,6 +6877,23 @@ if(patrolShip)patrolShip.body.visible=patrolShip.wake.visible=false
 // Roaming craft keep the same straight-course prediction as scheduled boats.
 // Only recycle a hull when it is well outside photo and collision range.
 const spareCraft=[]
+let sightingMode='balanced'
+const paceKey='island-passage.sightings'
+try{sightingMode=localStorage.getItem(paceKey)||'balanced'}catch{}
+const paceButtons=document.querySelectorAll('#paceOptions input')
+if(!Array.from(paceButtons).some(b=>b.value===sightingMode))sightingMode='balanced'
+for(const button of paceButtons){
+ button.checked=button.value===sightingMode
+ button.onchange=()=>{
+  const old=sightingGap()
+  sightingMode=button.value
+  try{localStorage.setItem(paceKey,sightingMode)}catch{}
+  // Reschedule only future optional appearances. Never remove a visible boat.
+  for(const key of ['due','flightAfter','breather']){
+   if(pacing[key]>t)pacing[key]=t+(pacing[key]-t)*sightingGap()/old
+  }
+ }
+}
 let nextLocalBoat=0
 function resetLocalBoats(){
  for(const ship of traffic.splice(lanes.length)){
@@ -6816,7 +6911,7 @@ function localBoats(){
   ship.body.visible=ship.wake.visible=false
   spareCraft.push(traffic.splice(i,1)[0])
  }
- if(traffic.length>=lanes.length+5||incident||highlight?.danger||
+ if(traffic.length>=lanes.length+(sightingMode==="quiet"?3:sightingMode==="lively"?6:5)||incident||highlight?.danger||
     traffic.filter(s=>s.body.visible&&Math.hypot(s.body.position.x-x,s.body.position.z-z)<1450).length>=2)return
  for(let attempt=0;attempt<6;attempt++){
   const side=Math.random()<.5?-1:1,offset=side*(510+Math.random()*280)
@@ -6844,7 +6939,7 @@ function localBoats(){
   const cruise=ship.kind==='Paddleboarders'?8:ship.kind==='Kayak'?14:ship.kind==='Sailboat'||ship.kind==='Catamaran'?30:45
   Object.assign(ship,{u,v,bearing,cruise,start:0,q:0,end,started:true,pace:cruise,waiting:false,rate:1,yielding:false})
   traffic.push(ship)
-  nextLocalBoat=t+8
+  nextLocalBoat=t+8*sightingGap()
   break
  }
 }
@@ -7066,7 +7161,7 @@ function makeExhaust(){
  const stacks=[]
  const playerOutlets=[[-12,68,-4],[-12,68,4],[12,68,-4],[12,68,4]]
  for(let source of sources)for(let outlet of source===patrolShip?[[-3,41,5],[3,41,5]]:source.body.userData.ferry?.outlets||playerOutlets){
-  stacks.push({source,outlet:new V(...outlet),tip:new V(),last:new V(),velocity:new V(),
+  stacks.push({source,scale:source.body.userData.ferry?.model==='island'?.58:1,outlet:new V(...outlet),tip:new V(),last:new V(),velocity:new V(),
    load:0,pulse:0,phase:stacks.length*2.39,
    trail:Array.from({length:32},()=>({point:new V(),velocity:new V(),age:2}))})
  }
@@ -7191,13 +7286,13 @@ function makeExhaust(){
    for(let i=0;i<32;i++){
     let p=trail[(head+1+i)%32],a=p.age
     if(a>=life)continue
-    let rise=(24+11*p.load)*a,drift=a*(1-Math.exp(-a*5))
+    let rise=stack.scale*(24+11*p.load)*a,drift=a*(1-Math.exp(-a*5))
     let sway=a*(4+2*p.load)
     puff.setXYZW(count,
      p.point.x+p.velocity.x*a+wind.x*force*drift+sway*sin(phase+t*2-a*5),
      p.point.y+rise+2*a*sin(p.seed*6),
      p.point.z+p.velocity.z*a+wind.y*force*drift+sway*cos(phase+t*3-a*4),
-     7+a*(20+8*p.load+6*weather.breeze.value))
+     stack.scale*(7+a*(20+8*p.load+6*weather.breeze.value)))
     state.setXYZW(count++,a/life,p.load,p.pulse,p.seed*.037)
    }
   }
@@ -7289,13 +7384,13 @@ function thinChannelTraffic(){
  for(const group of groups){
   // Keep the departure channel quiet. Let a second boat use the
   // mid-route lanes once it has room away from the other crossings.
-  let keep=group.length>3?2:1
+  let keep=sightingMode==='quiet'?1:group.length>3?2:1
   const order=shuffled(group)
   // The catamaran has only one charted channel crossing.
   order.sort((a,b)=>Number(b.kind==='Catamaran')-Number(a.kind==='Catamaran'))
-  if(group!==groups[0]&&order.length>keep){
+  if(sightingMode!=='quiet'&&group!==groups[0]&&order.length>keep){
    const extra=order.findIndex((ship,i)=>i>=keep&&order.slice(0,keep).every(other=>
-    Math.hypot(ship.u-other.u,ship.v-other.v)>1050))
+    Math.hypot(ship.u-other.u,ship.v-other.v)>(sightingMode==='lively'?820:1050)))
    if(extra>=0){
     ;[order[keep],order[extra]]=[order[extra],order[keep]]
     keep++
@@ -8143,7 +8238,7 @@ function lighthouse(site,index){
  }
  const lens=new T.Sprite(new T.SpriteMaterial({map:beaconGlow,transparent:true,depthWrite:false,fog:false,color:0xffdfa0,blending:T.AdditiveBlending}))
  lens.position.set(0,h+10,0);body.add(lens)
- const ray=lightShaft(360,31),direction=new V()
+ const ray=lightShaft(360,49),direction=new V()
  const pool=new T.Mesh(new T.PlaneGeometry(2,2,8,18),new T.ShaderMaterial({
   uniforms:{...seaUniforms,grain:{value:grain},strength:{value:0}},
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
@@ -8183,7 +8278,7 @@ function lighthouse(site,index){
  }
  const reachWater=min(235,length*.60),drop=body.position.y+h+10
  ray.scale.y=Math.hypot(reachWater,drop)*1.55/360
- pool.scale.set(min(22,reachWater*.11),reachWater*.36,1)
+ pool.scale.set(min(35,reachWater*.17),reachWater*.36,1)
  scene.animate=(time=t)=>{
   let a=mid+span*sin(time*(.44+index*.028)+index*2)
   // Both scene weights fade together, so a storm-to-night change stays lit.
@@ -8319,6 +8414,16 @@ function campBeach(scene,index){
   return apron+back-(level+5)*(smooth(8,23,crest)+edge+smooth(30,42,-z))
  }
  scene.sandHeight=height
+ const edge=Array.from({length:103},(_,i)=>{
+  let lo=0,hi=24
+  for(let j=0;j<10;j++){
+   const mid=(lo+hi)/2
+   if(level+height(i-51,mid)>0)lo=mid
+   else hi=mid
+  }
+  return lo
+ })
+ sandFronts.push({x:scene.body.position.x,z:scene.body.position.z,c:cos(scene.angle),s:sin(scene.angle),edge})
  const g=new T.PlaneGeometry(112,68,84,60).rotateX(-PI/2).translate(0,0,-9)
  const p=g.attributes.position,colors=[]
  for(let i=0;i<p.count;i++){
@@ -8387,7 +8492,8 @@ function beachCamp(site,index){
    add(x-s*1.6,9.08,6,.14,.082,.36,0x723a2c)
    add(x-s*.18,8.39,6,1.37,.51,1.49,s>0?0xe49839:0x932924)
    for(const j of [-1,1]){
-    add(x-s*1.57,9.87,6+j*.55,.136,.159,.118,0x271e18)
+    add(x-s*1.62,9.87,6+j*.5,.055,.079,.149,0x39281f,0,0,s*j*.4)
+    add(x-s*1.59,10.05,6+j*.5,.05,.036,.19,0x513528,0,0,s*j*.4)
     add(x-s*.47,9.55,6+j*1.14,.32,.44,.25,skin)
     add(x-s*2.97,2.69,6+j,.92,.57,.68,0x422e22)
    }
@@ -8595,6 +8701,7 @@ if(R){
  buildDeltaport()
  waterfronts.forEach(waterfront);headlands.forEach(sandstone)
  driftSites.forEach(driftwoodArt)
+ stoneSites.forEach(stoneFigure)
  villaSites.forEach(mansion);campSites.forEach(beachCamp)
  lightSites.forEach(lighthouse)
  cedarScene=shoreScene(poleSites[0],'Cedar totem pole',29,27,-15,1490)
@@ -8696,9 +8803,7 @@ function arrangeWildlife(){
  bears[3].skipped=mission&&fulford
  bears[0].skipped=laterBears
  alternateBear.skipped=!laterBears
- // The first two routes share the departure channel. Keep a single
- // Bigfoot sighting and separate the ledge from the bear family.
- activeLegend=mission?legends[sailings.indexOf(sailing)]:legends[Math.floor(Math.random()*legends.length)]
+ activeLegend=chooseLegend(mission?sailings.indexOf(sailing):-1)
  for(const bear of bears){
   const body=bear.body
   if(!body.userData.bearJoints)continue
@@ -8762,7 +8867,7 @@ function updateCoastScenes(){
   scene.nearby=d<scene.range&&dx*sin(yaw)-dz*cos(yaw)>-80&&(!mission||leg!==goal||berthFrame(x,z).distance>540)
  }
 }
-const lookouts=Array.from({length:3},(_,i)=>{
+function photoTag(i){
  const tag=document.createElement('button')
  tag.type='button';tag.className='lookout';tag.hidden=true
  if(!i)tag.id='lookout'
@@ -8772,7 +8877,61 @@ const lookouts=Array.from({length:3},(_,i)=>{
  }
  document.querySelector('main').append(tag)
  return tag
-})
+}
+const lookouts=Array.from({length:3},(_,i)=>photoTag(i))
+const photoPins=new Map(),freePins=[]
+const pinPoint=new V()
+let pinRefresh=0,pinItems=[]
+function smallPhotoTags(){
+ const allowed=controlsLive()&&logbook.started&&intro<=.01&&t>=incidentUntil&&!highlight?.danger&&(!mission||leg!==goal)
+ // Limit terrain ray checks on mobile. Reproject every frame and verify
+ // visibility again on tap through the normal photo selection path.
+ if(!allowed){pinItems=[];pinRefresh=0}
+ else if(performance.now()>=pinRefresh){
+  pinRefresh=performance.now()+140
+  pinItems=subjects(true)
+  for(const item of pinItems)if(item.actor.body)item.offset=item.aim.y-item.actor.body.position.y
+ }
+ const group=a=>pod.includes(a)?'pod':a.racer>=0?'regatta':a
+ const shown=new Set(),bounds=[]
+ if(pinItems.length){
+  for(const tag of lookouts)if(!tag.hidden)shown.add(group(tag.subject))
+  for(const node of [...lookouts,pointer,$('voyage'),$('impactWarning'),$('incident'),$('msg'),$('dockTip'),$('helm'),$('lever'),$('chart').parentElement]){
+   if(node.hidden)continue
+   const r=node.getBoundingClientRect()
+   if(r.width&&r.height)bounds.push(r)
+  }
+ }
+ const active=new Set()
+ for(const {actor,name,aim,r,offset} of pinItems){
+  const key=group(actor)
+  if(shown.has(key)||actor.body&&!actor.body.visible||actor.dove)continue
+  if(actor.body){aim.copy(actor.body.position);aim.y+=offset}
+  const p=pinPoint.copy(aim).project(C)
+  if(abs(p.x)>1||abs(p.y)>1||abs(p.z)>1)continue
+  const left=(1+p.x)*innerWidth*.5,y=(1-p.y)*innerHeight*.5
+  if(left<20||left>innerWidth-20)continue
+  const rise=min(80,r*innerHeight/(2*Math.tan(C.fov*rad/2)*max(1,C.position.distanceTo(aim))))
+  let top=y-21-rise
+  for(let j=0;j<3&&bounds.some(b=>left>b.left-19&&left<b.right+19&&top>b.top-19&&top<b.bottom+19);j++)top-=39
+  if(top<20||top-y< -rise-102)continue
+  let pin=photoPins.get(key)
+  if(!pin){
+   pin=freePins.pop()||photoTag(-1)
+   pin.classList.add('photoPin')
+   orbitThrough(pin)
+   photoPins.set(key,pin)
+  }
+  active.add(key);shown.add(key)
+  pin.hidden=false;pin.subject=actor
+  if(pin.title!==name){pin.title=name;pin.setAttribute('aria-label','Photograph '+name)}
+  pin.style.transform='translate3d('+left+'px,'+top+'px,0) translate(-50%,-50%)'
+  bounds.push({left:left-19,right:left+19,top:top-19,bottom:top+19})
+ }
+ for(const [key,pin] of photoPins)if(!active.has(key)){
+  pin.hidden=true;pin.subject=null;photoPins.delete(key);freePins.push(pin)
+ }
+}
 function showLookout(){
  const cues=[],occupied=[]
  if(!failed&&!secured&&intro<=.01&&t>=incidentUntil&&$('panel').hidden){
@@ -8864,6 +9023,7 @@ function showLookout(){
   tag.hidden=!visible[i]||i>=limit&&!visible[i].danger
   if(!tag.hidden)placeLookout(tag,visible[i],occupied)
  }
+ smallPhotoTags()
 }
 function placeLookout(lookout,{ship,danger=false,d},occupied){
  lookout.subject=ship
@@ -8919,6 +9079,9 @@ function applyDifficulty(){
 }
 // Only optional encounters are paced. Traffic, alerts and collisions always run.
 let previousLead
+function sightingGap(){
+ return sightingMode==='quiet'?1.65:sightingMode==='lively'?.72:1
+}
 // Each trio still contains all three species. Favour dolphins in the
 // sheltered south, orcas in the passes and whales in the open strait.
 function localSpecies(p){
@@ -8936,8 +9099,8 @@ function freshPace(){
 function beginEncounters(p){
  const lead=t+max(0,10-logbook.elapsed)
  const airFirst=Math.random()<.35
- p.due=lead+(airFirst?21:0)
- p.flightAfter=lead+(airFirst?0:22)
+ p.due=lead+(airFirst?21:0)*sightingGap()
+ p.flightAfter=lead+(airFirst?0:22)*sightingGap()
  p.patrolAfter=t+100+Math.random()*65
  p.challengeAfter=t+difficulty.crossing*.7
 }
@@ -8980,7 +9143,7 @@ function scheduleEncounter(){
   // Leave extra space after a prolonged encounter. A routine pass
   // only needs a few quiet seconds before the next sighting.
   const extended=incident||t>p.due+12
-  p.breather=t+(mission?(extended?max(8,difficulty.recovery):difficulty.recovery*.6):6)
+  p.breather=t+sightingGap()*(mission?(extended?max(8,difficulty.recovery):difficulty.recovery*.6):6)
   return
  }
  if(busy||danger||speed<2||glimpse)return
@@ -9003,8 +9166,8 @@ function scheduleEncounter(){
   flyBy(true)
   if(flight.body.visible){
    if(flight===guard)p.patrolAfter=t+155+Math.random()*60
-   else{p.flights++;p.flightAfter=t+56+Math.random()*20}
-   p.due=max(p.due,t+20)
+   else{p.flights++;p.flightAfter=t+(56+Math.random()*20)*sightingGap()}
+   p.due=max(p.due,t+20*sightingGap())
    p.occupied=true
   }
  }
@@ -9040,7 +9203,7 @@ function scheduleEncounter(){
  // A quiet leg can support more wildlife. Approaching traffic still
  // rules out deliberate crossings, incidents and fast orca runs.
  const gap=mission?max(20,difficulty.interval):20
- p.due=t+gap+Math.random()*6+(storm?3:0)
+ p.due=t+(gap+Math.random()*6)*sightingGap()+(storm?3:0)
  if(running)p.due=max(p.due,t+runSeconds+difficulty.recovery)
 }
 function updateLife(dt){
@@ -9258,7 +9421,8 @@ viewport.onpointermove=e=>{
 }
 viewport.onpointerup=viewport.onpointercancel=viewport.onlostpointercapture=e=>fingers.delete(e.pointerId)
 // A label only consumes a tap. Share drag and pinch tracking with the sea.
-for(const tag of lookouts){
+for(const tag of lookouts)orbitThrough(tag)
+function orbitThrough(tag){
  tag.style.touchAction='none'
  tag.onpointerdown=viewport.onpointerdown
  tag.onpointermove=viewport.onpointermove
@@ -9314,7 +9478,10 @@ function restart(approach=false,rewinding=false){
  for(let ship of hazards)ship.body.visible=false
  logbook=newTrip(approach?logbook:null);reaction.value.set(0,0,weather.rainfall.value)
  glimpse=null
- for(let animal of [...bears,...legends]){animal.seen=false;animal.body.visible=false;animal.body.position.copy(animal.origin)}
+ for(let animal of [...bears,...legends]){
+  if(animal.big&&animal.seen&&(rewinding||approach))activeLegend=null
+  animal.seen=false;animal.body.visible=false;animal.body.position.copy(animal.origin)
+ }
  releaseControls();setThrottle(0);reset(approach);showSchedule();for(let entry of pod)entry.start=t-runSeconds-1
  contacts=incidentUntil=0;highlight=null
  if(R)moveTraffic(0)
@@ -10339,7 +10506,13 @@ boat.add(drive)
 
 // Measure the actual title and localized date, including on rotation.
 function fitPrint(){
- if(!$('print').open)return
+ const dialog=$('print'),photo=$('exposure')
+ if(!dialog.open)return
+ if(photo.complete&&photo.naturalHeight){
+  dialog.style.setProperty('--photo-ratio',photo.naturalWidth/photo.naturalHeight)
+  const spare=dialog.scrollHeight-photo.offsetHeight+4
+  dialog.style.setProperty('--notes-height',spare+'px')
+ }
  for(const line of [$('printName'),$('caption')]){
   line.style.fontSize=''
   if(line.id==='caption')line.textContent=line.dataset.full
@@ -10352,6 +10525,7 @@ function fitPrint(){
    line.style.fontSize=Math.floor(10*size*(width-2)/line.scrollWidth)/10+'px'
  }
 }
+$('exposure').addEventListener('load',fitPrint)
 new ResizeObserver(fitPrint).observe($('print'))
 // Use even dimensions for video encoders, at the actual viewfinder pixel density.
 function motionCrop(source,rect,width,height){
@@ -10370,59 +10544,78 @@ function beginMotion(shot,item){
  const rect=motionCrop(source,crop.getBoundingClientRect(),innerWidth,innerHeight)
  canvas.width=rect.w;canvas.height=rect.h
  const ctx=canvas.getContext('2d',{alpha:false})
- const chunks=[]
- let stream,recorder,elapsed=0
+ const shutterTime=shot.motion
+ let recording=null,longest=0,started=false
  const clip=shot.clip={item,step,finish,playing:false,paused:false,toggle}
  function toggle(){
+  if(!started){
+   // Recording runs behind the still. Rebuild the shutter pose on first
+   // play and never splice that rewind into a partially recorded video.
+   started=true
+   const restart=!!recording
+   if(restart)stopRecording()
+   shot.motion=shutterTime
+   advancePhotoOrbit(0)
+   draw()
+   if(restart){startRecording();draw()}
+  }
   clip.playing=!clip.playing
   clip.paused=!clip.playing
   canvas.hidden=false
+  const recorder=recording?.recorder
   if(clip.paused&&recorder?.state==='recording')recorder.pause()
   if(clip.playing&&recorder?.state==='paused')recorder.resume()
   motionIcon(clip.playing)
  }
- // Copy the final lens pass directly. No extra scene pass, JPEG encode,
- // readPixels, or alternate animation clock on the live playback path.
  function draw(){
   const {x,y,w,h}=motionCrop(source,crop.getBoundingClientRect(),innerWidth,innerHeight)
   ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
+  recording?.track?.requestFrame?.()
  }
  function stopRecording(){
+  if(!recording)return
+  const {recorder,stream}=recording
+  recording=null
   if(recorder&&recorder.state!=='inactive')recorder.stop()
-  for(const track of stream?.getTracks()||[])track.stop()
-  stream=null
+  for(const track of stream.getTracks())track.stop()
  }
  function finish(){
   stopRecording()
   shot.clip=null
  }
  function step(dt){
-  if(clip.paused||!clip.playing&&!stream)return
+  if(clip.paused||!clip.playing&&!recording)return
   advancePhotoOrbit(dt)
   draw()
-  elapsed+=dt
-  if(stream&&elapsed>=seconds)stopRecording()
+  if(recording&&(recording.elapsed+=dt)>=seconds)stopRecording()
  }
- try{
-  if(!canvas.captureStream||!window.MediaRecorder)return
-  const mimeType=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type))
-  if(!mimeType)return
-  stream=canvas.captureStream()
-  recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:Math.max(8000000,rect.w*rect.h*9)})
-  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
-  recorder.onstop=()=>{
-   if(!chunks.length||elapsed<.1)return
-   item.video=new Blob(chunks,{type:recorder.mimeType||mimeType})
-   voyageShelf.updateMotion(item,book)
-   if(printed===item)$('playMotion').hidden=false
+ function startRecording(){
+  try{
+   if(!canvas.captureStream||!window.MediaRecorder)return
+   const mimeType=['video/webm;codecs=vp8','video/webm;codecs=vp9','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type))
+   if(!mimeType)return
+   const take=recording={stream:canvas.captureStream(30),elapsed:0},chunks=[]
+   take.track=take.stream.getVideoTracks()[0]
+   const recorder=take.recorder=new MediaRecorder(take.stream,{mimeType,videoBitsPerSecond:Math.max(8000000,rect.w*rect.h*9)})
+   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+   recorder.onstop=()=>{
+    if(!chunks.length||take.elapsed<.1||take.elapsed<=longest)return
+    const video=new Blob(chunks,{type:recorder.mimeType||mimeType})
+    if(video.size<256)return
+    longest=take.elapsed
+    item.video=video
+    voyageShelf.updateMotion(item,book)
+    if(printed===item)$('playMotion').hidden=false
+   }
+   recorder.onerror=()=>{if(recording===take)stopRecording()}
+   recorder.start()
+  }catch(error){
+   stopRecording()
+   console.warn('Only live motion available',error)
   }
-  recorder.onerror=()=>stopRecording()
-  recorder.start()
-  draw()
- }catch(error){
-  stopRecording()
-  console.warn('Only live motion available',error)
  }
+ startRecording()
+ draw()
 }
 let motionTimer,motionURL,printed
 function stopMotion(){
@@ -10459,7 +10652,7 @@ function showPrint(item,live,album=logbook.photos){
    const video=$('savedMotion')
    if(!motionURL)video.src=motionURL=URL.createObjectURL(item.video)
    if(!video.paused){video.pause();motionIcon(false);return}
-   video.hidden=false;motionIcon(true)
+   video.poster=item.src;video.hidden=false;motionIcon(true)
    video.play().catch(()=>{
     if(printed!==item||!video.paused)return
     video.hidden=true;motionIcon(false)
@@ -10468,6 +10661,7 @@ function showPrint(item,live,album=logbook.photos){
    return
   }
   // Previously saved trips contain JPEG sequences.
+  if(!item.frames?.length)return
   if(motionTimer){clearInterval(motionTimer);motionTimer=null;motionIcon(false);return}
   motionIcon(true)
   let last=performance.now(),previous
@@ -10549,11 +10743,15 @@ function photoRoll(album){
   roll.append(button)
  }
 }
-function subjects(){
+function subjects(onScreen=false){
  let items=[]
  function add(actor,name,p,y,r){
   if(actor.body&&!actor.body.visible||!inPhotoRange(p,actor===flight))return
   const aim=new V(p.x,y,p.z)
+  if(onScreen){
+   const p=pinPoint.copy(aim).project(C)
+   if(abs(p.x)>1||abs(p.y)>1||abs(p.z)>1)return
+  }
   if(visibleFromFerry(aim))items.push({actor,name,aim,r})
  }
  for(let s of encounters()){

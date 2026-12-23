@@ -10,7 +10,6 @@ const waterfronts=[
  [-3086,5153,'Salt Spring pottery','studio']
 ]
 const headlands=[
- [386,-7356,'Galiano sea cave'],[-2772,8232,'Portland sea cave'],
  [9844,890,'Saturna bluffs'],[1637,7654,'Moresby cliffs']
 ]
 // Roberts Bank, separate from the ferry causeway. Quay midpoint near
@@ -252,33 +251,22 @@ function waterfront([a,b,name,style]){
 // remains on land and the navigable coast polygon stays untouched.
 function sandstone([a,b,name]){
  const site=coastalLocation(a,b),{y}=shoreAnchor(site)
- const scene=shoreScene(site,name,name.endsWith('sea cave')?46:66,13,9,820),{body}=scene
+ const scene=shoreScene(site,name,66,13,9,820),{body}=scene
  const {triangle,mesh}=shipyard()
  scene.regional=true
- const arch=name.endsWith('sea cave')
- const H=arch?max(32,min(54,y+8)):min(54,y+8)
- const palette=arch?[0x74665a,0x817063,0x625951,0x928474]:[0x927353,0xa58a67,0x79624f,0xb29672]
+ const H=min(54,y+8)
+ const palette=[0x927353,0xa58a67,0x79624f,0xb29672]
  const dark=new T.Color(0x191c1a),stone=new T.Color()
  function vertex(i,j){
   const x=i*1.5,h=j*H/32,v=h+.039*x+1.2*sin(x*.18)+.7*cos(x*.49)
   const strata=sin(v*1.37)+.5*sin(v*2.91)
-  const u=x-3+.16*h+1.16*sin(h*.39)+.43*sin(x*.64+h)
-  // Lean the entrance into the bedding. The lips project beyond the
-  // throat so that the side walls are visible from an oblique approach.
-  const rim=(u/16)**2+(max(0,h-3)/(H*.48))**2+.055*sin(x*.63+v)
-  const cave=arch?1-smooth(.63,1.15,rim):0
   const taper=1-smooth(19,54,abs(x+4*sin(v*.19)))
   const curl=sin(x*.23+v*.12)+sin(x*.56-h*.27)
   const pocket=smooth(.45,1.7,cos(x*1.23+.54*sin(h*2))+cos(v*1.55+sin(x*.5)))
   const ledge=.72+.13*sin(x*.11+a)+.09*cos(x*.22+b)
-  let z=-31+taper*(1-smooth(H*(ledge-.18),H*ledge,h))*(41+strata*.77+curl*1.23-1.58*pocket)
-  if(arch){
-   const shoulders=smooth(14,24,abs(u))*(1-smooth(24,39,abs(u)))
-   z+=taper*(1-smooth(.52,.89,h/H))*(5+6*shoulders+1.8*sin(v*.62+x*.1))
-   z+=(max(-6,-3-2*cos(u*.3))-z)*cave
-  }
+  const z=-31+taper*(1-smooth(H*(ledge-.18),H*ledge,h))*(41+strata*.77+curl*1.23-1.58*pocket)
   stone.set(palette[Math.floor(abs(v)*.53)%4])
-  stone.lerp(dark,min(.97,1.25*cave+.35*pocket+.17*(1-smooth(1,7,h))))
+  stone.lerp(dark,min(.97,.35*pocket+.17*(1-smooth(1,7,h))))
   return {p:[x,h-1,z],color:stone.getHex()}
  }
  let last

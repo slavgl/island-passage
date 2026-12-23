@@ -27,6 +27,13 @@ jobs:
           for file in index.html game.js three.js coast.js land.js COPYING COPYING.LESSER three-license.txt; do
             test -s "dist/$file"
           done
+      - name: Stamp the release and refresh local script URLs
+        run: |
+          # The last unnumbered Pages run was 29.
+          version=$(printf 'v1.%02d' "$((GITHUB_RUN_NUMBER - 29))")
+          sed -i -E "s/Island Passage · Local preview/Island Passage · $version/; s|(src=\"[a-zA-Z0-9_-]+[.]js)([?][^\"]*)?\"|\1?v=$version\"|g" dist/index.html
+          grep -F "Island Passage · $version" dist/index.html
+          echo "Island Passage $version" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: dist
