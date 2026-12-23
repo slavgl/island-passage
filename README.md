@@ -88,11 +88,11 @@ After the first save, **Past Voyages** appears below New Game. The game keeps al
 
 Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
 
-After a collision, **Rewind 15s** restores the earlier position, clock and navigation progress while keeping photos and sightings. Rewind is available on the collision screen during the current sailing. If you leave, the journal keeps your photos and sightings. Docking or finishing Roam Around updates the entry.
+After a collision, **Rewind 10s** restores the earlier position, clock and navigation progress while keeping photos and sightings. Rewind is available on the collision screen during the current sailing. If you leave, the journal keeps your photos and sightings. Docking or finishing Roam Around updates the entry.
 
 ## Crossing report and Photo Journal
 
-Open a photo and use Previous or Next to browse the journal. When the camera has been open long enough, Play loops up to two seconds of silent preview frames captured before the shutter. These frames stay in the journal. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
+Open a photo and use Previous or Next to browse the journal. Play loops the viewfinder animation at the captured framing. The game renders the silent loop while the print is open (six seconds for most subjects, ten for orcas and thirteen for whales). Closing it early can save a shorter or less smooth loop. These frames stay in the journal. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
 
 Tap a passenger on the open deck and they turn to wave at you. Passengers gather at the bow, stern and both side rails. They chat, watch or photograph wildlife and brace during close calls. When it rains, some passengers open umbrellas while others wear rain gear. A golden retriever trots across the aft sundeck, sniffs the planks and slows down on wet days. People on passing ferries wave back.
 

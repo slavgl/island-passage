@@ -1142,13 +1142,20 @@ function liveaboard(home,site,side){
 
 function terraceDinner(parent,index){
  const yard=shipyard(),{tier,tube}=yard,guests=[]
- tier(4.3,1.7,19,10,35,0x775337,0,30)
+ // A short cantilever tied into the house foundation, clear of the cliff face.
+ const steel=0x35434a
+ tier(4.3,1.7,19,24,35,0x775337,0,30)
+ tier(3,.95,19,33,35,steel,0,30)
  for(const x of [13,30,47]){
-  tube([x,-65,33],[x,6,33],1.05,0x554135)
-  tube([x,-6,33],[x,4,23],.68,0x684d3b)
+  tier(2.7,1.35,.72,8,35,steel,0,x)
+  tube([x,-7,9],[x,3,31],.72,steel,8)
  }
- for(let x=12;x<50;x+=4)tube([x,6,35],[x,8.6,35],.13,0x584432)
- tube([12,8.6,35],[48,8.6,35],.16,0x614334)
+ for(let x=11;x<=49;x+=38){
+  for(let z=24;z<35;z+=5)tube([x,6,z],[x,10,z],.18,steel)
+  tube([x,10,24],[x,10,35],.27,steel)
+ }
+ for(let x=11;x<=49;x+=4.75)tube([x,6,35],[x,10,35],.16,steel)
+ tube([11,10,35],[49,10,35],.27,steel)
  const wood=0x77442b,linen=0xf6e3bc
  tier(8.69,.45,10.8,22,28,linen)
  for(const s of [-1,1])for(const x of [21,39])tube([x,6,25+s*2],[x,8.69,25+s*2],.31,wood)
@@ -1178,7 +1185,7 @@ function terraceDinner(parent,index){
  const table=yard.mesh(),people=crewRig(guests)
  lightWindows(table.geometry,table.material)
  const dinner=new T.Group();dinner.add(table,people);parent.add(dinner)
- dinner.position.z=23
+ dinner.position.z=11
  return time=>{
   people.visible=weather.rainfall.value<.55
   if(people.visible)people.userData.pose(time)

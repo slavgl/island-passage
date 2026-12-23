@@ -1555,7 +1555,7 @@ function cedarCarving(design){
    }
   }
  }
- form([[-14,7.6,7.6],[0,7.28,7],[13,6.6,6.38],[27,6,5.7],[49,5.63,5.4]],wood)
+ form([[-.25,7.6,7.6],[0,7.28,7],[13,6.6,6.38],[27,6,5.7],[49,5.63,5.4]],wood)
  for(let y of [1,4,21,24,39])form([[y,7.06,6.83],[y+.94,7.06,6.83]],y%2?black:vermilion)
  for(let s of sides){
   for(let j=0;j<3;j++)feather([s*(1+j*1.95),4.8,7],[s*(2+j*1.95),design===1?8.3:10.3],.99,[cut,green,black][j])

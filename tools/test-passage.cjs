@@ -23,21 +23,17 @@ test('traffic thinning retains the catamaran and hides unused wakes',()=>{
  assert.ok(ctx.restingLanes.every(([,s])=>!s.wake.visible&&!s.body.visible))
 })
 
-test('motion previews are bounded, skip review and discard incompatible crops',()=>{
- let aspect=1.5,n=0
- const canvas={getContext:()=>({drawImage(){}}),toDataURL:()=>++n}
- const ctx={document:{createElement:()=>canvas},printAspect:()=>aspect,innerHeight:800,
-  crop:{getBoundingClientRect:()=>({height:200})},R:{domElement:{width:800,height:1600}}}
- vm.runInNewContext(source.slice(source.indexOf('function sampleMotion('),source.indexOf('let motionTimer')),ctx)
- const shot={ready:true,motion:0}
- for(let i=0;i<30;i++){shot.motion+=.15;ctx.sampleMotion(shot)}
- assert.equal(shot.frames.length,16)
- assert.equal(shot.frames[0],15)
- shot.reviewing=true;shot.motion+=1;ctx.sampleMotion(shot)
- assert.equal(n,30)
- shot.reviewing=false;aspect=2.5;ctx.sampleMotion(shot)
- assert.equal(shot.frames.length,1)
- assert.equal(canvas.width/canvas.height,2.5)
+test('motion photos sample a complete action before refining the frame rate',()=>{
+ const ctx={}
+ vm.runInNewContext(source.slice(source.indexOf('function motionPlan('),source.indexOf('function animateLens(')),ctx)
+ for(const [kind,seconds] of [['orca',10],['whale',13],['Black bears',6]]){
+  const plan=ctx.motionPlan(kind)
+  assert.equal(plan.seconds,seconds)
+  for(const rate of [3,6,12]){
+   const frames=Array.from(plan.order.slice(0,rate*seconds)).sort((a,b)=>a-b)
+   assert.deepEqual(frames,Array.from({length:rate*seconds},(_,i)=>i*12/rate))
+  }
+ }
 })
 
 test('mobile sailing stays sharp at 30 Hz, backs off under load and recovers',()=>{

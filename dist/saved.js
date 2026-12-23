@@ -46,7 +46,7 @@ const voyageShelf=(()=>{
     rescue:rescuing()?[trouble.body.position.x,trouble.body.position.z,trouble.heading,incident.transfer]:null,
     events,helped,requests,pass:pass&&{...pass},length:l.path.length,
     traffic:traffic.map(ship=>[ship,ship.q,ship.started,ship.u,ship.v])})
-   while(h.length>1&&h[1].elapsed<=elapsed-15)h.shift()
+   while(h.length>1&&h[1].elapsed<=elapsed-10)h.shift()
   }
   if(l.elapsed>=l.saveAt)save()
  }
@@ -190,5 +190,17 @@ const voyageShelf=(()=>{
   q.onsuccess=()=>resolve(Boolean(q.result))
   q.onerror=()=>reject(q.error)
  })).then(found=>{button.hidden=!found}).catch(()=>{}).finally(()=>{shelfChecked=true})
- return {save,sample}
+ // The still is saved immediately. Update only its record once animation ends.
+ async function updateMotion(item){
+  const l=logbook,index=l.photos.indexOf(item)
+  if(index<0||!l.saveId)return
+  const key=[l.saveId,l.photos.length-1-index]
+  try{
+   const store=await connect()
+   const tx=store.transaction('photos','readwrite')
+   tx.onabort=()=>status(l,unavailable)
+   tx.objectStore('photos').put(item,key)
+  }catch{status(l,unavailable)}
+ }
+ return {save,sample,updateMotion}
 })()

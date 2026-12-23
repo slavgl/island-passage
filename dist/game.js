@@ -606,7 +606,11 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float r=length(dir-lightDir);
    float pixel=max(.00001,length(dFdy(dir)));
    vec3 dark=mix(vec3(.021,.067,.137),vec3(.001,.005,.023),smoothstep(0.,.32,alt));
-   dark+=(.68+.32*cos(skyPlan.w))*vec3(.62,.8,1.)*(.12*exp(-12.*r)+.36*exp(-66.*r));
+   vec3 east=normalize(cross(lightDir,vec3(0.,1.,0.)));
+   float phaseGlow=.61+.39*cos(skyPlan.w);
+   float litSide=dot(dir,east)*sin(skyPlan.w)/max(.0215,r);
+   float haloDistance=max(.0215,r);
+   dark+=phaseGlow*vec3(.62,.8,1.)*(.10*exp(-12.*haloDistance)+.23*exp(-66.*haloDistance))*(1.+.65*litSide);
    // Directional coordinates avoid a seam at the meridian. The dust
    // filaments and star clouds stay fixed as atmospheric layers drift.
    float latitude=dot(dir,galacticPole);
@@ -669,7 +673,6 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float radius=.0215;
    float aa=max(.00001,.62*fwidth(r));
    if(r<radius+aa){
-    vec3 east=normalize(cross(lightDir,vec3(0.,1.,0.)));
     vec3 north=cross(east,lightDir);
     vec2 face=vec2(dot(dir,east),dot(dir,north))/radius;
     face=mat2(.966,.259,-.259,.966)*face;
@@ -682,7 +685,8 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     vec3 moon=mix(vec3(.69,.78,.93),vec3(1.,.975,.895),relief)*relief*limb;
     float lit=face.x*sin(skyPlan.w)+z*cos(skyPlan.w);
     float terminator=max(.026,aa/radius);
-    moon=mix(vec3(.026,.05,.076)*limb,moon,smoothstep(-terminator,terminator,lit));
+    vec3 earthshine=dark*(.95+.05*z)+vec3(.008,.011,.015)*relief*limb;
+    moon=mix(earthshine,moon,smoothstep(-terminator,terminator,lit));
     dark=mix(dark,moon,1.-smoothstep(radius-aa,radius+aa,r));
    }
    color=mix(color,dark,night);
@@ -723,6 +727,11 @@ function nightStars(){
   }
  }
  const g=new T.BufferGeometry()
+ // A few brighter points in the low northern sky, fixed in world space.
+ for(const [x,y,brightness] of [[.329,.155,.68],[.413,.131,.52],[.393,.184,.39],[.298,.104,.79],[.342,.087,.57]]){
+  const p=new V(x,y,-1).normalize()
+  positions.push(p.x,p.y,p.z);traits.push(brightness,0,random()*2*PI)
+ }
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
  g.setAttribute('traits',new T.Float32BufferAttribute(traits,3))
  const mat=new T.ShaderMaterial({
@@ -737,8 +746,8 @@ function nightStars(){
     gl_Position=p.xyww;
     bright=traits.x;
     gl_PointSize=(2.7+4.7*bright)*resolution;
-    float moon=smoothstep(.036,.23,length(position-lightDir));
-    float air=smoothstep(.018,.178,position.y);
+    float moon=smoothstep(.023,.051,length(position-lightDir));
+    float air=smoothstep(.018,.144,position.y);
     float phase=traits.z+weatherTime*(1.7+.32*traits.z);
     float scintillation=.67*sin(phase)+.33*sin(phase*2.37+traits.z);
     float amplitude=.17+.18*bright+.15*(1.-smoothstep(.08,.55,position.y));
@@ -2100,7 +2109,8 @@ function buildShore(){
    let inset=ledge?depth*.84:depth*.48
    pose.scale(new V(size*1.42,h,depth)).setPosition(x-nx*inset,ledge?base:h*.27,z-nz*inset)
    let color=new T.Color(0x393937).lerp(new T.Color(0xa49782),random()*.78)
-   if(deltaPort.contains(x,z)&&z> -24320||driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2))continue
+   if(deltaPort.contains(x,z)&&z> -24320||driftSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2)
+    ||poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<34**2))continue
    groups.get(id).push([pose,color])
    if(depth>8&&(!ledge||base<h+1))surfRocks.push([x-nx*inset,z-nz*inset,depth*.93])
   }
@@ -6403,6 +6413,10 @@ function smallCraft(sail,race=-1,distress=false){
  tube([0,8.4,-5.6],[0,12,-4.77],.22,white)
  const team=[0xdd4637,0x068ea1,0xf7a724,0x3059b4][race]
  if(sail){
+  for(const side of [-1,1]){
+   tube([side*8,8.65,-12],[side*8,9.64,-12],.49,navy,8)
+   tube([side*8,9.64,-12],[side*8,10.23,-12],.41,side<0?0xb42a21:0x187853,8)
+  }
   tube([0,12,0],[0,60,0],.56,rail)
   tube([-6,41,0],[6,41,0],.25,steel)
   for(const side of [-1,1]){
@@ -6896,7 +6910,7 @@ function sideGlints(){
     float streak=smoothstep(-.13,.72,band*.56+chop.y);
     float crosswise=local.x+chop.x*.68;
     float fade=(1.-smoothstep(.52,1.,abs(local.x)))*(1.-smoothstep(.05,1.,abs(local.y)));
-    gl_FragColor=vec4(lightTint,fade*exp(-6.*crosswise*crosswise)*(.036+.46*streak));
+    gl_FragColor=vec4(lightTint,fade*exp(-6.*crosswise*crosswise)*(.017+.22*streak));
    }`
  }))
  mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=2;S.add(mesh)
@@ -6909,15 +6923,18 @@ function navigationLights(){
  const tint=new T.BufferAttribute(new Float32Array(pos.array.length),3)
  geometry.setAttribute('position',pos);geometry.setAttribute('tint',tint)
  const lamps=new T.Points(geometry,new T.ShaderMaterial({
-  uniforms:weather,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  vertexShader:`attribute vec3 tint;varying vec3 glow;varying float sidelight;uniform float night,density;
+  uniforms:{...weather,lampHeight:{value:0},reflectedLamp:{value:false}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`attribute vec3 tint;varying vec3 glow;varying float sidelight;uniform float night,density,lampHeight;uniform bool reflectedLamp;
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
     float d=length(p.xyz);
     glow=tint*night*exp(-d*d*density*density);
     gl_Position=projectionMatrix*p;
     sidelight=step(.65,abs(tint.r-tint.g));
-    gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),clamp(12300./max(d,1.),12.,46.),sidelight);
+    float pixels=lampHeight*projectionMatrix[1][1]*.5/max(1.,-p.z);
+    float halo=clamp(12300./max(d,1.),12.,46.);
+    if(reflectedLamp)glow*=mix(.72,.16,sidelight);
+    gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),max(halo,min(160.,pixels*8.)),sidelight);
    }`,
   fragmentShader:`varying vec3 glow;varying float sidelight;
    void main(){
@@ -6927,6 +6944,12 @@ function navigationLights(){
     gl_FragColor=vec4(glow,mix(beam,side,sidelight)*(1.-smoothstep(.39,.5,r)));
    }`
  }))
+ // Resolve the lamp core at the focal length of each pass, including prints.
+ lamps.onBeforeRender=(renderer,scene,camera)=>{
+  const u=lamps.material.uniforms
+  u.reflectedLamp.value=camera===mirror
+  u.lampHeight.value=camera===mirror?0:(renderer.getRenderTarget()?.height||renderer.domElement.height)
+ }
  lamps.name="Navigation lights";lamps.frustumCulled=false;S.add(lamps)
  const p=new V(),warm=[1,.79,.43],white=[.84,.95,1],red=[1,.08,.025],green=[.035,1,.29]
  let n,glints
@@ -6986,7 +7009,7 @@ function navigationLights(){
    else if(s.kind==='Container ship')running(body,33.54,73,98.5,197,27,91,115)
    else if(s.kind==='Vintage schooner')running(body,13,10,-22,48,14)
    else if(s.kind==='Tug and log boom')running(body,12,31,-135,161,3,48)
-   else if(s.kind==='Sailboat'||s.kind==='Sailing regatta')running(body,9.35,9.53,-2,24,8)
+   else if(s.kind==='Sailboat'||s.kind==='Sailing regatta')running(body,8.52,9.97,-12,24,8)
    else if(s.kind==='Motorboat')running(body,6.3,13,-5,25,7,18,4)
    else if(s.kind==='Fishing boat')running(body,11,20,-19,37,11,35.4,-9)
    else if(s.kind==='Paddleboarders'){
@@ -6996,7 +7019,7 @@ function navigationLights(){
     lamp(body,0,4.2,12,white)
    }
   }
-  if(trouble.body.visible)running(trouble.body,9.35,9.53,-2,24,8)
+  if(trouble.body.visible)running(trouble.body,8.52,9.97,-12,24,8)
   for(let {dock,number} of pierLights){
    dock.updateWorldMatrix(true,false)
    for(let side of [-1,1]){
@@ -7900,13 +7923,32 @@ function checkTraffic(X,Z,A){
 }
 const coastScenes=[]
 let cedarScene
+function carvingBase(){
+ const yard=shipyard()
+ // A shallow stone footing disappears into the bank beneath the cedar boards.
+ for(let i=0;i<8;i++){
+  const y=-1.6-i*1.8
+  yard.tube([0,y-1.81,0],[0,y,0],10.4+i*.25,[0x58544f,0x69635a,0x615950][i%3],12)
+ }
+ yard.tier(-1.65,1,11.4,-10,10,0x513d32)
+ for(let i=0;i<12;i++)yard.tier(-.68,.68,12,-10.5+i*1.75,-8.82+i*1.75,[0xa37551,0x916545,0x956e4d][i%3])
+ return yard.mesh()
+}
 function arrangeCarving(){
  const index=mission?sailings.indexOf(sailing):0
  const {u,v,y,angle}=shoreAnchor(poleSites[max(0,index)])
  const scene=cedarScene,design=varied('carving',[0,1,2])
- scene.body.children.forEach((m,i)=>m.visible=i===design)
+ scene.body.children.forEach((m,i)=>m.visible=i===design||i===3)
  scene.body.rotation.y=scene.angle=angle
- scene.body.position.set(u-8*sin(angle),y+2,v-8*cos(angle))
+ // Survey the actual footprint, since the beach midpoint can be below the bluff.
+ const landMesh=new T.Mesh(geo,ground),ray=new T.Raycaster(),down=new V(0,-1,0)
+ const c=cos(angle),s=sin(angle)
+ let level=y
+ for(const dx of [-9,0,9])for(const dz of [-15,-10,-6]){
+  ray.set(new V(u+dx*c+dz*s,400,v-dx*s+dz*c),down)
+  level=max(level,ray.intersectObject(landMesh,false)[0]?.point.y??y)
+ }
+ scene.body.position.set(u-15*s,level+2.3,v-15*c)
  scene.origin.copy(scene.body.position)
  scene.eye=design===2?34:27
  scene.r=scene.eye+2
@@ -8007,7 +8049,26 @@ function lighthouse(site,index){
  }
  const lens=new T.Sprite(new T.SpriteMaterial({map:beaconGlow,transparent:true,depthWrite:false,fog:false,color:0xffdfa0,blending:T.AdditiveBlending}))
  lens.position.set(0,h+10,0);body.add(lens)
- const ray=lightShaft(650,34),direction=new V()
+ const ray=lightShaft(360,31),direction=new V()
+ const pool=new T.Mesh(new T.PlaneGeometry(2,2,8,18),new T.ShaderMaterial({
+  uniforms:{...seaUniforms,grain:{value:grain},strength:{value:0}},
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+  vertexShader:swellShader+`
+   varying vec2 local,site;
+   void main(){
+    local=position.xy;
+    site=(modelMatrix*vec4(position,1.)).xz;
+    gl_Position=projectionMatrix*viewMatrix*vec4(site.x,surfaceAt(site).z+.32,site.y,1.);
+   }`,
+  fragmentShader:`uniform float strength,seaTime;uniform sampler2D grain;
+   varying vec2 local,site;
+   void main(){
+    float ripple=texture2D(grain,site*vec2(.003,.016)+vec2(.01,.023)*seaTime).g;
+    float fade=1.-smoothstep(.02,1.,dot(local,local));
+    gl_FragColor=vec4(1.,.82,.52,strength*fade*fade*(.18+ripple*ripple));
+   }`
+ }))
+ pool.layers.set(1);pool.frustumCulled=false;body.add(pool)
  ray.position.copy(lens.position);body.add(ray)
  // Find a continuous seaward sector, trimming the reach in narrow channels.
  const reach=[]
@@ -8026,12 +8087,14 @@ function lighthouse(site,index){
    if(score>best){best=score;mid=((i+j)/2-70)*rad;span=max(0,(j-i)/2-3)*rad;length=clear}
   }
  }
- ray.scale.y=length/650
+ const reachWater=min(235,length*.60),drop=body.position.y+h+10
+ ray.scale.y=Math.hypot(reachWater,drop)*1.55/360
+ pool.scale.set(min(22,reachWater*.11),reachWater*.36,1)
  scene.animate=(time=t)=>{
   let a=mid+span*sin(time*(.44+index*.028)+index*2)
   // Both scene weights fade together, so a storm-to-night change stays lit.
   const strength=weather.night.value+weather.rainfall.value
-  ray.visible=lens.visible=strength>.001
+  pool.visible=ray.visible=lens.visible=strength>.001
   if(!ray.visible)return
   let visibility=Math.exp(-((weather.density.value*body.position.distanceTo(boat.position))**2))
   let flash=Math.pow(max(0,cos(a+angle-Math.atan2(x-body.position.x,z-body.position.z))),110)
@@ -8039,10 +8102,13 @@ function lighthouse(site,index){
   // rotating beam is pointed away from the observer.
   const observer=Math.atan2(x-body.position.x,z-body.position.z)-angle
   lens.position.set(8*sin(observer),h+10,8*cos(observer))
-  lens.scale.setScalar(12+strength*8+flash*35)
-  lens.material.opacity=strength*(.65+.8*flash)*visibility
-  ray.material.uniforms.strength.value=.24*strength*visibility
-  ray.quaternion.setFromUnitVectors(upAxis,direction.set(sin(a),-.045,cos(a)).normalize())
+  lens.scale.setScalar(19+strength*12+flash*48)
+  lens.material.opacity=strength*(1.08+1.1*flash)*visibility
+  ray.material.uniforms.strength.value=.65*strength*visibility
+  ray.quaternion.setFromUnitVectors(upAxis,direction.set(sin(a)*reachWater,-drop,cos(a)*reachWater).normalize())
+  pool.position.set(sin(a)*reachWater,0,cos(a)*reachWater)
+  pool.rotation.set(-PI/2,a,0,'YXZ')
+  pool.material.uniforms.strength.value=.58*strength*visibility
  }
 }
 function mansion(site,index){
@@ -8437,8 +8503,9 @@ if(R){
  driftSites.forEach(driftwoodArt)
  villaSites.forEach(mansion);campSites.forEach(beachCamp)
  lightSites.forEach(lighthouse)
- cedarScene=shoreScene(poleSites[0],'Cedar totem pole',29,27,-8,1490)
+ cedarScene=shoreScene(poleSites[0],'Cedar totem pole',29,27,-15,1490)
  for(let i=0;i<3;i++)cedarScene.body.add(cedarCarving(i))
+ cedarScene.body.add(carvingBase())
  gooseFlight()
  gullRock([-5714,6957]);gullRock([1606,-781])
  // A soft halo keeps distant windows visible below pixel size. Depth
@@ -10026,7 +10093,7 @@ function frame(now){
   renderScene(dt)
   return
  }
- if(photoOrbit){if(!photoOrbit.reviewing)advancePhotoOrbit(dt);return}
+ if(photoOrbit){if(photoOrbit.reviewing)photoOrbit.clip?.step();else advancePhotoOrbit(dt);return}
  if((shutterBusy||menuOpen()||failed||pause||!$('panel').hidden)&&tick)return
  if(!intro&&!secured)adaptResolution(dt*1000)
  t+=dt
@@ -10200,19 +10267,66 @@ function fitPrint(){
 new ResizeObserver(fitPrint).observe($('print'))
 // Sample the already-rendered viewfinder. Keep a short rolling strip, with
 // the original full-resolution still always used for export and postcards.
-function sampleMotion(shot){
- if(shot.reviewing||!shot.ready||shot.motion<(shot.sampleAt||0))return
- const aspect=printAspect(),canvas=shot.preview??=document.createElement('canvas')
- if(canvas.width!==420||shot.aspect!==aspect){
-  canvas.width=420;canvas.height=Math.round(420/aspect);shot.aspect=aspect;shot.frames=[]
+// Sample a fixed composition after the shutter. Fill the whole action first,
+// then interleave frames while the print is open, without blocking navigation.
+function motionPlan(kind){
+ const seconds=kind==='whale'?13:kind==='orca'?10:6
+ const order=[]
+ for(const step of [4,2,1])for(let i=step===4?0:step;i<seconds*12;i+=step===4?4:2*step)order.push(i)
+ return {seconds,order}
+}
+function animateLens(shot,time){
+ shot.motion=time
+ shot.pose(time)
+ for(const update of shot.updates)update(time)
+}
+function beginMotion(shot,item){
+ const {seconds,order}=motionPlan(shot.item.actor.kind)
+ const aspect=printAspect(),w=480,h=Math.round(w/aspect)
+ const canvas=document.createElement('canvas')
+ canvas.width=w;canvas.height=h
+ const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h)
+ const pixels=new Uint8Array(w*h*4)
+ const output=new T.WebGLRenderTarget(w,h,{depthBuffer:false,colorSpace:T.SRGBColorSpace})
+ const start=shot.motion,frames=[],rain=weather.rainTravel.value.clone()
+ let n=0
+ item.frames=[];item.duration=seconds
+ shot.clip={item,step,finish}
+ function finish(){
+  if(!shot.clip)return
+  shot.clip=null
+  output.dispose()
+  weather.rainTravel.value.copy(rain)
+  if(!graphicsLost)animateLens(shot,start)
+  if(item.frames.length>1)voyageShelf.updateMotion(item)
  }
- const source=R.domElement,rect=crop.getBoundingClientRect()
- const h=source.height*rect.height/innerHeight,w=h*aspect
- const ctx=canvas.getContext('2d')
- ctx.drawImage(source,(source.width-w)/2,(source.height-h)/2,w,h,0,0,canvas.width,canvas.height)
- shot.sampleAt=shot.motion+.12
- shot.frames.push(canvas.toDataURL('image/jpeg',.76))
- if(shot.frames.length>16)shot.frames.shift()
+ function step(){
+  const visible=boat.visible,old=R.getRenderTarget()
+  try{
+   const index=order[n++]
+   animateLens(shot,start+index/12)
+   const view=composedFrame(shot)
+   C.position.copy(view.eye);C.lookAt(view.aim);C.fov=view.fov;C.aspect=aspect
+   boat.visible=false
+   shot.lens.render(true,1/12,output)
+   R.readRenderTargetPixels(output,0,0,w,h,pixels)
+   for(let y=0;y<h;y++)image.data.set(pixels.subarray(y*w*4,(y+1)*w*4),(h-1-y)*w*4)
+   ctx.putImageData(image,0,0)
+   frames[index]=canvas.toDataURL('image/jpeg',.8)
+   // Publish complete passes together, so playback never changes speed.
+   if(n<=seconds*3||n===seconds*6||n===order.length){
+    item.frames=frames.filter(Boolean)
+    item.duration=n<=seconds*3?n/3:seconds
+   }
+   if(n===order.length)finish()
+  }catch(error){
+   console.warn('Motion photo unavailable',error)
+   finish()
+  }finally{
+   boat.visible=visible
+   R.setRenderTarget(old)
+  }
+ }
 }
 let motionTimer
 function stopMotion(){
@@ -10228,13 +10342,23 @@ function showPrint(item,live,album=logbook.photos){
   $(id).disabled=!next
   $(id).onclick=()=>{if(next)showPrint(next,false,album)}
  }
- play.hidden=!(item.frames?.length>1)
- let frame=0
+ play.hidden=!(item.frames?.length>1||live&&photoOrbit?.clip?.item===item)
+ let elapsed=0
  play.onclick=()=>{
   if(motionTimer){stopMotion();return}
   play.setAttribute('aria-label','Pause motion photo')
   play.querySelector('path').setAttribute('d','M8 5v14M16 5v14')
-  motionTimer=setInterval(()=>{$('exposure').src=item.frames[frame++%item.frames.length]},125)
+  let last=performance.now(),previous
+  motionTimer=setInterval(()=>{
+   const now=performance.now(),count=item.frames.length
+   if(count){
+    const duration=item.duration||count/8
+    elapsed=(elapsed+(now-last)/1000)%duration
+    const src=item.frames[Math.floor(elapsed*count/duration)]
+    if(previous!==src)$('exposure').src=previous=src
+   }
+   last=now
+  },33)
  }
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
@@ -10244,7 +10368,7 @@ function showPrint(item,live,album=logbook.photos){
  caption.dataset.compact=item.place.replace(' → ','→')+' · '+item.scene+' · '+date.toLocaleDateString(undefined,{year:'2-digit',month:'numeric',day:'numeric'})
  $('shareNotice').textContent=''
  $('anotherShot').hidden=!live
- $('resume').textContent=live?'Continue sailing':'Back to journal'
+ $('resume').hidden=!live
  $('downloadShot').href=item.src;$('downloadShot').download='Island-Passage-'+item.id+'.jpg'
  $('print').classList.toggle('newCapture',live)
  if(!$('print').open)showMenu($('print'))
@@ -10279,6 +10403,7 @@ $('print').onclose=()=>{
  for(const id of ['prevShot','nextShot','playMotion'])$(id).onclick=null
  const shot=photoOrbit
  if(shot?.reviewing){
+  shot.clip?.finish()
   if(shot.again&&!graphicsLost){
    shot.again=shot.reviewing=false
    if(logbook.voyage.active&&!document.hidden)logbook.voyage.camera(true)
@@ -10837,7 +10962,7 @@ function subjectMotion(shot){
    const elapsed=cycle(seconds)
    const active=elapsed>=0&&elapsed<duration
    if(active&&!spray.visible){
-    if(impact&&elapsed<.2&&seconds>.15&&sound&&!muted&&(!pod.some(p=>p.body===object)||pod.includes(actor)||actor===frenzy)){
+    if(!shot.reviewing&&impact&&elapsed<.2&&seconds>.15&&sound&&!muted&&(!pod.some(p=>p.body===object)||pod.includes(actor)||actor===frenzy)){
      sound.coast.splash(impact,0,1)
     }
     object.getWorldPosition(spray.position)
@@ -11171,10 +11296,8 @@ function advancePhotoOrbit(dt){
   $('shutter').focus({preventScroll:true})
  }
  if(shot.lens){
-  shot.motion+=dt
-  shot.pose(shot.motion)
+  animateLens(shot,shot.motion+dt)
   if(shot.ready&&sound&&!muted&&audio.state==='running')sound.coast.portrait(shot)
-  for(const update of shot.updates)update(shot.motion)
  }
  if(shot.ready){
   const view=composedFrame(shot)
@@ -11192,7 +11315,7 @@ function advancePhotoOrbit(dt){
  C.near=12-11.5*v;C.updateProjectionMatrix()
  const visible=boat.visible
  if(v>.53)boat.visible=false
- try{if(shot.ready){shot.lens.render(false,dt);sampleMotion(shot)}else renderScene(dt)}finally{boat.visible=visible}
+ try{if(shot.ready){shot.lens.render(false,dt)}else renderScene(dt)}finally{boat.visible=visible}
 }
 function finishExposure(saved=false){
  const shot=photoOrbit
@@ -11513,9 +11636,9 @@ function createPhotoLens({item,frame,restore,sprays}){
  lens.uniforms.radius.value=max(item.r,focus*.055)
  lens.uniforms.protectAlpha.value=overlays.size>0
  return {
-  render(saving,dt=0){
-   const size=saving?(handheld?1800:2100):0
-   const w=size||R.domElement.width,h=saving?Math.round(size/printAspect()):R.domElement.height
+  render(saving,dt=0,output=null){
+   const size=output?output.width:saving?(handheld?1800:2100):0
+   const w=size||R.domElement.width,h=output?output.height:saving?Math.round(size/printAspect()):R.domElement.height
    const rect=crop.getBoundingClientRect()
    target.setSize(w,h)
    const scale=saving?size/600:max(.72,w*rect.width/innerWidth/600)
@@ -11530,7 +11653,7 @@ function createPhotoLens({item,frame,restore,sprays}){
    lens.uniforms.cropScale.value.set(saving?1:innerWidth/rect.width,saving?1:innerHeight/rect.height)
    drops.visible=weather.rainfall.value>.01
    if(drops.visible){
-    R.getDrawingBufferSize(rainSize)
+    if(output)rainSize.set(w,h);else R.getDrawingBufferSize(rainSize)
     rainFrame.value=2/(C.projectionMatrix.elements[5]*lens.uniforms.cropScale.value.y)
    }
    renderScene(0,saving,target,dt)
@@ -11556,6 +11679,7 @@ function createPhotoLens({item,frame,restore,sprays}){
     const m=C.matrixWorldInverse.elements,p=frame.aim
     lens.uniforms.waterFocus.value=(actor.kind==='Kayak'||actor.kind==='Paddleboarders')?-(m[2]*p.x+m[10]*p.z+m[14]):0
    }
+   if(output)R.setRenderTarget(output)
    R.render(print,C)
   },
   dispose(){target.setSize(1,1)}
@@ -11591,8 +11715,7 @@ function takePhoto(item,frame){
  if(name==='Whale & calf'||item.actor.net)record('Whale')
  if(item.actor.species)record(item.actor.species)
  let itemData={id:Date.now(),src,name,location:[x,z],place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
- if(photoOrbit.aspect===printAspect()&&photoOrbit.frames?.length>1)itemData.frames=photoOrbit.frames.slice()
- photoOrbit.frames=[]
+ beginMotion(photoOrbit,itemData)
  logbook.photos.unshift(itemData)
  voyageEvent('photo-taken',{subject:name})
  voyageShelf.save()
