@@ -6,6 +6,62 @@ const vm=require('node:vm')
 
 // Run the game's actual lane samplers and movement step without WebGL.
 const src=fs.readFileSync(path.join(__dirname,'../dist/game.js'),'utf8')
+test('coast index agrees with the original polygon test near shores and strip boundaries',()=>{
+ const data=fs.readFileSync(path.join(__dirname,'../dist/coast.js'),'utf8')
+ const coast=JSON.parse(data.slice(data.indexOf('['),data.indexOf(';')<0?undefined:data.indexOf(';')))
+ const {dry}=vm.runInNewContext(section('const coastRows=', 'function blocked(')+';({dry})',{coast,min:Math.min,max:Math.max})
+ const rings=coast.map(points=>{
+  const xs=points.map(p=>p[0]),zs=points.map(p=>p[1])
+  return {points,l:Math.min(...xs),r:Math.max(...xs),u:Math.min(...zs),b:Math.max(...zs)}
+ })
+ function original(x,z){
+  if(x< -21500||x>26700||z< -26700||z>25600)return true
+  return rings.some(({points:p,l,u,r,b})=>{
+   if(x<l||x>r||z<u||z>b)return false
+   let hit=false
+   for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const [a,h]=p[i],[c,d]=p[j]
+    if((h>z)!=(d>z)&&x<a+(z-h)*(c-a)/(d-h))hit=!hit
+   }
+   return hit
+  })
+ }
+ for(const p of coast)for(let i=0;i<p.length;i+=11){
+  const [x,z]=p[i]
+  for(const height of [z,z+.25,Math.round(z/80)*80])assert.equal(dry(x,height),original(x,height))
+ }
+})
+
+test('impact warning uses projected contact, including reversing, braking and moving targets',()=>{
+ const scene={x:0,z:0,t:0,yaw:0,leeway:0,speed:10,power:1,throttle:1,rudder:0,
+  metresPerKnotSecond:10,hitsPier:()=>false,dry:()=>false,smooth:()=>1,encounters:()=>[]}
+ vm.runInNewContext([
+  'const {min,max,abs,sin,cos,PI}=Math, halfBeam=31,halfLength=113',
+  section('function hullGap(','function hitsPier('),section('function hitsShore(','// Batch each architectural'),
+  section('function courseAt(','// Shared by the live boats'),section('function engineStep(','let forecastAt=')
+ ].join('\n'),scene)
+ const risk=()=>scene.predictImpact(10,10)
+ scene.dry=(_,z)=>z< -1120
+ assert.equal(risk(),undefined)
+ scene.dry=(_,z)=>z<=-915
+ assert.equal(risk().seconds,8)
+ scene.throttle=0
+ assert.equal(risk(),undefined)
+ scene.speed=-10;scene.throttle=scene.power=-1
+ scene.hitsPier=(_,z)=>z>=300
+ assert.equal(risk().kind,'Pier')
+ scene.hitsPier=scene.dry=()=>false
+ scene.speed=10;scene.throttle=scene.power=1
+ const target={kind:'orca',start:0,vx:40,vz:0,heading:0,width:6,length:12,body:{visible:true,position:{x:-200,z:-500}}}
+ scene.encounters=()=>[target]
+ assert.equal(risk().kind,'Orca')
+ target.vx=-40
+ assert.equal(risk(),undefined)
+ Object.assign(target,{kind:'Ferry',q:0,u:-200,v:-500,bearing:0,started:true,cruise:40,end:1200})
+ assert.equal(risk().kind,'Ferry')
+ target.waiting=true
+ assert.equal(risk(),undefined)
+})
 function section(from,to){
  const i=src.indexOf(from),j=src.indexOf(to,i)
  assert.ok(i>=0&&j>i,from)

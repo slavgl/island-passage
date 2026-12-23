@@ -3499,7 +3499,6 @@ function chooseTrip(trip){
  inbound=mission&&pendingInbound
  route=inbound?trip.points.slice().reverse():trip.points
  goal=mission?route.length-1:Infinity
- $('bearing').style.display=mission?'':'none'
  $('finishRoam').hidden=mission
  if(mission)arrival=course(route[goal-1],route[goal])
  $('destination').textContent=destinationName().toUpperCase()
@@ -3634,7 +3633,7 @@ function reset(approach=false){
  sceneHintTime=approach?0:6
  $('sceneHint').hidden=true
  helmHintTime=approach?0:6
- orbitHintTime=approach?0:7
+ orbitHintTime=approach?0:6
  $('orbitHint').hidden=true
  $('helmHint').hidden=true
  $('helm').removeAttribute('aria-describedby')
@@ -4400,7 +4399,6 @@ function guidance(dt){
  if(returning){
   $('voyage').classList.remove('rescue')
   $('destination').textContent=destinationName().toUpperCase()
-  $('bearing').style.display=mission?'':'none'
  }
  berth.visible=mission&&!secured
  if(!mission){
@@ -4425,12 +4423,9 @@ function guidance(dt){
  let delta=angleDiff(course([x,z],target)-yaw)/rad
  let steering=abs(delta)<3?'Steady':(delta<0?'Left ':'Right ')+Math.round(abs(delta))+'°'
  let instruction=leg===goal?'Final approach':'Checkpoint '+leg+' / '+(goal-1)
- // Buoy range is to the float's near edge. Checkpoint qualification
- // still uses the centre of the ferry so turns start at the same place.
- let buoyClearance=max(0,hullToPoint(u-x,v-z,yaw)-12)
  // The berth target is already a position for the ferry's centre.
  let stopDistance=Math.sqrt(pointGap2(offset,gap-13,24,25))
- let info=steering+' · '+distanceText(leg<goal?buoyClearance:stopDistance)
+ let info=leg===goal?steering+' · '+distanceText(stopDistance):''
  let prompt=''
  if(sailing.fast&&z< -10500&&distance>2400)instruction='Open strait · '+leg+'/'+(goal-1)
  if(distance<700){
@@ -4454,10 +4449,10 @@ function guidance(dt){
   if(lined&&gap<135)delta=error
   info=max(0,Math.ceil(gap-38))+' m to stop zone'
   if(gap<70&&!lined||gap< -12){
-   instruction='Back out to align';info='Set REV until clear';delta=180
+   instruction='Back out to align';info='Set REV until clear'
    prompt='Reverse, then line up with the berth'
   }else if(inside){
-   delta=0;instruction='Set neutral · N';info='Zero power · ≤ 1 kn'
+   instruction='Set neutral · N';info='Zero power · ≤ 1 kn'
    prompt='Tap N on the throttle to stop'
    if(!throttle&&abs(speed)>1&&brake){
     instruction='Slowing down';info=abs(speed).toFixed(1)+' kn · Target ≤ 1'
@@ -4495,22 +4490,48 @@ function guidance(dt){
   if($('trim').textContent!==trim)$('trim').textContent=trim
  }
  $('trim').hidden=leg!==goal||distance>=420||secured
- if(secured){$('schedule').hidden=true;$('incident').hidden=true;speed=power=turn=0;instruction='Moored';info=destinationName();delta=0}
+ if(secured){$('schedule').hidden=true;$('incident').hidden=true;speed=power=turn=0;instruction='Moored';info=destinationName()}
  $('phase').textContent=instruction;$('orders').textContent=info
- $('bearing').style.transform='rotate('+delta+'deg)'
 }
 let bounds=coast.map(p=>{let X=p.map(a=>a[0]),Z=p.map(a=>a[1]);return [min(...X),min(...Z),max(...X),max(...Z)]})
+// Index the original edges by northing. A horizontal ray only needs edges
+// spanning its row. Keep rings separate so overlapping land stays solid.
+const coastRows=new Map()
+for(const ring of coast){
+ const strips=new Map()
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const [a,h]=ring[i],[c,d]=ring[j]
+  if(h===d)continue
+  for(let row=Math.floor(min(h,d)/80);row<=Math.floor(max(h,d)/80);row++){
+   if(!coastRows.has(row))coastRows.set(row,[])
+   if(!strips.has(row)){
+    const edges=[]
+    strips.set(row,edges)
+    coastRows.get(row).push(edges)
+   }
+   strips.get(row).push(a,h,c,d)
+  }
+ }
+}
 function dry(X,Z){
  if(X<-21500||X>26700||Z<-26700||Z>25600)return true
- return coast.some((p,k)=>{
- let [l,u,r,b]=bounds[k];if(X<l||X>r||Z<u||Z>b)return false
- let inside=false
- for(let i=0,j=p.length-1;i<p.length;j=i++){
- let [a,h]=p[i],[c,d]=p[j];if((h>Z)!=(d>Z)&&X<a+(Z-h)*(c-a)/(d-h))inside=!inside
- }return inside})
+ const rings=coastRows.get(Math.floor(Z/80))
+ if(!rings)return false
+ for(const edges of rings){
+  let inside=false
+  for(let i=0;i<edges.length;i+=4){
+   const a=edges[i],h=edges[i+1],c=edges[i+2],d=edges[i+3]
+   if((h>Z)!=(d>Z)&&X<a+(Z-h)*(c-a)/(d-h))inside=!inside
+  }
+  if(inside)return true
+ }
+ return false
 }
 function blocked(X,Z,A){
  if(hitsPier(X,Z,A))return true
+ return hitsShore(X,Z,A)
+}
+function hitsShore(X,Z,A){
  for(let u of [-115,-60,0,60,115])for(let v of [-33,0,33])if(dry(X+sin(A)*u+cos(A)*v,Z-cos(A)*u+sin(A)*v))return true
  return false
 }
@@ -7658,8 +7679,6 @@ function guideRescue(dt){
  $('voyage').classList.add('rescue')
  $('destination').textContent='DISTRESS CALL'
  $('phase').textContent='Rescue crew'
- $('bearing').style.display=''
- $('bearing').style.transform='rotate('+delta+'deg)'
  const turn=abs(delta)<3?'Ahead':(delta<0?'Left ':'Right ')+Math.round(abs(delta))+'°'
  $('orders').textContent=turn+' · '+distanceText(max(0,gap))
  $('incident').hidden=false
@@ -7856,6 +7875,81 @@ function closestPass(ship,dx,dz,A){
 }
 function encounters(){
  return traffic.concat(hazards.filter(h=>h.body.visible),pod.filter(p=>p.body.visible&&p.body.position.y> -9&&!p.dove))
+}
+function engineStep(speed,power,gas,cruise,limit,dt){
+ // Preserve the lever setting while the harbour speed governor limits thrust.
+ let targetPower=max(-limit/cruise,min(limit/cruise,gas))
+ let knots=abs(speed)
+ const brake=!gas||gas*speed<0
+ let stoppingRate=min(4.6,1.7+.62*knots)
+ if(brake){
+  power=0
+  speed=Math.sign(speed)*max(0,knots-stoppingRate*dt)
+ }else{
+  let step=dt*(limit>=22?.58:limit/31)
+  power+=max(-step,min(step,targetPower-power))
+  power=max(-limit/cruise,min(limit/cruise,power))
+  let change=(power*cruise-speed)*(1-Math.exp(-dt*.85))
+  if(change*speed<0)change=Math.sign(change)*min(abs(change),stoppingRate*dt)
+  speed+=change
+ }
+ return {speed,power,brake}
+}
+// Forecast hull contact independently of the wider close-pass margin. Follow
+// the current helm, drift and engine response without advancing any actor.
+function predictImpact(cruise,limit){
+ let X=x,Z=z,A=yaw,kn=speed,drive=power
+ const nearby=encounters().filter(s=>s.body.visible&&!s.ride&&
+  Math.hypot(s.body.position.x-x,s.body.position.z-z)<4200)
+ const dt=.1
+ for(let i=1;i<=100;i++){
+  const seconds=i*dt,previous=kn
+  const engine=engineStep(kn,drive,throttle,cruise,limit,dt)
+  kn=engine.speed;drive=engine.power
+  const mean=(previous+kn)*.5
+  const rate=.48*rudder*Math.sign(mean)*min(1,max(0,abs(mean)-.08)/12)
+  const course=A+rate*dt*.5,d=mean*metresPerKnotSecond*dt,slip=leeway*smooth(.1,2,abs(mean))*dt
+  X+=sin(course)*d+cos(course)*slip
+  Z+=-cos(course)*d+sin(course)*slip
+  A+=rate*dt
+  if(mean){
+   if(hitsPier(X,Z,A))return {kind:'Pier',seconds}
+   if(hitsShore(X,Z,A))return {kind:'Shore',seconds}
+  }
+  for(const s of nearby){
+   const p=s.body.position
+   let u=p.x,v=p.z,heading=s.heading
+   if(s.q===undefined){
+    const age=t-s.start+seconds
+    if(age>(s.running?runSeconds:14)||s.diveAt!==undefined&&t+seconds>s.diveAt+.5)continue
+    if(s.circling){
+     const pose=huntPose(s,age)
+     u=pose.x;v=pose.z;heading=pose.heading
+    }else{u+=s.vx*seconds;v+=s.vz*seconds}
+   }else if(!s.waiting&&s.started){
+    const pose=courseAt(s,seconds*(s.rate??1))
+    u=pose.x;v=pose.z;heading=pose.heading
+   }
+   if(s.swimmers?.body.visible&&hullGap(u-X,v+36-Z,A,heading,10,24)<0)return {kind:'Swimmers',seconds}
+   if(hullGap(u-X,v-Z,A,heading,s.width,s.length)<0)
+    return {kind:s.kind[0].toUpperCase()+s.kind.slice(1),seconds}
+  }
+ }
+}
+let forecastAt=0
+function impactWarning(cruise,limit){
+ const el=$('impactWarning')
+ if(!R||intro||secured||failed||!logbook.started){
+  el.hidden=true;forecastAt=0;return
+ }
+ if(t<forecastAt)return
+ forecastAt=t+.2
+ const risk=predictImpact(cruise,limit)
+ el.hidden=!risk
+ if(!risk)return
+ const label=risk.kind+' · '+Math.ceil(risk.seconds)+'s'
+ if(el.lastElementChild.textContent!==label)el.lastElementChild.textContent=label
+ el.classList.toggle('urgent',risk.seconds<=3)
 }
 function overlapShip(X,Z,A,ship){
  let p=ship.body.position
@@ -9119,14 +9213,15 @@ function stop(){
 // viewport participate, so a thumb on the helm never becomes a pinch.
 const viewport=$('sea'),fingers=new Map()
 let orbit=0,elevation=0,zoom=1,angleView=0,pitchView=0,zoomView=1,dragged=false,pinchSpan=0
+let departureView=null
 function canOrbit(){
- return R&&controlsLive()&&(mode===0||mode===2)&&intro<.1&&
+ return R&&!opening&&controlsLive()&&(mode===0||mode===2)&&(intro===1||intro<.1)&&
   !(mode===0&&leg===goal&&berthFrame(x,z).distance<515)
 }
 function customView(){return abs(orbit)>.0001||abs(elevation)>.0001||abs(zoom-1)>.0001}
 function centreView(immediate=false){
  fingers.clear();orbit=elevation=0;zoom=1
- if(immediate){angleView=pitchView=0;zoomView=1}
+ if(immediate){angleView=pitchView=0;zoomView=1;departureView=null}
 }
 function zoomBy(factor){
  zoom=max(.62,min(2.4,zoom*factor))
@@ -9175,6 +9270,7 @@ viewport.addEventListener('wheel',e=>{
  zoomBy(Math.exp(-max(-240,min(240,e.deltaY*(e.deltaMode?16:1)))*.0017))
 },{passive:false})
 function camera(){
+ if(R&&intro===1&&canOrbit()){centreView();return}
  if((R&&intro)||shutterBusy||failed||!$('panel').hidden)return
  if(customView()){centreView();if(pause){angleView=pitchView=0;zoomView=1;renderScene()}return}
  centreView(true)
@@ -9191,6 +9287,7 @@ $('chart').onkeydown=e=>{
  }
 }
 function restart(approach=false,rewinding=false){
+ $('impactWarning').hidden=true;forecastAt=0
  flareCamera?.end()
  for(const ship of traffic)ship.resumeClear=false
  clearTimeout(dockingTail);dockingTail=0
@@ -9641,11 +9738,10 @@ function updateControlHints(dt){
  }
  if(orbitHintTime){
   const hint=$('orbitHint')
-  if(customView()||secured||failed)orbitHintTime=0
-  const quiet=orbitHintTime&&!intro&&!helmHintTime&&canOrbit()&&!highlight?.danger&&$('msg').hidden&&$('dockTip').hidden
-  if(quiet)orbitHintTime=max(0,orbitHintTime-dt)
-  const show=quiet&&orbitHintTime>0&&orbitHintTime<=5
-  if(hint.hidden===!!show)hint.hidden=!show
+  if(customView()||intro!==1||throttle||secured||failed||!R)orbitHintTime=0
+  const ready=canOrbit()&&$('msg').hidden
+  if(ready)orbitHintTime=max(0,orbitHintTime-dt)
+  hint.hidden=!ready||!orbitHintTime
  }
  if(!helmHintTime)return
  if(abs(steering)>.02||secured||failed)helmHintTime=0
@@ -9796,6 +9892,7 @@ const impactSpray=R?new T.InstancedMesh(new T.PlaneGeometry(1,1),
  new T.MeshBasicMaterial({map:beaconGlow,color:0xe1f7ff,transparent:true,depthWrite:false}),520):null
 if(impactSpray){impactSpray.visible=false;impactSpray.frustumCulled=false;S.add(impactSpray)}
 function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
+ $('impactWarning').hidden=true
  let {fore,side}=contactPoint(X,Z,A,ship,reason==='Pier collision')
  let swimming=reason==='Entered swimming area'
  let strength=swimming?0:.14+.86*min(1,Math.hypot(speed*sin(A)-(ship?ship.pace*sin(ship.heading)/metresPerKnotSecond:0),
@@ -10093,7 +10190,7 @@ function frame(now){
   renderScene(dt)
   return
  }
- if(photoOrbit){if(photoOrbit.reviewing)photoOrbit.clip?.step();else advancePhotoOrbit(dt);return}
+ if(photoOrbit){if(photoOrbit.reviewing)photoOrbit.clip?.step(dt);else advancePhotoOrbit(dt);return}
  if((shutterBusy||menuOpen()||failed||pause||!$('panel').hidden)&&tick)return
  if(!intro&&!secured)adaptResolution(dt*1000)
  t+=dt
@@ -10102,7 +10199,7 @@ function frame(now){
  let adjustment=(keys.ArrowUp||0)-(keys.ArrowDown||0)
  if(!keys.ArrowUp&&!keys.ArrowDown)brakeHeld=false
  if(adjustment&&!brakeHeld&&!secured&&leverId===null)setThrottle(throttle+adjustment*dt*.58)
- if(logbook.waitingForPower)return
+ if(logbook.waitingForPower){if(R)renderScene(dt);return}
  // Let the released wheel unwind at a fixed rate. Both the rim and
  // rudder follow the same input, including when the player grabs it again.
  if(wheelId===null){
@@ -10130,22 +10227,7 @@ function frame(now){
   else limit=min(limit,max(6,Math.sqrt(max(0,gap-420)*8/metresPerKnotSecond)))
  }
  if(gas&&notice<=0)$('msg').hidden=true
- // Preserve the lever setting while the harbour speed governor limits thrust.
- let targetPower=max(-limit/cruise,min(limit/cruise,gas))
- let knots=abs(speed)
- brake=!gas||gas*speed<0
- let stoppingRate=min(4.6,1.7+.62*knots)
- if(brake){
-  power=0
-  speed=Math.sign(speed)*max(0,knots-stoppingRate*dt)
- }else{
-  let step=dt*(limit>=22?.58:limit/31)
-  power+=max(-step,min(step,targetPower-power))
-  power=max(-limit/cruise,min(limit/cruise,power))
-  let change=(power*cruise-speed)*(1-Math.exp(-dt*.85))
-  if(change*speed<0)change=Math.sign(change)*min(abs(change),stoppingRate*dt)
-  speed+=change
- }
+ ;({speed,power,brake}=engineStep(speed,power,gas,cruise,limit,dt))
  // Helm response builds with water speed. Rudder angle can change at
  // rest, but a stationary hull has no yaw, even with residual helm input.
  rudder+=(steer-rudder)*(1-Math.exp(-dt*3))
@@ -10153,10 +10235,15 @@ function frame(now){
  // Hold the establishing shot until the first real throttle input.
  if(intro&&(intro<1||gas)){
   if(intro===1){
+   // Start the departure sweep from the actual dockside view, even mid-drag.
+   const from={angle:angleView,pitch:pitchView,zoom:zoomView}
+   centreView(true)
+   departureView=from
    $('startHint').hidden=true
    $('lever').removeAttribute('aria-describedby')
   }
   intro=max(0,intro-dt*.65)
+  if(!intro)departureView=null
  }
  let a=yaw+turn*dt
  let oldYaw=yaw
@@ -10180,6 +10267,7 @@ function frame(now){
  if(failed)return
  trackTrip(dt)
  guidance(dt)
+ impactWarning(cruise,limit)
  if(!secured&&logbook.usedThrottle)voyageShelf.sample()
  // Keep visual motion separate from navigation and collision geometry.
  const underway=smooth(0,6,abs(speed))
@@ -10265,15 +10353,11 @@ function fitPrint(){
  }
 }
 new ResizeObserver(fitPrint).observe($('print'))
-// Sample the already-rendered viewfinder. Keep a short rolling strip, with
-// the original full-resolution still always used for export and postcards.
-// Sample a fixed composition after the shutter. Fill the whole action first,
-// then interleave frames while the print is open, without blocking navigation.
-function motionPlan(kind){
- const seconds=kind==='whale'?13:kind==='orca'?10:6
- const order=[]
- for(const step of [4,2,1])for(let i=step===4?0:step;i<seconds*12;i+=step===4?4:2*step)order.push(i)
- return {seconds,order}
+// Use even dimensions for video encoders, at the actual viewfinder pixel density.
+function motionCrop(source,rect,width,height){
+ const w=2*Math.round(rect.width*source.width/width/2)
+ const h=2*Math.round(rect.height*source.height/height/2)
+ return {x:Math.round((source.width-w)/2),y:Math.round((source.height-h)/2),w,h}
 }
 function animateLens(shot,time){
  shot.motion=time
@@ -10281,73 +10365,111 @@ function animateLens(shot,time){
  for(const update of shot.updates)update(time)
 }
 function beginMotion(shot,item){
- const {seconds,order}=motionPlan(shot.item.actor.kind)
- const aspect=printAspect(),w=480,h=Math.round(w/aspect)
- const canvas=document.createElement('canvas')
- canvas.width=w;canvas.height=h
- const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h)
- const pixels=new Uint8Array(w*h*4)
- const output=new T.WebGLRenderTarget(w,h,{depthBuffer:false,colorSpace:T.SRGBColorSpace})
- const start=shot.motion,frames=[],rain=weather.rainTravel.value.clone()
- let n=0
- item.frames=[];item.duration=seconds
- shot.clip={item,step,finish}
- function finish(){
-  if(!shot.clip)return
-  shot.clip=null
-  output.dispose()
-  weather.rainTravel.value.copy(rain)
-  if(!graphicsLost)animateLens(shot,start)
-  if(item.frames.length>1)voyageShelf.updateMotion(item)
+ const kind=shot.item.actor.kind,seconds=kind==='whale'?13:kind==='orca'?10:6
+ const book=logbook,canvas=$('liveMotion'),source=R.domElement
+ const rect=motionCrop(source,crop.getBoundingClientRect(),innerWidth,innerHeight)
+ canvas.width=rect.w;canvas.height=rect.h
+ const ctx=canvas.getContext('2d',{alpha:false})
+ const chunks=[]
+ let stream,recorder,elapsed=0
+ const clip=shot.clip={item,step,finish,playing:false,paused:false,toggle}
+ function toggle(){
+  clip.playing=!clip.playing
+  clip.paused=!clip.playing
+  canvas.hidden=false
+  if(clip.paused&&recorder?.state==='recording')recorder.pause()
+  if(clip.playing&&recorder?.state==='paused')recorder.resume()
+  motionIcon(clip.playing)
  }
- function step(){
-  const visible=boat.visible,old=R.getRenderTarget()
-  try{
-   const index=order[n++]
-   animateLens(shot,start+index/12)
-   const view=composedFrame(shot)
-   C.position.copy(view.eye);C.lookAt(view.aim);C.fov=view.fov;C.aspect=aspect
-   boat.visible=false
-   shot.lens.render(true,1/12,output)
-   R.readRenderTargetPixels(output,0,0,w,h,pixels)
-   for(let y=0;y<h;y++)image.data.set(pixels.subarray(y*w*4,(y+1)*w*4),(h-1-y)*w*4)
-   ctx.putImageData(image,0,0)
-   frames[index]=canvas.toDataURL('image/jpeg',.8)
-   // Publish complete passes together, so playback never changes speed.
-   if(n<=seconds*3||n===seconds*6||n===order.length){
-    item.frames=frames.filter(Boolean)
-    item.duration=n<=seconds*3?n/3:seconds
-   }
-   if(n===order.length)finish()
-  }catch(error){
-   console.warn('Motion photo unavailable',error)
-   finish()
-  }finally{
-   boat.visible=visible
-   R.setRenderTarget(old)
+ // Copy the final lens pass directly. No extra scene pass, JPEG encode,
+ // readPixels, or alternate animation clock on the live playback path.
+ function draw(){
+  const {x,y,w,h}=motionCrop(source,crop.getBoundingClientRect(),innerWidth,innerHeight)
+  ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
+ }
+ function stopRecording(){
+  if(recorder&&recorder.state!=='inactive')recorder.stop()
+  for(const track of stream?.getTracks()||[])track.stop()
+  stream=null
+ }
+ function finish(){
+  stopRecording()
+  shot.clip=null
+ }
+ function step(dt){
+  if(clip.paused||!clip.playing&&!stream)return
+  advancePhotoOrbit(dt)
+  draw()
+  elapsed+=dt
+  if(stream&&elapsed>=seconds)stopRecording()
+ }
+ try{
+  if(!canvas.captureStream||!window.MediaRecorder)return
+  const mimeType=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type))
+  if(!mimeType)return
+  stream=canvas.captureStream()
+  recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:Math.max(8000000,rect.w*rect.h*9)})
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+  recorder.onstop=()=>{
+   if(!chunks.length||elapsed<.1)return
+   item.video=new Blob(chunks,{type:recorder.mimeType||mimeType})
+   voyageShelf.updateMotion(item,book)
+   if(printed===item)$('playMotion').hidden=false
   }
+  recorder.onerror=()=>stopRecording()
+  recorder.start()
+  draw()
+ }catch(error){
+  stopRecording()
+  console.warn('Only live motion available',error)
  }
 }
-let motionTimer
+let motionTimer,motionURL,printed
 function stopMotion(){
  clearInterval(motionTimer);motionTimer=null
- $('playMotion').setAttribute('aria-label','Play motion photo')
- $('playMotion').querySelector('path').setAttribute('d','M7 4v16l13-8Z')
+ if(photoOrbit?.clip)photoOrbit.clip.playing=false
+ const video=$('savedMotion')
+ video.pause();video.hidden=$('liveMotion').hidden=true
+ if(motionURL){
+  video.removeAttribute('src');video.load()
+  URL.revokeObjectURL(motionURL);motionURL=null
+ }
+ printed=null
+ motionIcon(false)
+}
+function motionIcon(playing){
+ $('playMotion').setAttribute('aria-label',playing?'Pause motion photo':'Play motion photo')
+ $('playMotion').querySelector('path').setAttribute('d',playing?'M8 5v14M16 5v14':'M7 4v16l13-8Z')
 }
 function showPrint(item,live,album=logbook.photos){
  stopMotion()
+ printed=item
  const index=album.indexOf(item),play=$('playMotion')
  for(const [id,step] of [['prevShot',-1],['nextShot',1]]){
   const next=album[index+step]
   $(id).disabled=!next
   $(id).onclick=()=>{if(next)showPrint(next,false,album)}
  }
- play.hidden=!(item.frames?.length>1||live&&photoOrbit?.clip?.item===item)
+ const clip=live&&photoOrbit?.clip?.item===item?photoOrbit.clip:null
+ play.hidden=!(clip||item.video||item.frames?.length>1)
  let elapsed=0
  play.onclick=()=>{
-  if(motionTimer){stopMotion();return}
-  play.setAttribute('aria-label','Pause motion photo')
-  play.querySelector('path').setAttribute('d','M8 5v14M16 5v14')
+  if(clip){clip.toggle();return}
+  if(item.video){
+   const video=$('savedMotion')
+   if(!motionURL)video.src=motionURL=URL.createObjectURL(item.video)
+   if(!video.paused){video.pause();motionIcon(false);return}
+   video.hidden=false;motionIcon(true)
+   video.play().catch(()=>{
+    if(printed!==item||!video.paused)return
+    video.hidden=true;motionIcon(false)
+    $('shareNotice').textContent='Motion playback unavailable in this browser.'
+   })
+   return
+  }
+  // Previously saved trips contain JPEG sequences.
+  if(motionTimer){clearInterval(motionTimer);motionTimer=null;motionIcon(false);return}
+  motionIcon(true)
   let last=performance.now(),previous
   motionTimer=setInterval(()=>{
    const now=performance.now(),count=item.frames.length
@@ -11297,7 +11419,7 @@ function advancePhotoOrbit(dt){
  }
  if(shot.lens){
   animateLens(shot,shot.motion+dt)
-  if(shot.ready&&sound&&!muted&&audio.state==='running')sound.coast.portrait(shot)
+  if(shot.ready&&!shot.reviewing&&sound&&!muted&&audio.state==='running')sound.coast.portrait(shot)
  }
  if(shot.ready){
   const view=composedFrame(shot)
@@ -11326,6 +11448,7 @@ function finishExposure(saved=false){
   v.viewMs=0
  }
  if(shot){
+  shot.clip?.finish()
   for(const undo of shot.restore.reverse())undo()
   C.copy(shot.camera)
  }
@@ -11636,9 +11759,9 @@ function createPhotoLens({item,frame,restore,sprays}){
  lens.uniforms.radius.value=max(item.r,focus*.055)
  lens.uniforms.protectAlpha.value=overlays.size>0
  return {
-  render(saving,dt=0,output=null){
-   const size=output?output.width:saving?(handheld?1800:2100):0
-   const w=size||R.domElement.width,h=output?output.height:saving?Math.round(size/printAspect()):R.domElement.height
+  render(saving,dt=0){
+   const size=saving?(handheld?1800:2100):0
+   const w=size||R.domElement.width,h=saving?Math.round(size/printAspect()):R.domElement.height
    const rect=crop.getBoundingClientRect()
    target.setSize(w,h)
    const scale=saving?size/600:max(.72,w*rect.width/innerWidth/600)
@@ -11653,7 +11776,7 @@ function createPhotoLens({item,frame,restore,sprays}){
    lens.uniforms.cropScale.value.set(saving?1:innerWidth/rect.width,saving?1:innerHeight/rect.height)
    drops.visible=weather.rainfall.value>.01
    if(drops.visible){
-    if(output)rainSize.set(w,h);else R.getDrawingBufferSize(rainSize)
+    R.getDrawingBufferSize(rainSize)
     rainFrame.value=2/(C.projectionMatrix.elements[5]*lens.uniforms.cropScale.value.y)
    }
    renderScene(0,saving,target,dt)
@@ -11679,7 +11802,6 @@ function createPhotoLens({item,frame,restore,sprays}){
     const m=C.matrixWorldInverse.elements,p=frame.aim
     lens.uniforms.waterFocus.value=(actor.kind==='Kayak'||actor.kind==='Paddleboarders')?-(m[2]*p.x+m[10]*p.z+m[14]):0
    }
-   if(output)R.setRenderTarget(output)
    R.render(print,C)
   },
   dispose(){target.setSize(1,1)}
@@ -11831,7 +11953,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   let portrait=1-smooth(.42,1,C.aspect)
   let side=mode===0?108-76*portrait+wildlifeShoulder*portrait:0,range=mode===0?380+42*portrait:550
   let reveal=mode===0?smooth(0,1,intro):0
-  let offset=(143+portrait*14)*reveal*rad
+  const dockAngle=(143+portrait*14)*rad
   let back=range*k+(990-range+portrait*440)*reveal
   let focus=(mode===0?137:275)*k*(1-reveal)-reveal*322
   let height=(mode===0?173+40*weather.night.value:255)*k
@@ -11841,16 +11963,21 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   angleView=angleDiff(angleView+angleDiff(orbit-angleView)*ease)
   pitchView+=(elevation-pitchView)*ease
   zoomView+=(zoom-zoomView)*ease
-  let broad=abs(sin(angleView)),turned=smooth(0,.87,abs(angleView))
-  let manual=max(turned,smooth(0,.6,abs(zoomView-1)),smooth(0,.32,abs(pitchView)))
+  // Unwind the terminal orbit along the shorter arc as the ferry leaves.
+  const pan=angleView+(departureView?.angle??0)*reveal
+  const tilt=pitchView+(departureView?.pitch??0)*reveal
+  const scale=zoomView+((departureView?.zoom??1)-1)*reveal
+  let broad=abs(sin(pan)),turned=smooth(0,.87,abs(pan))
+  let manual=max(turned,smooth(0,.6,abs(scale-1)),smooth(0,.32,abs(tilt)))
   let distance=max(back,broad*285/(2*Math.tan(C.fov*rad/2)*C.aspect))
-  let az=yaw-offset+angleView,radius=distance/zoomView
-  let sideAz=yaw+angleView
+  const bearing=angleDiff((departureView?.angle??0)-dockAngle)
+  let az=yaw+bearing*reveal+angleView,radius=distance/scale
+  let sideAz=yaw+pan
   side*=1-manual
-  let eye=30+(height-30+(distance-back)*.16+(660-height)*reveal)/zoomView
+  let eye=30+(height-30+(distance-back)*.16+(660-height)*reveal)/scale
   // Rotate around the ferry at constant range, from the water to above the mast.
   const arm=Math.hypot(radius,eye-30)
-  const pitch=min(79*rad,max(Math.asin(-18/arm),Math.atan2(eye-30,radius)+pitchView))
+  const pitch=min(79*rad,max(Math.asin(-18/arm),Math.atan2(eye-30,radius)+tilt))
   radius=arm*cos(pitch);eye=30+arm*sin(pitch)
   C.position.set(x-sin(az)*radius+cos(sideAz)*side,eye,z+cos(az)*radius+sin(sideAz)*side)
   // Lift the orbit over the ramp hardware when it lies between hull and eye.
@@ -11863,7 +11990,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
    C.position.y+=weight*max(0,30+14/max(.16,f)-C.position.y)
   }
   let aim=(1-reveal)*k*(22+26*weather.dusk.value+38*weather.night.value)
-  aim+=(31+25/zoomView-aim)*manual
+  aim+=(31+25/scale-aim)*manual
   C.lookAt(x+dx*focus*(1-manual),aim,z+dz*focus*(1-manual))
   // Follow a fraction of the deck movement, keeping the horizon readable.
   if(stormMotion>0&&!reduceMotion.matches&&!secured&&!collision){

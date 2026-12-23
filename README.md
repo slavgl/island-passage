@@ -88,11 +88,13 @@ After the first save, **Past Voyages** appears below New Game. The game keeps al
 
 Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
 
+The voyage card warns of predicted contact within ten seconds. It shows the first hazard and the estimated time remaining, turning red at three seconds. The estimate assumes the current rudder, throttle, speed limit and drift continue. Other boats may yield and wildlife may dive or change course.
+
 After a collision, **Rewind 10s** restores the earlier position, clock and navigation progress while keeping photos and sightings. Rewind is available on the collision screen during the current sailing. If you leave, the journal keeps your photos and sightings. Docking or finishing Roam Around updates the entry.
 
 ## Crossing report and Photo Journal
 
-Open a photo and use Previous or Next to browse the journal. Play loops the viewfinder animation at the captured framing. The game renders the silent loop while the print is open (six seconds for most subjects, ten for orcas and thirteen for whales). Closing it early can save a shorter or less smooth loop. These frames stay in the journal. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
+Open a photo and use Previous or Next to browse the journal. Play runs the live viewfinder animation at the captured framing. Browsers with canvas video recording save a silent loop for the journal while the print is open (six seconds for most subjects, ten for orcas and thirteen for whales). Closing early shortens the recording, and closing immediately can leave just the still. Earlier journal entries retain their original quality. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
 
 Tap a passenger on the open deck and they turn to wave at you. Passengers gather at the bow, stern and both side rails. They chat, watch or photograph wildlife and brace during close calls. When it rains, some passengers open umbrellas while others wear rain gear. A golden retriever trots across the aft sundeck, sniffs the planks and slows down on wet days. People on passing ferries wave back.
 
@@ -125,7 +127,7 @@ Open crossings carry larger swells than sheltered terminals. Boats pitch and rol
 
 ## Exploring in 3D
 
-In Chase or Wide chase, drag horizontally to orbit and vertically to change elevation. Pinch to zoom or use the mouse wheel. The camera holds its angle relative to the ferry. Press C once to reset an adjusted view. In either chase view, tapping a photo label swings the camera toward the sighting. Tapping the subject itself opens the viewfinder directly. Overhead, Bridge, the docking approach and reduced-motion mode also skip the camera move.
+Before departure, you can orbit and zoom around the moored ferry without starting the voyage clock. Applying power eases the camera back into Chase. In Chase or Wide chase, drag horizontally to orbit and vertically to change elevation. Pinch to zoom or use the mouse wheel. The camera holds its angle relative to the ferry. Press C once to reset an adjusted view. In either chase view, tapping a photo label swings the camera toward the sighting. Tapping the subject itself opens the viewfinder directly. Overhead, Bridge, the docking approach and reduced-motion mode also skip the camera move.
 
 From a reset view, press C to cycle through Chase, Overhead (north up), Wide chase and Bridge. Chase moves into an elevated docking close-up on the final approach. The other views stay under manual control. From the initial view, press C three times to look out from the wheelhouse. The instrument panel is decorative. Use the on-screen speed and power readouts for sailing.
 

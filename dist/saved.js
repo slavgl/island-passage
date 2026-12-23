@@ -191,8 +191,8 @@ const voyageShelf=(()=>{
   q.onerror=()=>reject(q.error)
  })).then(found=>{button.hidden=!found}).catch(()=>{}).finally(()=>{shelfChecked=true})
  // The still is saved immediately. Update only its record once animation ends.
- async function updateMotion(item){
-  const l=logbook,index=l.photos.indexOf(item)
+ async function updateMotion(item,l){
+  const index=l.photos.indexOf(item)
   if(index<0||!l.saveId)return
   const key=[l.saveId,l.photos.length-1-index]
   try{

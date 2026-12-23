@@ -23,15 +23,19 @@ test('traffic thinning retains the catamaran and hides unused wakes',()=>{
  assert.ok(ctx.restingLanes.every(([,s])=>!s.wake.visible&&!s.body.visible))
 })
 
-test('motion photos sample a complete action before refining the frame rate',()=>{
+test('motion recording copies the centred viewfinder at screen resolution in either format',()=>{
  const ctx={}
- vm.runInNewContext(source.slice(source.indexOf('function motionPlan('),source.indexOf('function animateLens(')),ctx)
- for(const [kind,seconds] of [['orca',10],['whale',13],['Black bears',6]]){
-  const plan=ctx.motionPlan(kind)
-  assert.equal(plan.seconds,seconds)
-  for(const rate of [3,6,12]){
-   const frames=Array.from(plan.order.slice(0,rate*seconds)).sort((a,b)=>a-b)
-   assert.deepEqual(frames,Array.from({length:rate*seconds},(_,i)=>i*12/rate))
+ vm.runInNewContext(source.slice(source.indexOf('function motionCrop('),source.indexOf('function animateLens(')),ctx)
+ for(const [width,height,ratio] of [[390,844,2],[1440,900,1.6],[844,390,1.5]]){
+  for(const aspect of [1.5,2.5]){
+   const source={width:Math.floor(width*ratio),height:Math.floor(height*ratio)}
+   const rect={width:Math.min(width*.94,height*1.2)}
+   rect.height=rect.width/aspect
+   const {x,y,w,h}=ctx.motionCrop(source,rect,width,height)
+   assert.ok(Math.abs(w-rect.width*source.width/width)<=1)
+   assert.ok(Math.abs(h-rect.height*source.height/height)<=1)
+   assert.equal(w%2+h%2,0)
+   assert.ok(Math.abs(2*x+w-source.width)<=1&&Math.abs(2*y+h-source.height)<=1)
   }
  }
 })
