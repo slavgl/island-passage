@@ -463,6 +463,90 @@ function windMotion(material,mode,wrist={value:0}){
 }
 // Scatter small clusters on the same barycentric anchors as the trees.
 // A single shared model and one instanced draw per nearby grove.
+// Keep the atlas for the crown. Near the camera, fill in the lower trunk,
+// buttress roots and broken limbs with a single bounded instanced draw.
+const trunkSources=[]
+const trunkView={x:Infinity,y:0,z:0,angle:0,zoom:0,reach:0}
+let trunkBatch
+function registerTrunks(mesh){
+ if(!trunkBatch){
+  const yard=shipyard()
+  const ring=(y,r)=>Array.from({length:9},(_,i)=>{
+   const a=i*2*PI/9,w=r*(1+.16*sin(i*4))
+   return [w*cos(a),y,w*sin(a)]
+  })
+  const foot=ring(-.035,.029),waist=ring(.083,.014),neck=ring(.54,.006)
+  for(let i=0;i<9;i++){
+   const j=(i+1)%9,tone=[0x544032,0x635243,0x453933,0x706050][i%4]
+   yard.triangle(foot[i],foot[j],waist[i],0x292a20,0x384128,tone)
+   yard.triangle(foot[j],waist[i],waist[j],0x374128,tone,tone)
+   yard.triangle(waist[i],waist[j],neck[i],tone)
+   yard.triangle(waist[j],neck[i],neck[j],tone)
+   const y=.132+i*.038,a=i*2.4,w=.046+.051*abs(sin(i*4.5))
+   const limb=[w*cos(a),y+.021*sin(a),w*sin(a)]
+   yard.tube([0,y,0],limb,.0037,0x574434,3)
+   if(i>3){
+    const tip=[limb[0]*1.57,limb[1]+.013,limb[2]*1.57]
+    for(const s of [-1,1])yard.triangle([0,y,0],tip,
+     [limb[0]-s*.03*sin(a),limb[1]-.028,limb[2]+s*.03*cos(a)],0x192e22,0x48613a,0x284837)
+   }
+  }
+  const model=yard.mesh()
+  model.material.onBeforeCompile=shader=>{
+   shader.vertexShader='varying vec3 trunkPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n trunkPoint=position;')
+   shader.fragmentShader='varying vec3 trunkPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float groove=dot(trunkPoint.xz,vec2(1260.,-817.))+1.7*sin(trunkPoint.y*37.);
+    float grain=sin(groove)+.52*sin(groove*1.53+trunkPoint.y*81.);
+    diffuseColor.rgb*=1.+.26*grain*(1.-smoothstep(.7,3.,fwidth(groove)));
+   `)
+  }
+  trunkBatch=new T.InstancedMesh(model.geometry,model.material,handheld?240:460)
+  // The lower-resolution reflection already has the atlas trunks.
+  trunkBatch.layers.set(1)
+  C.layers.enable(1)
+  trunkBatch.count=0;trunkBatch.frustumCulled=false
+  trunkBatch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  S.add(trunkBatch)
+ }
+ trunkSources.push(mesh)
+}
+function updateTrunks(){
+ if(!trunkBatch)return
+ C.updateMatrixWorld()
+ const lens=min(2.6,max(1,C.projectionMatrix.elements[5]*.46))
+ const reach=(handheld?340*(lens>1.3?1:sailingScale):460)*lens
+ const eye=C.position,view=C.matrixWorldInverse.elements
+ const heading=Math.atan2(view[2],view[10]),zoom=C.projectionMatrix.elements[0]
+ // Roots are fixed. Don't refresh GPU buffers for each wave or a tiny
+ // camera movement. The extra margin keeps trunks outside the crop.
+ if(abs(reach-trunkView.reach)<3&&eye.distanceToSquared(trunkView)<9&&abs(heading-trunkView.angle)*zoom<.035&&
+    abs(trunkView.zoom-zoom)<.015)return
+ Object.assign(trunkView,{x:eye.x,y:eye.y,z:eye.z,angle:heading,zoom,reach})
+ let count=0
+ for(const mesh of trunkSources){
+  const {center,radius}=mesh.boundingSphere
+  if(center.distanceToSquared(eye)>(reach+radius)**2)continue
+  const data=mesh.instanceMatrix.array,col=mesh.instanceColor.array
+  for(let i=0;i<mesh.count;i++){
+   if(col[3*i]%8>=4)continue
+   const j=i*16,x=data[j+12],y=data[j+13],z=data[j+14],h=data[j+5]
+   const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,d2=dx*dx+dy*dy+dz*dz
+   if(h<29||d2>=reach*reach)continue
+   const depth=-(dx*view[2]+dy*view[6]+dz*view[10])
+   if(depth< -h||abs(dx*view[0]+dy*view[4]+dz*view[8])>1.06*depth/zoom+h*.42)continue
+   const blend=1-smooth(.54,1,d2/(reach*reach)),w=h*blend,a=x*.35+z*.82
+   const m=trunkBatch.instanceMatrix.array,k=count*16
+   m[k]=m[k+10]=cos(a)*w;m[k+2]=sin(a)*w;m[k+8]=-m[k+2];m[k+5]=h
+   m[k+12]=x;m[k+13]=y;m[k+14]=z;m[k+15]=1
+   if(++count===trunkBatch.instanceMatrix.count)break
+  }
+  if(count===trunkBatch.instanceMatrix.count)break
+ }
+ trunkBatch.count=count
+ trunkBatch.instanceMatrix.needsUpdate=count>0
+}
 let fernCluster
 function groundPlants(anchors){
  if(!fernCluster){
@@ -494,8 +578,9 @@ function groundPlants(anchors){
    shader.vertexShader=`uniform float weatherTime,breeze;uniform vec2 gustDir;
    `+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
-    float wave=sin(dot(instanceMatrix[3].xz,vec2(.046,.023))-weatherTime*2.1);
-    transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))*gustDir*(.02+.085*breeze)*max(position.y,0.)*wave;
+    float front=dot(instanceMatrix[3].xz,vec2(.015,-.007))-weatherTime*1.19;
+    float wave=.72*sin(front)+.28*sin(position.x*.39+front*2.3+weatherTime);
+    transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))*gustDir*(.016+.091*breeze)*max(position.y,0.)*wave;
    `)
   }
  }
@@ -512,15 +597,31 @@ function groundPlants(anchors){
 }
 function forestFloor(group){
  let yard,n=0
- for(let i=4;i<group.length&&n<14;i+=15){
-  const [x,y,z,h,young]=group[i]
+ for(let i=4;i<group.length&&n<(handheld?18:25);i+=9){
+  const [x,y,z,h,young,,dry=0]=group[i]
   if(young||y<14||y>105||h<24)continue
   yard??=shipyard()
   const {tube}=yard,a=x*.17+z*.03,r=min(2.3,h*.027)
   const foot=[x,y-1,z],bark=0x685344
   for(let j=0;j<5;j++){
    const b=a+j*2.4
-   tube([x,y+3,z],[x+8*cos(b),y-2,z+8*sin(b)],r*.46,bark,5)
+   const elbow=[x+3*cos(b),y+.7,z+3*sin(b)]
+   tube([x,y+3,z],elbow,r*.56,bark,4)
+   tube(elbow,[x+8*cos(b+.21),y-2,z+8*sin(b+.21)],r*.31,0x594937,4)
+  }
+  // Broken twigs and litter among the roots, with sparse flowers on dry margins.
+  for(let j=0;j<13;j++){
+   const b=a+2.4*j,u=x+(3+j*.58)*cos(b),v=z+(3+j*.58)*sin(b)
+   yard.triangle([u,y-.54,v],[u+.22,y+.4,v+.21],[u+2*cos(b),y+.31,v+2*sin(b)],0x59432e,0x95764c,0x725434)
+   if(dry>.53&&j<7){
+    const tip=[u+.34,y+1.6+.56*sin(b),v]
+    yard.triangle([u,y-1,v],[u+.23,y-1,v+.12],tip,0x667139)
+    for(let k=0;k<5;k++){
+     const q=k*1.257
+     yard.triangle(tip,[tip[0]+.42*cos(q),tip[1]+.18,v+.42*sin(q)],
+      [tip[0]+.39*cos(q+.98),tip[1]+.21,v+.39*sin(q+.98)],0xd79b31,0xf7d579,0xf0c94d)
+    }
+   }
   }
   // Faceted, moss-capped erratics sit among roots in the same culled batch.
   if(n%3===0){
@@ -534,6 +635,10 @@ function forestFloor(group){
   if(n++%2){
    const top=[x+4,y+h*.58,z+2]
    tube(foot,top,r,0x847568)
+   for(let j=0;j<3;j++){
+    const k=.53+.08*j
+    tube([x+4*k,y+h*.58*k,z+2*k],[x+4*k+r,y+h*.58*k,z+2*k+r*.46],r*.26,0x241e18,6)
+   }
    for(let j=0;j<6;j++){
     const k=.38+j*.117
     tube([x+4*k,y+h*.58*k,z+2*k],[x+4+8*sin(j*3),y+h*.58*k+4,z+2+9*cos(j*3)],r*.31,0x948878,4)

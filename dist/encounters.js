@@ -431,7 +431,7 @@ function airLayers(){
     p=(modelMatrix*vec4(position,1.)).xyz;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
    }`,
-  fragmentShader:bankGLSL+`varying vec3 p;uniform sampler2D grain;uniform float weatherTime,mistLevel,rainfall,foreground;uniform vec3 haze;
+  fragmentShader:bankGLSL+`varying vec3 p;uniform sampler2D grain;uniform float weatherTime,mistLevel,rainfall,foreground,sheetLight;uniform vec3 haze,lightDir;
    void main(){
     vec2 q=p.xz-vec2(31.,-13.)*weatherTime;
     vec2 cell=(q+vec2(p.y*.36,-p.y*.22))/256.;
@@ -446,11 +446,20 @@ function airLayers(){
     float field=fogBank(p.xz,weatherTime);
     float drift=field*(1.-smoothstep(14.,67.+108.*cloud.r,height));
     float ribbon=field*exp(-abs(height-29.)*.048)*smoothstep(.25,.68,curl);
-    float opacity=foreground*mistLevel*(.38*bank+.53*drift+.37*ribbon)+rainfall*.46*sheet;
+    float range=length(p.xz-cameraPosition.xz);
+    float farBank=smoothstep(380.,1080.,range);
+    float stratus=field*smoothstep(.28,.69,curl)*exp(-abs(height-92.-96.*cloud.g)*.024);
+    float opacity=foreground*mistLevel*(.34*bank+.49*drift+.34*ribbon+.41*stratus*farBank);
+    // Separate distant showers with clear shafts between the curtains.
+    float shower=smoothstep(.24,.71,.68*field+.32*storm);
+    opacity+=rainfall*sheet*mix(.21,.18+.64*shower,farBank);
     // Dissolve before the layer intersects the sea or ends above the camera.
     // Keep the fade broad even when the camera is almost at water level.
     float feather=smoothstep(0.,34.+48.*cloud.g,p.y)*(1.-smoothstep(490.,630.,p.y));
-    gl_FragColor=vec4(haze*(1.14-.58*rainfall+.11*curl),opacity*feather);
+    float sunward=max(0.,dot(normalize(p-cameraPosition),lightDir));
+    vec3 air=haze*(1.1-.66*rainfall+.11*curl+.46*sheetLight);
+    air+=vec3(.48,.46,.41)*pow(sunward,8.)*(1.-shower)*farBank;
+    gl_FragColor=vec4(air,min(.88,opacity)*feather);
     #include <colorspace_fragment>
    }`})
  for(const range of [285,626,1140]){

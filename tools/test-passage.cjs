@@ -3,6 +3,38 @@ const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
 const source=fs.readFileSync(require.resolve('../dist/game.js'),'utf8')
+test('each voyage keeps its sunset composition across scene changes',()=>{
+ const ctx={}
+ vm.runInNewContext(source.slice(source.indexOf('const sunsetLooks='),source.indexOf('const skyPlan=')),ctx)
+ const looks=Array.from({length:5},(_,i)=>ctx.sunsetLook(i/5))
+ assert.equal(new Set(looks.map(v=>JSON.stringify(v))).size,5)
+ for(let i=0;i<5;i++){
+  assert.equal(ctx.sunsetLook((i+.999)/5),looks[i])
+  assert.equal(looks[i].length,4)
+  assert.ok(looks[i].every(Number.isFinite))
+ }
+ assert.equal(ctx.sunsetLook(1),looks[4])
+})
+test('woodland exposure distinguishes a hollow from a crest without moving the coast',()=>{
+ const ctx={shores:[],accessRoads:[,,,,{a:20000}],deltaPort:{contains:()=>false},
+  apronDistance:()=>1000,landingDistance:()=>1000}
+ vm.runInNewContext('const {min,max,sin,cos,abs}=Math;'+
+  source.slice(source.indexOf('const smooth='),source.indexOf('// Local metres'))+
+  source.slice(source.indexOf('function shapeIsland('),source.indexOf('function face(')),ctx)
+ const faces=[[0,1,4],[1,2,4],[2,3,4],[3,0,4]]
+ function sample(h){
+  const input=[[-40,1,-40],[40,1,-40],[40,1,40],[-40,1,40],[0,h,0]]
+  const points=ctx.shapeIsland(input,faces)
+  points.forEach((p,i)=>{
+   assert.equal(p[0],input[i][0]);assert.equal(p[2],input[i][2])
+   assert.ok(p.dry>=0&&p.dry<=1&&p.shade>=0&&p.shade<=1)
+  })
+  return points[4]
+ }
+ const hollow=sample(1),crest=sample(140)
+ assert.ok(hollow.shade>crest.shade)
+ assert.ok(crest.dry>hollow.dry)
+})
 test('Bigfoot is a rare departure draw and avoids every berth, including unrelated ports',()=>{
  const ctx={legends:[4000,8000,12000].map(x=>({origin:{x,z:0}})),
   terminals:[{point:[0,0]},{point:[8001,30]}],deltaPort:{x:16000,z:0}}

@@ -126,6 +126,8 @@ A hard impact triggers spray, recoil and a brief roll before Game Over. The coll
 
 ## Weather in 3D
 
+Serene Sunset picks one of five skies per voyage, from open peach skies to broken banks of copper and violet cloud. Switching away and back keeps the same composition. The lower clouds share a wind pattern with shadows on the islands and sea. Zoom in to see finer strands along cloud edges. Stormy Day brings distant showers separated by brighter breaks, while low mist drifts across the ridges in Foggy Morning.
+
 Tap the sun and cloud icon under the minimap to choose Foggy Morning, Stormy Day, Serene Sunset or Starry Night. The clear night sky has a faint Milky Way, clusters of gently twinkling stars and occasional meteor showers while underway. Moonlight washes out nearby stars. Follow the lit buoys past illuminated vessels, terminal lights and warm windows on the shore. Five fictional lighthouses stand along the routes. Tap a lighthouse label to photograph it in any weather. Their beams rotate in Stormy Day and Starry Night. The ferry’s forward searchlight comes on only in Starry Night. The scene changes smoothly over six seconds and stays selected until you change it.
 
 Foggy Morning brings drifting banks and clearer stretches. The camera checks the fog along each sightline from the hull. Typical range is about 600 m, with extra reach for aircraft above the fog. The viewfinder clears foreground mist while retaining haze in the distance. Traffic warnings stay active beyond photo range, and the limits ease as the fog clears.
@@ -172,6 +174,8 @@ In open water, four or five orcas can make a fast diagonal run ahead of the bow 
 A feeding frenzy brings circling orcas together with baitfish and diving birds. Tap its label to photograph the whole scene. The orcas take turns diving into the school while you frame the shot. Orcas and whales can breach. Look north during Starry Night for the aurora and check the wake for bioluminescence. After switching from Stormy Day to Serene Sunset, look away from the sun for a brief, faint rainbow.
 
 The procedural models in [regions.js](dist/regions.js) load before [game.js](dist/game.js). The scenery and wildlife schedules are fictional. They leave the chart polygons and terrain data unchanged.
+
+Forest cover follows a procedural estimate of shelter and sun exposure at each terrain vertex. Exposed ridges favour open woodland and dry grasses. Sheltered hollows favour cedar and fir. These are visual approximations, not surveyed vegetation. Distant trees use a shared texture atlas. Nearby conifers add crossed boughs and a single instanced batch of up to 240 detailed trunks on touch devices or 460 on desktop. Rock relief fades with projected pixel size so telephoto photographs retain surface detail.
 
 ## Optional geographic data rebuild
 

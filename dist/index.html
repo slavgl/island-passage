@@ -498,10 +498,10 @@ main.framing{visibility:hidden}
  #finderHelp{display:none}
  #subjectTitle{font-size:17px;bottom:calc(100% + 8px)}
 }
-@media(orientation:portrait) and (max-width:385px){
- #finderControls{grid-template-columns:1fr 64px auto;gap:4px;width:97vw}
- #finderControls #cancelShot{padding-inline:6px}
- #lensTools{gap:3px}
+@media(orientation:portrait){
+ #finderControls{grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr)}
+ #cancelShot{justify-self:start}
+ #lensTools{justify-self:end}
 }
 @media(orientation:landscape) and (max-height:290px){
  #finderControls{gap:2px}

@@ -62,7 +62,7 @@ let forestSeed=217
 function forestRand(){return (forestSeed=forestSeed*16807%2147483647)/2147483647}
 // Use the terrain triangulation's boundary edges, including any extra
 // collinear vertices. Only elevations change, never chart or collision X/Z.
-const shores=[],surfaceTypes=[],villageGrass=[]
+const shores=[],surfaceTypes=[],villageGrass=[],habitat=[]
 const smooth=(a,b,v)=>{let f=max(0,min(1,(v-a)/(b-a)));return f*f*(3-2*f)}
 // Local metres, east / south. Final legs define the berth axes.
 const outbound=[swartz,channel,[-4120,9770]]
@@ -188,6 +188,23 @@ function shapeIsland(vs,fs){
   if(deltaPort.contains(x,z))height=min(height,7)
   return [x,height,z,k]
  })
+ // Bake local sky obstruction and sun exposure from the graded mesh.
+ // A cove has a high uphill horizon. South-facing and convex ground dries out.
+ for(let i=0;i<points.length;i++){
+  const p=points[i]
+  let shade=0,aspect=0,crest=0
+  for(const j of neighbors[i]){
+   const q=points[j],dx=q[0]-p[0],dz=q[2]-p[2],span=max(1,Math.hypot(dx,dz))
+   const grade=(p[1]-q[1])/span,slope=grade/Math.hypot(1,grade)
+   shade+=max(0,-slope)
+   aspect+=slope*(dz-.38*dx)/span
+   crest+=slope
+  }
+  const n=max(1,neighbors[i].size)
+  p.shade=smooth(.025,.38,shade/n)
+  p.dry=smooth(.06,.8,.25+(1.52*aspect+.87*crest)/n+.15*sin(p[0]/235+p[2]/178)
+   +.22*smooth(45,155,p[1])+(rim.has(i)?.27*(1-p[3]):0)-.24*p.shade)
+ }
  for(let [i,j] of boundary.values())shores.push([points[i],points[j]])
  return points
 }
@@ -210,7 +227,10 @@ for(let [original,fs] of land){
  let vs=shapeIsland(original,fs)
  for(let [i,j,k] of fs){
  let a=vs[i],b=vs[k],c=vs[j],h=(a[1]+b[1]+c[1])/3
- for(const p of [a,b,c])villageGrass.push(1-smooth(145,320,landingDistance(p[0],p[2])))
+ for(const p of [a,b,c]){
+  villageGrass.push(1-smooth(145,320,landingDistance(p[0],p[2])))
+  habitat.push(p.dry,p.shade)
+ }
  face(a,b,c,h<15?0xb8aa85:h<37?0x819052:h>300?0x305d49:0x497547,.82+rand()*.22)
  if(h>15||apronDistance(a[0],a[2])<600){
   let area=abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))*.5
@@ -231,14 +251,15 @@ for(let [original,fs] of land){
    }
    if(point[1]>23||apronDistance(point[0],point[2])<520&&point[1]>=9){
     const h=27+rand()*52
-    trees.push([...point,h])
+    const exposure=a.dry+u*(b.dry-a.dry)+v*(c.dry-a.dry)
+    trees.push([...point,h,false,undefined,exposure])
     // Keep the root of every sapling on this exact triangle. A short
     // displacement toward a random corner follows even steep slopes.
     if(R&&forestRand()<.94){
      const q=[a,b,c][Math.floor(forestRand()*3)]
      const f=min(.78,(12+forestRand()*16)/max(1,Math.hypot(q[0]-point[0],q[2]-point[2])))
      const [x,y,z]=point.map((v,i)=>v+(q[i]-v)*f)
-     if(y>19&&apronDistance(x,z)>12)trees.push([x,y,z,h*(.43+.46*forestRand()),true])
+     if(y>19&&apronDistance(x,z)>12)trees.push([x,y,z,h*(.43+.46*forestRand()),true,undefined,exposure])
     }
    }
   }
@@ -285,6 +306,10 @@ grain.generateMipmaps=grain.needsUpdate=true
 const turfMask=new Float32Array(pos.length/3)
 turfMask.set(villageGrass);villageGrass.length=0
 geo.setAttribute('village',new T.BufferAttribute(turfMask,1))
+const siteMask=new Uint8Array(pos.length/3*2)
+for(let i=0;i<habitat.length;i++)siteMask[i]=Math.round(habitat[i]*255)
+habitat.length=0
+geo.setAttribute('habitat',new T.BufferAttribute(siteMask,2,true))
 geo.setAttribute('shoreType',new T.Float32BufferAttribute(surfaceTypes,1))
 // Scene inputs: wind (knots), rain, fog, dusk and cloud cover.
 const weatherPresets={
@@ -294,6 +319,18 @@ const weatherPresets={
  night:[5,0,0,0,0,1]
 }
 // One sky per departure. Switching scenes and rewinding keep this composition.
+// Coverage offset, copper warmth, violet tint and high silk strength.
+// The voyage seed is retained when changing scenes or opening the lens.
+const sunsetLooks=[
+ [-.016, .03,.38,1.04], // peach and lavender
+ [ .004, .95,.04, .79], // copper and gold
+ [-.026,-.26,.96, .95], // rose and violet
+ [ .021, .26,.32, .44], // broken cloud
+ [-.119, .16,.19, .32]  // open sky
+]
+function sunsetLook(seed){
+ return sunsetLooks[Math.min(4,Math.floor(seed*5))]
+}
 const skyPlan=new T.Vector4(0,0,0,0)
 // A single baked channel carries window spill across terrain and trees.
 const villageMap=R?new T.DataTexture(new Uint8Array(2048*2048),2048,2048,T.RedFormat):null
@@ -312,7 +349,7 @@ function bakeVillageLight(){
 }
 const weather={
  villageMap:{value:villageMap},
- skyPlan:{value:skyPlan},
+ skyPlan:{value:skyPlan},sunsetStyle:{value:new T.Vector4()},
  sheetLight:{value:0},aurora:{value:0},rainbow:{value:0},
  haze:{value:S.fog.color},density:{value:.000127},breeze:{value:.3},
  night:{value:0},rainfall:{value:0},dusk:{value:0},clouds:{value:.3},lightDir:{value:new V()},
@@ -401,7 +438,8 @@ function changeWeather(dt){
   wind*=.91+.09*cell
   cloud-=.055*(1-cell)
  }
- cloud+=evening*skyPlan.x*.065
+ const style=weather.sunsetStyle.value.fromArray(sunsetLook(skyPlan.z))
+ cloud+=evening*(skyPlan.x*.065+style.x)
  weather.night.value=night
  if(stars)stars.visible=night>.001
  if(homeHalos)homeHalos.visible=night>.001
@@ -428,6 +466,9 @@ function changeWeather(dt){
  S.fog.density=weather.density.value=opacity
  let storm=rain*.93+fog*.48
  horizon.setHex(0xc4e4ed).lerp(air.setHex(0x758995),storm).lerp(air.setHex(0xf6d6bc),fog*.55).lerp(air.setHex(0xc2a5a2),evening)
+ horizon.r+=evening*.036*style.y
+ horizon.g-=evening*.047*style.z
+ horizon.b+=evening*(.044*style.z-.055*style.y)
  S.fog.color.copy(horizon.lerp(air.setHex(0x254766),night))
  ambient.color.setHex(0xfff9ed).lerp(air.setHex(0xa6bdd0),storm).lerp(air.setHex(0xe4d8dc),evening)
  ambient.groundColor.setHex(0x9fbace).lerp(air.setHex(0x756d81),evening)
@@ -451,14 +492,15 @@ const lunarMap=R?new T.TextureLoader().load('data:image/jpeg;base64,'+$('moonMap
 // One fixed plane for both the diffuse Milky Way and its star clusters.
 const galacticPole=new V(.87,-.49,-.045).normalize()
 const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
- uniforms:{...weather,grain:{value:grain},lunarMap:{value:lunarMap},galacticPole:{value:galacticPole},meteors:{value:meteors},trails:{value:trails}},side:T.BackSide,depthWrite:false,
- vertexShader:`varying vec3 skyDir;
+ uniforms:{...weather,finderScale:{value:1},grain:{value:grain},lunarMap:{value:lunarMap},galacticPole:{value:galacticPole},meteors:{value:meteors},trails:{value:trails}},side:T.BackSide,depthWrite:false,
+ vertexShader:`varying vec3 skyDir;varying float lens;uniform float finderScale;
  void main(){
   skyDir=position;
+  lens=smoothstep(3.,13.,projectionMatrix[1][1]*finderScale);
   vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
   gl_Position=p.xyww;
  }`,
- fragmentShader:`varying vec3 skyDir;uniform sampler2D grain,lunarMap;uniform vec4 skyPlan;
+ fragmentShader:cloudField+`varying vec3 skyDir;varying float lens;uniform sampler2D grain,lunarMap;uniform vec4 skyPlan,sunsetStyle;
  uniform float rainfall,dusk,clouds,mistLevel,weatherTime,breeze,night,aurora,rainbow,sheetLight;
  uniform vec3 galacticPole;
  uniform vec4 meteors[4];uniform vec3 trails[4];
@@ -478,7 +520,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   vec2 drift=vec2(.00048,.00018)*weatherTime+vec2(.083,.071)*skyPlan.z;
   vec2 uv=sky*.009+cameraPosition.xz*.000003-drift;
   mat2 spin=mat2(.8,.6,-.6,.8);
-  vec2 warp=texture2D(grain,spin*uv*.64).gb-.5;
+  vec2 warp=texture2D(grain,spin*uv*.64+weatherTime*vec2(.000061,-.000085)).gb-.5;
   uv+=warp*.0024;
   vec2 mid=spin*uv*2.13;
   float bank=texture2D(grain,uv).r*.58+texture2D(grain,mid).g*.42;
@@ -489,7 +531,17 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   vec2 highUV=spin*uv*.73+drift*.39+.0016*warp;
   vec2 curlUV=spin*mid*2.12;
   float tower=texture2D(grain,highUV).r;
-  float billows=texture2D(grain,curlUV*2.8+.003*warp).g;
+  float billows=texture2D(grain,curlUV*2.8+.003*warp+weatherTime*vec2(-.00041,.00032)).g;
+  // Resolve wispy edges gradually with focal length, including reflections.
+  float lace=0.;
+  if(lens>.001){
+   vec2 detail=spin*curlUV*13.+warp*.023;
+   lace=lens*(.68*texture2D(grain,detail).b+.32*texture2D(grain,spin*detail*3.17).r-.5);
+   billows+=.55*lace;
+  }
+  // Project the moving shadow field back onto a low cloud deck.
+  vec2 deck=cameraPosition.xz+sky*max(130.,780.-cameraPosition.y);
+  float front=cloudCover(deck,weatherTime);
   float mass=bank*.58+curls*.19+tower*.16+billows*.07;
   float upSun=texture2D(grain,uv+.0016*sunUV).r*.58+
      texture2D(grain,mid+spin*sunUV*.0034).g*.42;
@@ -503,22 +555,22 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   if(alt>.015&&night<.999){
    for(int j=0;j<3;j++){
     float h=float(j)*.5;
-    vec2 level=uv+sky*(.00064*h)+h*vec2(.00052,-.00026)+.0017*warp;
+    vec2 level=uv+sky*(.00091*h)+h*vec2(.00052,-.00026)+.0017*warp;
     float lump=texture2D(grain,level).r;
     float edgeDetail=texture2D(grain,spin*level*4.34+.002*warp).g;
-    float field=.51*lump+.24*edgeDetail+.25*tower-.072*h*h;
+    float field=.54*lump+.18*edgeDetail+.28*tower-.13*(h-.34)*(h-.34)+.026*lace;
     float filled=smoothstep(.51,.66,field+.058*rainfall);
     towerDepth+=filled*(1.-towerDepth)*.68;
     sunDepth+=filled*smoothstep(.38,.73,texture2D(grain,level+sunUV*.0024).r)*.33;
    }
   }
   towerDepth*=smoothstep(.015,.17,alt);
-  mass+=towerDepth*.094;
+  mass+=towerDepth*.108+(.083+.052*rainfall)*(front-.5)+.035*lace;
   float threshold=.64-clouds*.39;
   float cover=smoothstep(threshold,threshold+.155,mass);
-  vec2 high=spin*sky*vec2(.004,.023+.005*skyPlan.y)-drift*.38;
+  vec2 high=spin*sky*vec2(.004,.023+.005*skyPlan.y)-drift*vec2(.24,-.46);
   float veil=texture2D(grain,high+warp*.002).g;
-  float wisps=smoothstep(.4,.85,veil*.64+.36*curls);
+  float wisps=smoothstep(.4,.85,veil*.64+.36*curls+.12*lace);
   vec2 edge=vec2(.0006,-.0011);
   float lit=texture2D(grain,uv+edge).r*.58+texture2D(grain,mid+spin*edge*2.13).g*.42;
   float contour=clamp(.53+1.85*(bank-lit)+.46*(curls-.5),0.,1.);
@@ -537,7 +589,20 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   color=mix(color,lining,cover);
   float disc=1.-smoothstep(.019,.0215,length(dir-lightDir));
   color+=vec3(1.,.93,.59)*disc*1.7*(1.-.75*cover)*(1.-rainfall);
-  color=mix(haze,color,smoothstep(.0,.108+.058*rainfall,alt)*(1.-.58*mistLevel));
+  float marine=min(1.,mistLevel);
+  color=mix(haze,color,smoothstep(.0,.108+.058*rainfall,alt)*(1.-marine*(.76-.43*smoothstep(.07,.44,alt))));
+  if(marine>.001){
+   float opening=(1.-front)*(1.-cover)*smoothstep(.11,.48,alt);
+   color=mix(color,vec3(.38,.63,.86),.52*opening*marine);
+   color=mix(color,haze*1.12,marine*.56*pow(facing,16.)*smoothstep(.0,.085,alt));
+  }
+  if(rainfall>.001){
+   float shelf=smoothstep(.05,.22,alt)*(1.-smoothstep(.29,.65,alt));
+   float depth=smoothstep(.34,.78,mass+.08*front);
+   color*=1.-rainfall*shelf*(.16+.31*front)*depth;
+   float gap=pow(facing,6.)*(1.-.79*front)*(1.-.73*depth);
+   color+=rainfall*vec3(.39,.42,.44)*gap*smoothstep(.01,.21,alt);
+  }
   if(dusk>.001){
    // Peach near the sun, rose on the opposite horizon, indigo overhead.
    // The second bank runs across the wind, leaving a gap at the disc.
@@ -549,28 +614,34 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    vec3 twilight=mix(horizon,vec3(.22,.213,.326),smoothstep(.04,.37,alt));
    twilight=mix(twilight,vec3(.042,.092,.214),smoothstep(.18,.69,alt));
    twilight+=vec3(1.,.40,.085)*(amber*.62+aureole*.69);
+   vec3 grade=vec3(.075,-.008,-.103)*sunsetStyle.y+vec3(.026,-.049,.086)*sunsetStyle.z;
+   twilight+=grade*(.36+.64*exp(-4.2*alt));
    vec2 band=sky*vec2(.0042,.0165)+vec2(alt*.007,.031*alt)-drift*.29;
    band.y+=.0026*warp.r+.0014*warp.g;
    vec2 stratus=texture2D(grain,band).rg;
    float silk=texture2D(grain,band*vec2(2.7,5.1)+.003*warp).b;
    float streak=smoothstep(.46,.74,.55*stratus.x+.21*silk+.24*curls);
-   float flame=smoothstep(.39,.77,.64*veil+.36*silk);
+   float flame=smoothstep(.39,.77,.64*veil+.36*silk+.11*lace);
    float back=exp(-4.2*alt);
-   twilight=mix(twilight,mix(vec3(.88,.237,.188),vec3(1.,.563,.23),amber),(.19*flame+.25*streak)*(.36+.64*back));
+   twilight=mix(twilight,mix(vec3(.88,.237,.188),vec3(1.,.563,.23),amber)+grade,(.19*flame+.25*streak)*(.36+.64*back)*sunsetStyle.w);
    float billow=.47*mass+.25*stratus.y+.19*bank+.09*silk;
    vec2 scud=texture2D(grain,band*vec2(5.6,8.9)+.004*warp).rb-.5;
    billow+=.067*scud.x+.028*scud.y+.041*(curls-.5);
-   float massed=smoothstep(.494,.611,billow+.052*towerDepth-.104*aureole);
+   float massed=smoothstep(.494,.611,billow+.065*towerDepth-.13*aureole+sunsetStyle.x+.024*lace);
    float edgeLight=4.*massed*(1.-massed);
    vec3 bankShade=mix(vec3(.172,.118,.16),vec3(.071,.082,.148),low);
    vec3 underside=mix(vec3(.56,.273,.207),vec3(1.,.46,.142),facing*facing);
    float warmth=clamp(.46*contour*contour+.42*back+.23*amber+.14*scud.y,0.,1.);
-   vec3 bankLight=mix(bankShade,underside,warmth);
+   bankShade+=vec3(.024,.007,.069)*sunsetStyle.z;
+   underside+=grade*.85;
+   float hollow=towerDepth*sunDepth;
+   vec3 bankLight=mix(bankShade,underside,clamp(warmth+.13*towerDepth-.38*hollow+.12*lace,0.,1.));
    bankLight+=vec3(.91,.37,.132)*edgeLight*(.105+.29*amber+.15*contour);
    bankLight*=.79+.47*relief-.14*shadow;
    bankLight+=towerDepth*(underside*.19*(1.-sunDepth)-bankLight*.27*sunDepth);
    bankLight+=underside*(.16+.21*amber)*edgeLight*relief;
-   twilight=mix(twilight,mix(bankShade,underside,.24+.39*relief),cotton*.35);
+   bankLight+=vec3(1.,.61,.24)*edgeLight*pow(facing,8.)*(.12+.26*relief)*(1.-sunDepth);
+   twilight=mix(twilight,mix(bankShade,underside,.24+.39*relief),cotton*.32*sunsetStyle.w);
    twilight=mix(twilight,bankLight,massed*.81);
    twilight+=vec3(.9,.43,.098)*aureole*(1.-.55*massed);
    float radius=length((dir-lightDir)*vec3(1.,1.08,1.));
@@ -595,7 +666,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float ray=texture2D(grain,vec2(angle*.014+.003*weatherTime,.31)).r;
    float shaft=smoothstep(.4,.78,ray)*smoothstep(.01,.095,radius)*(1.-smoothstep(.1,.53,radius));
    float flare=pow(max(0.,-(mat3(viewMatrix)*lightDir).z),32.);
-   float veil=(1.-rainfall)*(1.-night)*(.95-.68*cover)*smoothstep(.0,.085,alt);
+   float veil=mix(1.-.64*marine,.81*(1.-front),rainfall)*(1.-night)*(.95-.68*cover)*smoothstep(.0,.085,alt);
    color+=glow*veil*(.104*shaft+.14*flare*exp(-9.*radius));
   }
   if(rainbow>.001){
@@ -661,7 +732,8 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     vec2 rays=texture2D(grain,vec2(.27*u+.006*time,.23+.007*h)).rg;
     float veil=smoothstep(-.043,.014,h)*exp(-max(0.,h)*10.);
     vec3 tint=mix(vec3(.016,.41,.19),vec3(.235,.07,.39),smoothstep(.02,.19,h));
-    dark+=tint*aurora*smoothstep(0.,.79,-dir.z)*veil*(.19+.85*rays.r*rays.g+.2*sin(u*83.+time));
+    float folds=.5+.5*sin(142.*u+2.3*rays.g+time*.6);
+    dark+=tint*aurora*smoothstep(0.,.79,-dir.z)*veil*(.11+.72*rays.r*rays.g+.13*folds+.09*sin(u*83.+time));
    }
    // Diffuse harbour glow stays low over the settlements.
    vec2 coastDir=normalize(dir.xz+vec2(.00001));
@@ -673,9 +745,10 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    vec3 plane=normalize(vec3(sin(flight),.215+.043*cos(flight*4.),-cos(flight)));
    float signal=pow(max(0.,cos(4.1*weatherTime)),22.);
    dark+=vec3(1.,.21,.064)*(.07+.57*signal)*exp(-length(dir-plane)/max(.00041,pixel*.65));
-   float cirrus=smoothstep(.55,.73,.56*mass+.44*veil)+.18*cotton;
+   float cirrus=smoothstep(.53,.79,.37*mass+.43*veil+.2*wisps+.06*lace);
    float silver=4.*cirrus*(1.-cirrus)*exp(-5.4*r);
-   dark*=1.-.28*cirrus*smoothstep(.03,.16,r);
+   dark*=1.-.39*cirrus*smoothstep(.03,.16,r);
+   dark+=phaseGlow*vec3(.016,.025,.042)*wisps*cirrus*exp(-2.9*r)*smoothstep(.015,.17,alt);
    dark+=vec3(.42,.64,1.)*(.03*silver+.004*cirrus)*smoothstep(.026,.09,r)*smoothstep(.01,.12,alt);
    // Anchor lunar north to the sky, independent of orbit, zoom and roll.
    // Composite the opaque disc over stars and halo to retain contrast.
@@ -732,7 +805,7 @@ function nightStars(){
   const across=center.clone().cross(galacticPole)
   for(let j=0;j<22;j++){
    const b=random()*2*PI,r=spread*random()**.68
-   add(center.clone().addScaledVector(across,r*cos(b)).addScaledVector(galacticPole,r*sin(b)).normalize(),.67)
+   add(center.clone().addScaledVector(across,r*cos(b)).addScaledVector(galacticPole,r*sin(b)).normalize(),.59+.22*(1-r/spread))
   }
  }
  const g=new T.BufferGeometry()
@@ -849,19 +922,66 @@ if(R){
  canopy.magFilter=T.LinearFilter;canopy.minFilter=T.LinearMipmapLinearFilter
  canopy.generateMipmaps=canopy.needsUpdate=true
 }
-function shadeGround(a,c,h){
- let u=(a+h*.13)/16+2048,v=(c-h*.08)/16+2048,r=h*.023+.5
+function shadeGround(a,c,h,footprint=0){
+ let u=(a+h*.05)/16+2048,v=(c-h*.03)/16+2048,r=footprint||h*.02+.55
  for(let j=Math.floor(v-r);j<v+r;j++)for(let i=Math.floor(u-r);i<u+r;i++){
   let dark=1-((i+.5-u)**2+(j+.5-v)**2)/(r*r)
   if(dark>0){
    let k=j*shadeSize+i
-   shade[k]=max(shade[k],dark*195)
+   shade[k]=max(shade[k],dark*(footprint?154:184))
   }
  }
 }
+// Shared by the forest and the land so the base of a tree stays in
+// the same pocket of mist as the slope it grows on.
+const ridgeAirGLSL=`
+ float valleyAir(vec3 p,float range,float mist){
+  if(mist<.001)return 0.;
+  return mist*(1.-smoothstep(15.,172.,p.y))*smoothstep(160.,920.,range)
+   *(.59+.22*sin(p.x*.0028+p.z*.005)+.19*cos(p.z*.0039-p.x*.001));
+ }
+ vec3 ridgeAir(vec3 rgb,float range,float night,float valley){
+  float veil=smoothstep(850.,8400.,range)*(1.-night);
+  return mix(rgb,vec3(.22,.32,.42),veil*.19)+vec3(.12,.165,.19)*valley;
+ }
+`
 // Both rock batches use world-space mineral bands. Fade detail narrower
 // than a pixel and reuse the channels already sampled for mottling.
 const graniteGLSL=`
+ // Blend cliff faces at close range. The footprint also admits telephoto
+ // views without paying for three projections over distant islands.
+ vec3 stoneGrain(sampler2D source,vec3 p,vec2 uv,float scale){
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  float span=max(dot(dx,dx),dot(dy,dy));
+  vec3 singleFace=texture2D(source,uv*scale).rgb;
+  if(span>16.)return singleFace;
+  vec3 w=abs(normalize(cross(dx,dy)));
+  w*=w;w*=w;w/=max(.001,w.x+w.y+w.z);
+  vec3 q=p*(scale/256.);
+  mat2 r=mat2(.94,.34,-.34,.94);
+  float lod=max(0.,.5*log2(max(.00001,span*scale*scale)));
+  vec3 blended=textureLod(source,r*q.zy,lod).rgb*w.x+textureLod(source,r*q.xz,lod).rgb*w.y+textureLod(source,r*q.xy,lod).rgb*w.z;
+  return mix(blended,singleFace,smoothstep(5.,16.,span));
+ }
+ vec3 rockRelief(vec3 stone,vec3 p,vec3 chips,vec3 light,float rain){
+  vec3 dx=dFdx(p),dy=dFdy(p);
+  float span=max(dot(dx,dx),dot(dy,dy));
+  if(span>=16.)return stone;
+  vec3 n=normalize(cross(dx,dy));
+  float joint=dot(p,vec3(.059,.172,-.043))+.36*sin(p.x*.096+p.z*.035)+.1*chips.g;
+  float line=abs(sin(joint));
+  float fissure=1.-smoothstep(.018,.105+fwidth(joint),line);
+  float height=.135*chips.g+.06*chips.b-.34*fissure;
+  vec3 grad=cross(dy,n)*dFdx(height)+cross(n,dx)*dFdy(height);
+  vec3 rough=normalize(n-grad/max(.0001,length(cross(dx,dy))));
+  float lightShift=dot(rough-n,light);
+  float damp=max(rain*.76,1.-smoothstep(2.,8.,p.y+chips.b*2.));
+  float lichen=smoothstep(.56,.86,chips.r+.19*fissure)*smoothstep(6.,14.,p.y);
+  vec3 surface=mix(stone,vec3(.22,.244,.106),.33*lichen);
+  surface*=max(.19,1.-.48*fissure+.51*lightShift-.16*damp);
+  surface+=vec3(.12,.14,.16)*damp*pow(max(0.,dot(reflect(normalize(p-cameraPosition),rough),light)),14.);
+  return mix(stone,surface,1.-smoothstep(2.,16.,span));
+ }
  // Project the fine grain onto the dominant face to avoid smearing
  // vertical cliffs along the horizontal terrain UVs.
  vec2 stoneUV(vec3 p){
@@ -892,7 +1012,7 @@ const graniteGLSL=`
   float mica=smoothstep(.62,.88,chips.g);
   float quartz=smoothstep(.66,.88,chips.r);
   vec3 mineral=mix(vec3(.78,.87,.97),vec3(1.13,1.02,.93),smoothstep(.32,.72,warp));
-  return base*mineral*(1.-.4*mica*detail)+vec3(.16,.155,.146)*(vein+quartz*detail);
+  return base*mineral*(1.-.29*mica*detail)+vec3(.081,.077,.069)*(.54*vein+quartz*detail);
  }
 `
 const movingAir=R?airLayers():null
@@ -913,7 +1033,9 @@ ground.onBeforeCompile=shader=>{
  shader.uniforms.grain={value:grain}
  shader.uniforms.canopy={value:canopy};shader.uniforms.villageMap=weather.villageMap
  shader.uniforms.skyClock=weather.weatherTime;shader.uniforms.skyNight=weather.night;shader.uniforms.surfWind=weather.breeze;shader.uniforms.skyDusk=weather.dusk;shader.uniforms.skyLight=weather.lightDir
- shader.vertexShader='attribute float shoreType,village; varying float category,localGrass; varying vec3 site;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n site=position;category=shoreType;localGrass=village;')
+ shader.uniforms.skyRain=weather.rainfall;shader.uniforms.skyMist=weather.mistLevel
+ shader.vertexShader='attribute vec2 habitat; varying vec2 climate; attribute float shoreType,village; varying float category,localGrass; varying vec3 site;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n site=position;category=shoreType;localGrass=village;climate=habitat;')
+ shader.fragmentShader=ridgeAirGLSL+'uniform float skyRain,skyMist;varying vec2 climate;\n'+shader.fragmentShader
  shader.fragmentShader=cloudField+graniteGLSL+swashGLSL+'uniform float skyClock,skyNight,surfWind,skyDusk;uniform vec3 skyLight;uniform sampler2D grain,canopy,villageMap; varying float category,localGrass; varying vec3 site;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
  #include <color_fragment>
  vec2 uvRock=stoneUV(site);
@@ -922,14 +1044,15 @@ ground.onBeforeCompile=shader=>{
  float kind=category+.21*patchiness+.12*(rock-.5);
  float sand=smoothstep(.57,.84,kind);
  float gravel=smoothstep(.21,.54,kind);
- float strata=site.y*.61+dot(site.xz,vec2(.038,.016))+4.1*rock+patchiness*9.;
+ float strata=site.y*.36+dot(site.xz,vec2(.038,.016))+.57*rock+patchiness*2.;
  float seam=smoothstep(.53,.99,sin(strata))*(1.-smoothstep(.42,2.6,fwidth(strata)));
- vec3 chips=texture2D(grain,uvRock*3.6).rgb;
+ vec3 chips=stoneGrain(grain,site,uvRock,3.6);
  float fleck=chips.r;
  vec3 stone=mix(vec3(.052,.061,.062),vec3(.36,.31,.24),smoothstep(.24,.8,rock));
  stone=granite(stone,site,chips,rock)*(1.-.19*seam+.28*(fleck-.5));
  stone=mix(stone,vec3(.13,.15,.074),smoothstep(.57,.76,rock-.24*patchiness)*.42);
  stone=tideline(stone,site,chips,rock);
+ stone=rockRelief(stone,site,chips,skyLight,skyRain);
  vec3 shingle=mix(vec3(.105,.102,.09),vec3(.49,.45,.36),rock*.54+.46*fleck);
  vec3 beach=mix(vec3(.52,.38,.21),vec3(.94,.81,.55),.54*rock+.43*patchiness+.21+.06*sin(site.y*1.5+rock*4.));
  vec3 coastColor=mix(mix(stone,shingle,gravel),beach,sand);
@@ -960,7 +1083,8 @@ ground.onBeforeCompile=shader=>{
  grass=mix(grass,vec3(.32,.258,.085)*(.42+.88*rock+.34*chips.g),meadow*.77);
  // Moss hummocks, duff and exposed soil vary at a finer scale than
  // the canopy mask. Keep fine contrast out of the distant hills.
- float nearby=1.-smoothstep(300.,1150.,length(cameraPosition-site));
+ float rangeToEye=length(site-cameraPosition);
+ float nearby=1.-smoothstep(300.,1150.,rangeToEye);
  if(nearby>0.){
   vec3 tufts=texture2D(grain,site.xz*.0016+.002*floorNoise.rg).rgb;
   float soil=smoothstep(.48,.74,.55*tufts.r+.45*floorNoise.b+.16*canopyShade);
@@ -969,7 +1093,9 @@ ground.onBeforeCompile=shader=>{
   grass=mix(grass,vec3(.088,.151,.043)*(.48+.81*tufts.b),nearby*humps*.76*(1.-meadow));
   grass*=1.+nearby*(.51*(tufts.r-.5)+.45*(chips.g-.5));
  }
- grass*=1.-.53*canopyShade;
+ grass=mix(grass,vec3(.41,.319,.127)*(.42+.82*rock),climate.x*meadow*.76);
+ grass*=vec3(.84,.98,.95)+vec3(.31,.03,-.21)*climate.x;
+ grass*=1.-.36*canopyShade;
  float outcrop=smoothstep(.61,.84,.49*floorNoise.r+.35*rock+.84*(1.-slope)+.13*chips.b);
  grass=mix(grass,stone*(.72+.35*floorNoise.r),outcrop);
  float wrack=smoothstep(.51,.76,.58*floorNoise.g+.42*rock+.24*(chips.b-.5));
@@ -981,7 +1107,11 @@ ground.onBeforeCompile=shader=>{
  vec3 turf=vec3(.085,.165,.045)*(.4+rock)*(1.-texture2D(canopy,site.xz/65536.+.5).r);
  diffuseColor.rgb=mix(mix(coastColor,grass,moss),turf,verge);
  diffuseColor.rgb=mix(diffuseColor.rgb,turf*vec3(1.24,.99,.78),.86*localGrass*smoothstep(.55,.9,slope));
+ float valley=valleyAir(site,rangeToEye,skyMist);
+ diffuseColor.rgb*=1.-.35*climate.y-.19*canopyShade;
+ diffuseColor.rgb=ridgeAir(diffuseColor.rgb,rangeToEye,skyNight,valley);
  float sunPatch=1.-cloudCover(site.xz,skyClock);
+ diffuseColor.rgb+=vec3(.084,.041,.014)*sunPatch*skyDusk*max(0.,dot(facet,skyLight))*(1.-climate.y);
  diffuseColor.rgb*=1.-.33*(1.-skyNight)*(1.-sunPatch);
  diffuseColor.rgb+=vec3(.024,.051,.103)*skyNight*max(0.,dot(facet,skyLight))*(1.-canopyShade);
  if(skyNight>.001)diffuseColor.rgb+=skyNight*vec3(.41,.13,.029)*texture2D(villageMap,site.xz/65536.+.5).r;
@@ -1199,13 +1329,16 @@ function shoreAnchor([u,v]){
  return {u,v,y:(a[1]+b[1])/2,angle}
 }
 function trimScenery(){
+ updateTrunks()
+ const branchRange=930*min(1.82,max(1,C.projectionMatrix.elements[5]/2.1))
  const tideOffset=-1.6+1.6*cos(t*.012+tidePhase*1.5)
  const limit=2.85/(weather.density.value*cos(Math.atan(Math.tan(C.fov*PI/360)*Math.hypot(1,C.aspect))))
  for(let tile of sceneryTiles){
   if(tile.userData.spray&&weather.rainfall.value<.01){tile.visible=false;continue}
   if(tile.userData.tidal)tile.position.y=tideOffset
   const {center,radius}=tile.userData.worldBounds||tile.boundingSphere
-  tile.visible=(C.position.x-center.x)**2+(C.position.z-center.z)**2<(min(limit,tile.userData.range??Infinity)+radius)**2
+  const range=tile.userData.boughs?branchRange:tile.userData.range??Infinity
+  tile.visible=(C.position.x-center.x)**2+(C.position.z-center.z)**2<(min(limit,range)+radius)**2
  }
 }
 const groves=new Map()
@@ -1214,7 +1347,7 @@ if(R){
  const needles=new T.ShaderMaterial({
   uniforms:{...weather,atlas:{value:atlas}},side:T.DoubleSide,
   transparent:true,forceSinglePass:true,depthWrite:true,
-  vertexShader:cloudField+`uniform sampler2D villageMap;uniform float density,breeze,weatherTime,rainfall,dusk,night; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint;varying float mist,treeFade,layer;
+  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer;
   void main(){
    vec4 base=instanceMatrix[3];
    vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
@@ -1224,7 +1357,8 @@ if(R){
    float range=length(cameraPosition.xz-base.xz);
    layer=position.z;
    bool branch=layer>.5;
-   if(branch&&range>620.){
+   float apparentRange=range*clamp(2.1/projectionMatrix[1].y,.55,1.);
+   if(branch&&apparentRange>930.){
     gl_Position=vec4(2.,2.,2.,1.);return;
    }
    if(branch){
@@ -1234,10 +1368,11 @@ if(R){
    float crown=(instanceColor.x==2.||instanceColor.x==10.)?.53:.37;
    float level=branch?mix(crown,1.,uv.y):uv.y;
    vec3 world=base.xyz+right*position.x*instanceMatrix[0].x+axis*(level-.04)*instanceMatrix[1].y;
-   float gust=.69+.31*sin(dot(base.xz,vec2(.029,-.014))-weatherTime*1.19);
+   float gust=.62+.38*sin(dot(base.xz,vec2(.015,-.007))-weatherTime*1.19);
    float height=instanceMatrix[1].y;
    float flutter=sin(weatherTime*(1.66+35./(height+13.))+base.x*.033+base.z*.047);
-   world.xz+=gustDir*level*level*min(1.34,height*.024)*(.3+breeze*3.1)*gust*flutter;
+   float tip=branch?sin(weatherTime*3.2+base.z*.74+position.x*4.)*.19:0.;
+   world.xz+=gustDir*level*level*min(1.34,height*.024)*(.3+breeze*3.1)*gust*(flutter+tip);
    float side=fract(sin(base.x*.67+base.z)*782.4);
    float tile=instanceColor.x;
    tex=vec2((mix(uv.x,1.-uv.x,step(.5,side))+mod(tile,8.))*.125,
@@ -1262,12 +1397,15 @@ if(R){
    if(branch){
     // Suppress edge-on cards and avoid a second set of exposed trunks.
     float facing=abs(dot(right,vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x)));
-    treeFade=(1.-smoothstep(300.,620.,range))*smoothstep(.24,.65,facing);
+    treeFade=(1.-smoothstep(390.,930.,apparentRange))*smoothstep(.24,.65,facing);
    }
+   float valley=valleyAir(world,range,mistLevel);
+   air=ridgeAir(vec3(0.),range,night,valley);
+   tint*=1.-.19*smoothstep(850.,8400.,range)*(1.-night);
    mist=1.-exp(-d*d*density*density);
    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
-  fragmentShader:`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint;varying float mist,treeFade,layer;
+  fragmentShader:`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer;
   void main(){
    vec4 leaf=texture2D(atlas,tex);
    if(layer>.5&&leaf.r>leaf.g*.98)discard;
@@ -1278,7 +1416,7 @@ if(R){
    if(leaf.a<.28||treeFade<.001)discard;
    float coverage=.64+.36*smoothstep(.28,.66,leaf.a);
    vec3 foliage=leaf.rgb*tint/max(leaf.a,.65)*mix(vec3(1.),vec3(.88,.69,.55),dusk)*(1.-rainfall*.32)*mix(vec3(1.),vec3(.1,.17,.31),night);
-   gl_FragColor=mix(linearToOutputTexel(vec4(foliage,1.)),linearToOutputTexel(vec4(haze,1.)),mist);
+   gl_FragColor=mix(linearToOutputTexel(vec4(foliage+air,1.)),linearToOutputTexel(vec4(haze,1.)),mist);
    gl_FragColor.a=coverage*treeFade;
   }`
  })
@@ -1299,7 +1437,8 @@ if(R){
   const u=a+49*sin(c*.009+a*.005),v=c+41*cos(a*.012-c*.006)
   const clearing=sin(u*.014+v*.009)+cos(v*.014-u*.005)+.38*sin(a*.041-c*.024)
   const understory=tree[4],ridge=.65*sin(.036*a+.025*c)+.52*cos(.051*c-.042*a)
-  const gap=smooth(1.08,1.72,clearing+.38*ridge)
+  const dry=tree[6]
+  const gap=smooth(1.12,1.94,clearing+.38*ridge+1.24*(dry-.38))
   if(tree[1]>18&&tree[1]<136&&apronDistance(a,c)>24&&
      (gap>.25||understory||ridge>.82)&&!clears.has(cell(a,c,50))){
    // Reservoir sampling spreads a fixed plant budget over the entire tile
@@ -1404,33 +1543,37 @@ if(R){
  for(let i=0;i<verts.count;i++)verts.setZ(i,1)
  for(let group of groves.values()){
   let mesh=new T.InstancedMesh(plane,needles,group.length)
-  group.forEach(([a,b,c,h,young,planted],i)=>{
+  group.forEach(([a,b,c,h,young,planted,exposure=.35],i)=>{
    let grove=.5+.25*sin(a*.009+c*.014)+.25*cos(c*.021-a*.011)
    let stand=sin(a*.012+c*.007)+cos(c*.019-a*.004)+.46*sin(c*.034+a*.026)
    let coastal=b<110&&stand>-.65
-   let type=forestRand()<(coastal&&!young?.052:.003)?4+Math.floor(forestRand()*2):
+   let type=forestRand()<(coastal&&!young?.01+.14*exposure**2:.003)?4+Math.floor(forestRand()*2):
     forestRand()<(stand>1?.25:.032)?6+Math.floor(forestRand()*2):
     forestRand()<.62?Math.floor(forestRand()*4):(stand<0&&!young?2:1)
    // Different mixes on sheltered slopes and drier exposed bluffs.
-   const dry=coastal&&stand>.55,variant=Math.abs(sin(a*31.7+c*13.4)*7947%1)
+   const dry=exposure>.62,variant=Math.abs(sin(a*31.7+c*13.4)*7947%1)
+   if(dry&&variant>.57)type=variant>.94?13:10
+   if(exposure<.19&&variant>.66)type=variant>.82?9:1
    if(type<4&&variant<.42)type=8+(dry&&variant<.2?2:type)
    else if(type===4&&variant<.48)type=12
    else if(type===6&&dry&&variant<.62)type=13
    if(planted!==undefined)type=planted
-   let width=[.69,.58,.47,.77,1.03,1.08,.92,.79,.63,.65,1.03,.59,1.12,1.26][type]
+   let width=[.62,.56,.47,.67,1.03,1.08,.92,.79,.59,.62,.89,.59,1.12,1.26][type]
    h*=[1.14,1.04,1.52,.89,.73,.66,.91,.86,1.29,1.06,.79,1.18,.69,.82][type]*(.74+.56*grove)
-   if(young)width*=1.48
+   if(young)width*=1.23
+   h*=1.06-.36*exposure
    shadeGround(a,c,h)
    mesh.setMatrixAt(i,new T.Matrix4().makeScale(h*width*(.81+forestRand()*.5),h,1).setPosition(a,b,c))
-   mesh.setColorAt(i,new T.Color(type,.7+forestRand()*.58+grove*.26,.71+forestRand()*.49))
+   mesh.setColorAt(i,new T.Color(type,.79+forestRand()*.34+grove*.19+exposure*.22,.86+forestRand()*.29-.21*exposure))
   })
   mesh.computeBoundingSphere();mesh.boundingSphere.radius+=220;mesh.userData.range=22000;sceneryTiles.push(mesh);S.add(mesh)
   const branches=new T.InstancedMesh(fins,needles,0)
   branches.count=mesh.count
   branches.instanceMatrix=mesh.instanceMatrix;branches.instanceColor=mesh.instanceColor
-  branches.boundingSphere=mesh.boundingSphere;branches.userData.range=650
+  branches.boundingSphere=mesh.boundingSphere;branches.userData.boughs=true
   sceneryTiles.push(branches);S.add(branches)
   forestFloor(group)
+  registerTrunks(mesh)
   // Keep only a small sample of anchors for the bird routes.
   group.length=min(group.length,800)
  }
@@ -2099,7 +2242,9 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float ring=1.-smoothstep(0.,2.6+aa,abs(edge));
    c=mix(c,vec3(.83,1.,.94),ring*.38*min(1.,6./aa));
   }
-  c*=1.-.22*(1.-night)*cloudCover(p.xz,t);
+  float shadowCloud=cloudCover(p.xz,t);
+  c*=1.-.245*(1.-night)*shadowCloud;
+  c+=vec3(.029,.012,.004)*dusk*(1.-shadowCloud)*pow(max(0.,dot(normalize(p-cameraPosition),lightDir)),6.);
   // Let drifting banks vary the optical depth continuously across the sea.
   float optical=d*density*(1.+mistLevel*(.12+.26*warp.x+.14*warp.y));
   if(mistLevel>.01){
@@ -2158,6 +2303,17 @@ function buildShore(){
    if(deltaPort.contains(x,z)&&z> -24320||artSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2)
     ||poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<34**2))continue
    groups.get(id).push([pose,color])
+   // Small angular talus at the foot of broken bluffs. Share the existing
+   // rock batch and avoid consuming the shoreline placement RNG.
+   if(base>23&&k<.35&&sin(x*.13+z*.09)>.63){
+    for(let j=0;j<3;j++){
+     const side=(j-1)*4+sin(z+j),r=1.8+1.17*cos(x*1.53+j*2.4)
+     const reach=3.6+1.5*sin(z*.63+j)
+     const chip=new T.Matrix4().makeRotationY(angle+j*2.4)
+     chip.scale(new V(r*1.56,r*.72,r)).setPosition(x+nx*reach+side*nz,r*.27,z+nz*reach-side*nx)
+     groups.get(id).push([chip,color.clone().multiplyScalar(.68+.13*j)])
+    }
+   }
    if(depth>8&&(!ledge||base<h+1))surfRocks.push([x-nx*inset,z-nz*inset,depth*.93])
   }
  }
@@ -2169,17 +2325,20 @@ function buildShore(){
   shader.fragmentShader=graniteGLSL+swashGLSL+'uniform float surfClock,surfWind; varying vec3 rockSite; uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec2 uvStone=stoneUV(rockSite);
-   vec3 chips=texture2D(grain,uvStone*3.6).rgb;
+   vec3 chips=stoneGrain(grain,rockSite,uvStone,3.6);
    float mottling=texture2D(grain,uvStone*.26).g+chips.b*.56;
    diffuseColor.rgb=granite(diffuseColor.rgb,rockSite,chips,mottling*.64);
    diffuseColor.rgb=tideline(diffuseColor.rgb,rockSite,chips,mottling*.64);
+   diffuseColor.rgb=rockRelief(diffuseColor.rgb,rockSite,chips,rockLight,rockRain);
    float film=wetEdge(rockSite,surfClock,surfWind,chips.g);
    float gleam=pow(1.-min(1.,abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),normalize(vViewPosition)))),3.);
    diffuseColor.rgb=diffuseColor.rgb*(1.-.32*film)+vec3(.14,.19,.21)*film*gleam;
-   float phase=rockSite.y*.61+rockSite.x*.038+rockSite.z*.016+mottling*2.7;
+   float phase=rockSite.y*.36+rockSite.x*.038+rockSite.z*.016+mottling*.57;
    float line=sin(phase)*(1.-smoothstep(.42,2.6,fwidth(phase)));
-   diffuseColor.rgb*=(.32+.79*mottling)*(.52+.48*smoothstep(.2,5.,rockSite.y))*(1.-.28*smoothstep(.68,1.,line));
+   diffuseColor.rgb*=(.39+.73*mottling)*(.52+.48*smoothstep(.2,5.,rockSite.y))*(1.-.18*smoothstep(.68,1.,line));
   `)
+  shader.uniforms.rockLight=weather.lightDir;shader.uniforms.rockRain=weather.rainfall
+  shader.fragmentShader='uniform vec3 rockLight;uniform float rockRain;\n'+shader.fragmentShader
  }
  for(let group of groups.values()){
   let rocks=new T.InstancedMesh(rock,material,group.length)
@@ -2211,7 +2370,7 @@ function buildTideShelf(){
   shader.fragmentShader=graniteGLSL+'varying vec3 bed;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec2 uvBed=stoneUV(bed);
-   vec3 chips=texture2D(grain,uvBed*6.).rgb;
+   vec3 chips=stoneGrain(grain,bed,uvBed,6.);
    float patchiness=texture2D(grain,uvBed*.65).g;
    float seam=abs(sin(.82*(bed.x-bed.z)+.3*bed.y+patchiness));
    float crack=1.-smoothstep(.012,.055+fwidth(seam),seam);
@@ -2331,44 +2490,109 @@ function ferryKit(boat,deckGuests=[]){
   if(axis==='z')m.rotation.x=PI/2
   m.position.set(x,y,z);boat.add(m)
  }
- function car(x,z,paint,tall){
-  let y=15.15,h=tall?3.7:3,roof=tall?8.2:6.5
-  box(x,y+.03,z,6.9,.08,13.9,0x27353b)
-  for(let j of [-4.15,4.15])roundPart(x,y+1,j+z,1.02,6.25,rubber,'x')
-  box(x,y+1.85,z,6.14,2.13,13.1,paint)
-  box(x,y+h-.32,z,6.08,.81,12.7,paint)
-  // Taper the cabin and rake both windscreens.
-  let cabin=new T.BoxGeometry(5.65,2.04,roof+1.65)
-  let coords=cabin.attributes.position
-  for(let i=0;i<coords.count;i++){
-   if(coords.getY(i)<0)continue
-   let rear=coords.getZ(i)>0
-   coords.setX(i,coords.getX(i)*.89)
-   coords.setZ(i,coords.getZ(i)+(rear?(tall?-.56:-1.62):1.91))
+ // A sequence of clipped rectangular cross-sections gives the bodywork
+ // rounded shoulders and a continuous sill without a bevel on every seam.
+ function coachwork(x,z,paint,sections){
+  const points=[],indices=[]
+  for(const [y,w,a,b,cut] of sections){
+   const n=points.length/3
+   for(const [u,d] of [[-w+cut,a],[w-cut,a],[w,a+cut],[w,b-cut],[w-cut,b],[-w+cut,b],[-w,b-cut],[-w,a+cut]])points.push(u,y,d)
+   if(n)for(let j=0;j<8;j++){
+    const l=n+j,r=n+(j+1)%8
+    indices.push(l-8,l,r,r,r-8,l-8)
+   }
   }
-  cabin.computeVertexNormals()
-  let windows=new T.Mesh(cabin,new T.MeshLambertMaterial({color:0x203b50}))
-  windows.position.set(x,y+h+.91,z+.6);boat.add(windows)
-  box(x,y+h+2,z+(tall?1.26:.76),5.21,.37,roof-(tall?.68:1.73),paint)
-  for(let s of [-1,1]){
-   box(x+s*2.69,y+h+.9,z+.9,.36,2.05,.44,rubber)
-   box(x+s*2.32,y+2.1,z+6.61,1.27,.9,.27,0xe42115)
-   box(x+s*2.32,y+2.1,z-6.61,1.27,.74,.27,0xfff4c6)
-   box(x+s*3.08,y+h+.22,z-2,.8,.54,.82,paint)
+  const n=points.length/3-8
+  for(let i=1;i<7;i++)indices.push(n,n+i+1,n+i)
+  const g=new T.BufferGeometry().setIndex(indices)
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.computeVertexNormals()
+  const m=new T.Mesh(g,new T.MeshLambertMaterial({color:paint}))
+  m.position.set(x,15.15,z);boat.add(m)
+  return m
+ }
+ function car(x,z,paint,tall,variant){
+  const y=15.15,outer=variant!==undefined&&Math.abs(z)>73
+  variant??=Math.floor((z+200)/16)+Math.floor((x+12)/8)*3
+  const pickup=tall&&variant%4===0
+  const h=tall?3.38:2.82,top=h+(tall?2.18:1.9)
+  const back=pickup?1.28:tall?5.9:4.87,lip=back-(pickup?.21:tall?.68:1.69)
+  const front=tall?-4.54:-4.18,rake=front+(tall?1.58:1.92)
+  const chrome=0xbac7ca,trim=0x18212b
+  function part(u,v,d,w,k,l,c){return box(x+u,y+v,z+d,w,k,l,c)}
+  part(0,.03,0,6.85,.08,13.8,0x222e36)
+  // Only the outward faces of the hubs are visible between the lanes.
+  for(const d of [-4.15,4.15]){
+   if(!outer){
+    const tyre=new T.Mesh(new T.CylinderGeometry(1,1,6.29,8),new T.MeshLambertMaterial({color:0x121920}))
+    tyre.rotation.z=PI/2;tyre.position.set(x,y+1,z+d);boat.add(tyre);continue
+   }
+   roundPart(x,y+1,z+d,1.02,6.36,0x121920,'x')
+   for(const s of [-1,1]){
+    const hub=new T.Mesh(new T.CircleGeometry(.58,10),new T.MeshLambertMaterial({color:chrome}))
+    hub.rotation.y=s*PI/2;hub.position.set(x+s*3.2,y+1,z+d);boat.add(hub)
+   }
   }
-  if(tall){
-   for(let u of [-2.12,2.12])box(x+u,y+h+2.39,z+1.28,.23,.32,6.58,rubber)
-   for(let v of [-.82,3.36])box(x,y+h+2.52,z+v,4.43,.22,.24,steel)
-  }else if(paint===0x2364a1||paint===0x414e59){
-   box(x,y+h+2.21,z+.7,3.84,.085,3.05,0x213643)
+  coachwork(x,z,paint,[[.8,2.92,-6.42,6.4,.57],[1.44,3.09,-6.66,6.62,.43],
+   [h-.48,3.08,-6.54,6.58,.44],[h,2.91,-6.09,6.24,.51]])
+  const glasshouse=coachwork(x,z,tall?0x192b37:0x20384b,[[h-.04,2.87,front,back,.32],[top,2.5,rake,lip,.38]])
+  glasshouse.userData.lamp=7
+  coachwork(x,z,paint,[[top-.07,2.58,rake-.1,lip+.1,.31],[top+.18,2.38,rake+.23,lip-.08,.46]])
+  for(const s of [-1,1]){
+   const upright=pickup||tall&&variant%2===1
+   part(s*(upright?2.56:2.26),h-.84,6.57,upright?.69:1.36,upright?1.22:.57,.22,0x9c1521)
+   part(s*2.32,tall?2.29:2.09,-6.5,pickup?.99:1.28,tall?.78:.39,.33,0xfff3ce)
+   part(s*3.1,h+.16,front+1.38,.78,.38,.66,paint)
+   const pillar=part(s*2.69,h+(top-h)*.5,pickup?-.86:.6,.18,top-h,.29,trim)
+   pillar.rotation.z=s*.17
+   if(!outer)continue
+   for(const d of [-1,2.45])if(!pickup||d<0)part(s*3.07,h-.48,d,.12,.14,.68,chrome)
+   part(s*(upright?2.56:2.33),h-.76,6.704,upright?.45:1.05,upright?.77:.21,.07,0xff4433)
+   part(s*(upright?2.56:1.79),h-(upright?1.21:.94),6.708,upright?.52:.33,.21,.08,pearl)
+   part(s*2.29,1.14,6.57,.67,.16,.12,red)
+   part(s*2.21,1.38,-6.64,.54,.19,.12,tall?white:rubber)
+   if(tall)part(s*2.33,2.21,-6.69,1.13,.14,.09,trim)
+   // Painted rear pillars follow the slope of the hatch.
+   const post=part(s*2.54,(h+top)/2,(back+lip)/2-.16,.34,Math.hypot(top-h,back-lip),.43,paint)
+   post.rotation.x=Math.atan2(lip-back,top-h);post.rotation.z=s*.15
   }
-  box(x,y+1.45,z+6.61,1.74,.65,.22,white)
-  box(x,y+.94,z+6.61,5.8,.48,.24,rubber)
+  part(0,1.09,6.48,5.81,.49,.42,trim)
+  part(0,tall?2.01:1.56,-6.56,pickup?3.58:tall?3.16:3.63,tall?1.39:.67,.26,trim)
+  part(0,1.64,6.69,1.44,.52,.1,pearl)
+  if(outer){
+   part(0,1.67,6.76,1.05,.15,.05,0x527086)
+   if(tall){
+    for(const h of [1.88,2.24,2.6])part(0,h,-6.71,3.16,pickup?.18:.09,.08,chrome)
+    part(0,2.22,-6.78,.64,.43,.14,trim)
+   }else part(0,2.09,-6.57,3.32,.09,.23,chrome)
+   part(0,tall?2.23:2.09,tall?-6.85:-6.69,.33,.22,.08,steel)
+   part(0,1.39,-6.73,1.22,.43,.08,pearl)
+   part(0,h-.87,6.62,tall?1.33:3.23,.14,.13,trim)
+   part(0,h-.81,6.72,.49,.27,.1,chrome)
+   part(0,top-.04,lip+.12,1.54,.14,.08,0xac2022)
+   if(tall&&!pickup)part(-.4,h+.37,back-.04,2.14,.11,.13,trim).rotation.z=-.09
+  }
+  if(pickup){
+   part(0,h,3.78,5.22,.13,4.64,trim)
+   for(const s of [-1,1])part(s*2.67,h+.13,3.75,.4,.35,4.85,paint)
+   part(0,h+.13,6,5.5,.33,.39,paint)
+   for(let i=-2;i<=2;i++)part(i*.92,h+.09,3.7,.16,.09,4.12,0x37414a)
+  }else if(tall){
+   for(const s of [-1,1])part(s*2.02,top+.29,1.18,.19,.31,6.47,trim)
+   for(const d of [-.82,3.36])part(0,top+.46,d,4.39,.2,.22,steel)
+   if(variant%4===2){
+    coachwork(x,z,trim,[[top+.54,1.72,-3.41,5.78,.83],[top+1.26,1.88,-2.94,5.56,.86],[top+1.62,1.53,-1.68,4.96,.94]])
+    part(0,top+1,5.71,1.44,.13,.11,steel)
+   }
+  }else if(variant%3!==1)part(0,top+.19,.32,3.77,.06,2.98,0x213643)
  }
  function longLoad(x,z,kind){
   const rv=kind==='rv',trailer=kind==='boat',paint=rv?0xf4e8cc:0xc3452c
   function part(y,d,w,h,l,c,u=0){box(x+u,15.15+y,z+d,w,h,l,c)}
-  for(let d of trailer?[4,7]:rv?[-8,7]:[-9,5,8])roundPart(x,16.25,z+d,1.1,6.94,rubber,'x')
+  for(let d of trailer?[4,7]:rv?[-8,7]:[-9,5,8]){
+   roundPart(x,16.25,z+d,1.1,6.94,rubber,'x')
+   roundPart(x,16.25,z+d,.61,7.01,steel,'x')
+  }
   part(1.4,1,5.9,.7,22,steel)
   if(trailer){
    // The tow vehicle occupies the next car space forward.
@@ -2385,28 +2609,70 @@ function ferryKit(boat,deckGuests=[]){
    part(4.4,4.2,5.05,.18,13.6,0x7896a0)
    part(5.15,1,3.6,1.6,2.3,navy)
    part(6.6,.3,3.8,1.35,.35,0x83bbcd)
-   part(4,12.3,1.7,4,1.9,rubber)
+   // Tapered outboard, saddle and propeller under the transom.
+   part(3.54,12,.83,3.58,1.18,rubber)
+   coachwork(x,z,0x263947,[[4.09,.81,11.47,13.33,.32],[5.82,.98,11.13,13.42,.41],[6.25,.72,11.48,13.19,.42]])
+   part(5.32,13.45,1.17,.15,.09,pearl)
+   roundPart(x,17.32,z+12.55,.32,1.1,steel,'z')
+   box(x,17.32,z+13,.28,1.44,.18,steel).rotation.z=.84
+   part(1.41,12,6.64,.35,.55,rubber)
+   part(4.58,10.96,5.43,.34,.58,white)
    for(let side of [-1,1]){
     part(4.72,6,.28,.78,11,white,side*2.53)
     part(5,6.6,1.6,1.35,1.4,0xc87140,side*1.1)
+    part(5.77,7.14,1.51,.89,.36,0xf3d8aa,side*1.1)
+    part(5.9,.33,.16,2.98,.19,steel,side*1.91)
+    part(4.12,11.43,1.85,.2,.12,navy,side*1.85)
+    part(2.49,5.5,.66,.25,5.54,pearl,side*3.09)
+    box(x+side*2.06,18.21,z+11.69,.19,2.96,.18,0xce6625).rotation.z=-side*.39
    }
+   part(7.32,.33,4.02,.16,.21,steel)
   }else{
    part(3.1,-9,6.5,3.9,6.5,paint)
    part(6,-9,6.3,2.35,6.1,glass)
    part(7.4,-9,6.6,.62,6.6,paint)
    part(5.43,3,6.62,7.6,17.9,rv?paint:0x809399)
    part(9.36,3,6.8,.34,18.2,pearl)
+   part(3.28,-12.29,4.14,1.82,.18,rubber)
+   for(let k=0;k<3;k++)part(2.7+k*.52,-12.41,3.86,.14,.1,steel)
+   part(1.51,-12.34,6.64,.59,.41,steel)
+   part(6,-12.07,.18,2.31,.18,rubber)
+   part(1.46,12.22,6.74,.46,.57,rubber)
+   for(const s of [-1,1]){
+    part(3.22,-12.29,.96,.67,.2,white,s*2.62)
+    part(6.1,-11.99,.33,2.5,.3,paint,s*3)
+    part(5.72,-11.63,.38,1.23,.66,rubber,s*3.61)
+    part(5.58,-11.69,.76,.18,.22,steel,s*3.34)
+    part(8.78,12.05,.38,.23,.19,0xe1a039,s*2.77)
+   }
    if(rv){
     part(9.94,1,3.4,.82,4,white)
+    for(let d of [-.22,.47,1.16,1.85])part(10.37,d,2.52,.08,.32,steel)
+    part(9.72,7.8,2.57,.42,2.83,0x516373)
+    part(6.48,11.97,5.02,2.78,.15,rubber)
     part(6.48,12,4.7,2.45,.24,glass)
+    part(6.52,12.15,.12,2.42,.08,steel)
+    part(4.4,12,6.61,.67,.15,0x298787)
+    part(3.83,12,6.61,.21,.15,navy)
     roundPart(x,18.48,z+12.33,1.46,.88,rubber,'z')
+    roundPart(x,18.48,z+12.81,.83,.14,steel,'z')
+    roundPart(x,18.48,z+12.94,.36,.18,rubber,'z')
+    for(let u of [1.91,2.94])part(5.98,12.43,.12,7.4,.14,steel,u)
+    for(let j=0;j<8;j++)part(2.84+j*.92,12.44,1.07,.12,.15,steel,2.43)
     for(let side of [-1,1]){
      for(let d of [-2,5,9])part(6.7,d,.22,2.33,3.35,glass,side*3.32)
      part(4.4,3,.19,.7,17.8,0x298787,side*3.32)
     }
    }else{
     for(let d=-5;d<=11;d+=2)part(5.5,d,6.82,7.3,.23,0xaebabc)
-    for(let side of [-1,1])part(5.6,12.04,.2,6.9,.24,steel,side*1.47)
+    part(5.51,12,6.4,7.11,.17,0xc2cecd)
+    part(5.51,12.12,.12,7.14,.15,rubber)
+    for(let side of [-1,1]){
+     part(5.51,12.19,.14,6.88,.18,0x41515a,side*1.47)
+     part(3.51,12.33,.98,.17,.17,rubber,side*1.07)
+     for(const h of [3.01,5.54,8.05])part(h,12.19,.74,.27,.2,steel,side*2.88)
+     part(2.38,12.18,1.21,.24,.1,0xc82d23,side*.79)
+    }
    }
   }
   for(let side of [-1,1])part(2,12.09,1,.58,.36,red,side*2.49)
@@ -2922,7 +3188,7 @@ function loadDeck(indices){
    for(let row=0;row<13;row++){
     const load=manifest[row],i=row*4+index
     if(load){kit.longLoad(0,92-row*15.6,load);row++;continue}
-    kit.car(0,99-row*15.6+(i%3)*.57,cars[(i*5+row*2+Math.floor(i*i/17))%cars.length],i%3===1||manifest[row-2]==='boat')
+    kit.car(0,99-row*15.6+(i%3)*.57,cars[(i*5+row*2+Math.floor(i*i/17))%cars.length],i%3===1||manifest[row-2]==='boat',row+index)
    }
    laneCache.set(index,batchFerry(parts,false,true))
   }
@@ -3200,6 +3466,10 @@ shipPaint.onBeforeCompile=shader=>{
   // Pools of fluorescent light on the vehicle roofs and walking surface.
   float pool=.5+.5*cos(.392699*shipSite.z);
   outgoingLight+=diffuseColor.rgb*vec3(.92,.95,.87)*(.07+.52*night+.18*dusk)*(.27+.73*pool);
+  if(lamp>6.5){
+   float skyTint=smoothstep(.26,.93,normal.y+.19*normal.z);
+   outgoingLight+=mix(vec3(.005,.011,.018),vec3(.081,.146,.19),skyTint)*(.83-.57*night);
+  }
  }else if(lamp>3.5){
   float signal=lamp>4.5?.66+.34*sin(watchTime*2.7+shipSite.x*4.):1.;
   outgoingLight+=diffuseColor.rgb*signal*(.45+.91*night);
@@ -4882,6 +5152,7 @@ function cottages(){
    const angle=(added?forestRand():rand())*PI
    let pose=new T.Matrix4().makeRotationY(angle).scale(new V(scale,scale,scale)).setPosition(a,b,c)
    cameraBlock(a,c,-angle,43*scale,40*scale,b+(h+12)*scale)
+   shadeGround(a,c,0,1.85*scale)
    let key=Math.floor(a/3500)+','+Math.floor(c/3500)
    if(!blocks.has(key))blocks.set(key,[])
    blocks.get(key).push(pose)
@@ -10820,9 +11091,9 @@ const bronze=new T.ShaderMaterial({
  fragmentShader:`varying float gleam,depth;
  uniform float rainfall,wash,dusk,night;
  void main(){
-  vec3 metal=mix(vec3(.075,.24,.26),vec3(.67,.68,.43),gleam);
-  float alpha=.72*exp(-.045*depth)*(1.-.77*wash)*(1.-.24*dusk)*(1.-.54*rainfall);
-  gl_FragColor=vec4(metal*(1.-.25*dusk)*mix(vec3(1.),vec3(.16,.24,.37),night),alpha*(1.-.81*night));
+  vec3 metal=mix(vec3(.075,.20,.23),vec3(.39,.49,.39),gleam);
+  float alpha=.34*exp(-.065*depth)*(1.-.86*wash)*(1.-.32*dusk)*(1.-.54*rainfall);
+  gl_FragColor=vec4(metal*(1.-.25*dusk)*mix(vec3(1.),vec3(.16,.24,.37),night),alpha*(1.-.93*night));
  }`
 })
 function machinery(parent,geo,x,y,z){
@@ -12349,7 +12620,10 @@ function createPhotoLens({item,frame,restore,sprays}){
     R.getDrawingBufferSize(rainSize)
     rainFrame.value=2/(C.projectionMatrix.elements[5]*lens.uniforms.cropScale.value.y)
    }
-   renderScene(0,saving,target,dt)
+   // The live finder is a crop. Match its angular detail to the saved frame.
+   const finderScale=sky.material.uniforms.finderScale
+   finderScale.value=lens.uniforms.cropScale.value.y
+   try{renderScene(0,saving,target,dt)}finally{finderScale.value=1}
    const enabled=depthMode.getAttribute('aria-pressed')==='true'
    lens.uniforms.strength.value=enabled?1-.65*smooth(21,92,item.r):0
    const sunlight=max(0,C.getWorldDirection(new V()).dot(weather.lightDir.value))
