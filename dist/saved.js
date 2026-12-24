@@ -46,8 +46,7 @@ const voyageShelf=(()=>{
   parent.append(el);return el
  }
  function ledgerView(records){
-  const data=sailingStats(records),{trips,docked,routes,best}=data
-  const mark=n=>n==null?'—':n+' / 10'
+  const data=sailingStats(records),{trips,docked,routes}=data
   ledger.replaceChildren()
   past.disabled=!records.length
   if(!records.length){
@@ -56,23 +55,18 @@ const voyageShelf=(()=>{
   }
   if(trips.length)put(ledger,'p','Sailing since '+new Date(Math.min(...trips.map(r=>r.time))).toLocaleDateString(undefined,{month:'long',year:'numeric'}))
   const totals=put(ledger,'div','');totals.id='totals'
-  const minutes=Math.floor(data.seconds/60)
-  for(const [name,value] of [['Sailed',distanceText(data.metres)],['Voyages',trips.length],['At sea',minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':clockText(data.seconds)]]){
+  const minutes=Math.round(data.seconds/60)
+  for(const [name,value] of [['Sailed',Math.round(data.metres/1000)+' km'],['Voyages',trips.length],['At sea',minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min']]){
    put(put(totals,'b',value),'small',name)
   }
   const stat=(label,val)=>put(put(ledger,'div',label,'stat'),'b',val)
   put(ledger,'h3','Sailing record')
   stat('Successful crossings',docked.length)
-  stat('Perfect dockings',data.perfect)
   stat('Successful rescues',data.rescues??'—')
   stat('Photographs taken',data.photos)
-  stat('Wildlife species spotted',data.wildlife.size)
+  stat('Wildlife species spotted',data.wildlife.size+' / '+species.length)
   stat('Routes explored',routes.size+' / '+sailings.length*2)
-  put(ledger,'h3','Personal bests')
-  stat('Docking',mark(best(docked,'docking')))
-  stat('Safety',mark(best(docked,'safety')))
-  stat('Longest completed voyage',data.longest?distanceText(data.longest):'—')
-  put(ledger,'p','Saved in this browser · Practice excluded. Older voyages may lack safety, total and rescue records.')
+  put(ledger,'p','Based on voyages on this device.')
  }
  button.onclick=async()=>{
   showMenu(career);ledger.scrollTop=0;past.disabled=true;ledger.textContent='Opening log…'
