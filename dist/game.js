@@ -3267,6 +3267,7 @@ const photoAim={value:0},reaction={value:new V()},gesture={value:new T.Vector4()
 const greeting={value:new T.Vector3()}
 // The walker pauses to chat, strolls along the clear aft deck and
 // turns out to sea. The same offset drives the moving touch target.
+const arrivalGuests={value:0}
 const stroll={value:new T.Vector4()},walker=deckGuests[2]
 let walkTime=0,waveUntil=-1,braceUntil=-1
 function promenade(dt){
@@ -3320,6 +3321,7 @@ const passengerVertex=`
  attribute float stance;
  uniform vec3 reaction,greeting;uniform float photoAim;
  uniform vec4 gesture,stroll;
+ uniform float arrivalGuests;
  uniform float weatherTime,watchTime,rainfall;
  mat2 rotateDeck(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
  vec3 animateDeck(vec3 p){
@@ -3391,7 +3393,11 @@ const passengerVertex=`
   float chat=idle*smoothstep(.1,.82,sin(clock*.94))*(1.-apart);
   float side=sign(limb),joint=abs(limb);
   float walker=1.-step(.01,abs(person.x+2.));
-  float stride=walker*stroll.z;
+  // The two exposed side aisles lead inboard to the saloon doors.
+  float path=own*step(22.,abs(person.x))*step(32.,abs(person.y));
+  float progress=smoothstep(.34+.21*sin(seed),4.9,arrivalGuests)*path;
+  float walk=progress*min(9.,abs(person.y)-30.);
+  float stride=walker*stroll.z+sin(walk*2.1)*smoothstep(.0,.18,progress)*(1.-smoothstep(.82,1.,progress));
   float nod=.07*sin(clock*2.3)+.13*chat*sin(clock*4.4);
   if(joint==1.||joint==2.){
    float hand=step(0.,side);
@@ -3444,14 +3450,16 @@ const passengerVertex=`
   float aimDelta=photoAim-heading;
   heading+=atan(sin(aimDelta),cos(aimDelta))*look;
   heading=mix(heading,greeting.z,greet);
+  float towardDoor=person.y>0.?3.14159:0.;
+  heading+=atan(sin(towardDoor-heading),cos(towardDoor-heading))*smoothstep(.0,.12,progress);
   local.xz=rotateDeck(-heading)*local.xz;
   local.y+=abs(stride)*.18;
-  return local*abs(person.w)+vec3(person.x+walker*stroll.x,41.,person.y);
+  return local*abs(person.w)+vec3(person.x+walker*stroll.x,41.,person.y-sign(person.y)*walk);
  }
 `
 const shipPaint=new T.MeshLambertMaterial({vertexColors:true})
 shipPaint.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,weather,{watchTime:clothClock,grain:{value:grain},reaction,gesture,greeting,stroll,photoAim})
+ Object.assign(shader.uniforms,weather,{watchTime:clothClock,grain:{value:grain},reaction,gesture,greeting,stroll,photoAim,arrivalGuests})
  shader.vertexShader=passengerVertex+'attribute float saloon; varying vec3 shipSite; varying float lamp;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed=animateDeck(position);shipSite=position;lamp=saloon;')
  shader.fragmentShader='uniform sampler2D grain; uniform float watchTime; varying vec3 shipSite; uniform float dusk,rainfall,mistLevel,night; varying float lamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
  // A little nonslip grain on painted decks and shade under deck lips.
@@ -3947,7 +3955,23 @@ let stormMotion=0,heel=0
 let sceneHintTime=0
 let intro=0,rudder=0,throttle=0,helmHintTime=0,orbitHintTime=0
 let collision=null
-let arrivalView=null
+let arrivalView=null,dockStaff=null
+// Ease down from the overhead berth view, then round the beam to look
+// past the bow toward the channel astern. Keep the ship centred on phones.
+function arrivalOrbit(start){
+ const portrait=1-smooth(.5,1.5,C.aspect)
+ const settle=smooth(0,2.15,start.elapsed),sweep=smooth(.45,4.45,start.elapsed)
+ const arc=(inbound||sailing.fast?-1:1)*(.86+1.64*sweep)
+ const radius=312
+ const reach=radius*(1.1-.1*sweep)
+ const height=49+reach*(.26-.154*sweep)+(inbound||sailing.fast?53:0)
+ const fov=2*Math.atan(max(.345,137/(radius*C.aspect)))/rad
+ const a=arrival+arc
+ C.position.set(x-reach*sin(a),height,z+reach*cos(a)).lerp(start.position,1-settle)
+ C.lookAt(x,settle*(42+25*portrait),z)
+ C.fov=start.fov+(fov-start.fov)*settle
+ C.updateProjectionMatrix()
+}
 let brakeHeld=false,mission=true,leg=1,secured=false,holdTime=0,failed=false
 function reset(approach=false){
  stormMotion=heel=0
@@ -3978,7 +4002,7 @@ function newTrip(previous=null){
  // A docking retry starts a fresh scoring attempt within the same journey.
  const path=previous?previous.path.slice():[route[0]]
  if(previous)path.push([...route[goal-1],true])
- return {saveId:previous?.saveId,written:previous?.written,departure:previous?.departure??sceneKey,voyage:previous?.voyage??newVoyageMetrics(),metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,pass:null,
+ return {saveId:previous?.saveId,written:previous?.written,departure:previous?.departure??sceneKey,voyage:previous?.voyage??newVoyageMetrics(),metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,pass:null,incidents:[],
   photos:previous?.photos??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
@@ -4058,6 +4082,13 @@ function row(list,name,note,value,style=''){
  if(note){let small=document.createElement('small');small.textContent=note;dt.append(small)}
  list.append(dt,dd)
 }
+function reportRow(name,value,caption){
+ const line=document.createElement('div'),title=document.createElement('span')
+ const text=document.createElement('small'),score=document.createElement('b')
+ text.textContent=caption;score.textContent=value
+ title.append(name,text);line.append(title,score)
+ $('scores').append(line)
+}
 function captainReport(offset,error){
  let l=logbook,scores=$('scores'),late=l.budget?max(0,scoredSeconds(l)-l.budget):0
  let safety=max(0,10-contacts*3.5-l.closeCalls*.5)
@@ -4068,15 +4099,40 @@ function captainReport(offset,error){
  const mark=value=>Math.round(value)+' / 10'
  $('stamp').textContent=mark(grade)
  $('success').querySelector('h2').textContent=destinationName()
- $('success').querySelector('p').textContent=l.practice?'Docking practice · Lines secured':'From '+originName()+' · '+clockText(l.elapsed)
+ const scene=document.querySelector('#weatherMenu [data-scene="'+sceneKey+'"]').textContent.trim()
+ $('success').querySelector('p').textContent=l.practice?'Docking practice · Lines secured':
+  'From '+originName()+' · '+distanceText(l.metres)+' · '+clockText(l.elapsed)+' · '+scene
  scores.replaceChildren()
+ l.report={total:Math.round(grade),docking:Math.round(precision),perfect:precision===10,
+  safety:l.practice?null:Math.round(safety),punctuality:!l.practice&&l.budget?Math.round(onTime):null,
+  flawless:!l.practice&&safety===10&&precision===10&&!late,incidents:l.incidents,entry:l.entry,offset,error}
  if(!l.practice){
-  row(scores,'Safety',contacts+(contacts===1?' wildlife contact · ':' wildlife contacts · ')+l.closeCalls+(l.closeCalls===1?' close call':' close calls'),mark(safety))
-  if(l.budget)row(scores,'Punctuality','Target '+clockText(l.budget)+(late?' · '+late+'s late':' · On time')+(l.credit>=1?' · '+Math.floor(l.credit)+'s excused':''),mark(onTime))
+  reportRow('Safety',mark(safety),contacts+(contacts===1?' wildlife contact · ':' wildlife contacts · ')+l.closeCalls+(l.closeCalls===1?' close call':' close calls'))
+  if(l.budget){
+   const early=l.budget-scoredSeconds(l)
+   reportRow('Punctuality',mark(onTime),late?clockText(late)+' late':early?clockText(early)+' early':'On time')
+  }
  }
  l.docking=mark(precision)
- row(scores,'Docking',berthPosition(offset)+' · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry',l.docking)
+ reportRow('Docking',l.docking,berthPosition(offset)+' · '+abs(error).toFixed(1)+'° · '+(l.entry||0).toFixed(1)+' kn entry')
  $('notes').textContent=l.practice?'Practice scores count docking only.':l.sightings.size+(l.sightings.size===1?' sighting · ':' sightings · ')+l.photos.length+(l.photos.length===1?' photo':' photos')+(l.requests?' · '+l.helped+' of '+l.requests+' rescues':'')
+}
+function revealReport(){
+ $('landfall').hidden=true
+ $('success').hidden=false
+ $('success').scrollTop=0
+ if(arrivalView)arrivalView.elapsed=5
+ $('success').focus({preventScroll:true})
+}
+$('landfall').onclick=revealReport
+function beginArrival(){
+ const title=$('landfall')
+ $('msg').hidden=true
+ if(!R||reduceMotion.matches||logbook.practice){revealReport();return}
+ title.querySelector('strong').textContent=destinationName()
+ title.querySelector('em').textContent=inbound?'Vancouver Island':sailing.fast?'Lower Mainland':sailing.island
+ title.querySelector('b').textContent=distanceText(logbook.metres)+' · '+clockText(logbook.elapsed)
+ title.hidden=false;title.focus({preventScroll:true})
 }
 function record(name){
  let l=logbook
@@ -4809,21 +4865,41 @@ function showPointer(){
  if($('buoyNumber').textContent!==badge)$('buoyNumber').textContent=badge
  pointer.style.transform='translate3d('+px+'px,'+py+'px,0) translate(-50%,-50%)'
 }
+// Simulate neutral with the live engine and rudder response. The stop
+// zone tests the centre of the hull, while the stripe marks the bow.
+function neutralStop(X,Z,A,kn,helm,command,drift){
+ const step=1/30
+ for(let i=0;i<300&&kn>.001;i++){
+  kn=engineStep(kn,0,0,22,22,step).speed
+  helm+=(command-helm)*(1-Math.exp(-step*3))
+  A+=.48*helm*min(1,max(0,kn-.08)/12)*step
+  const push=travelRate*windKnots*.28*sin(windAngle-A)*smooth(1,10,kn)*smooth(110,590,berthFrame(X,Z).distance)
+  drift+=(push-drift)*(1-Math.exp(-step*1.75))
+  const d=kn*metresPerKnotSecond*step,slip=drift*step*smooth(.1,2,kn)
+  X+=sin(A)*d+cos(A)*slip;Z+=-cos(A)*d+sin(A)*slip
+ }
+ const {gap,offset}=berthFrame(X,Z)
+ const aligned=abs(offset)<=24&&abs(angleDiff(arrival-A))<=12*rad
+ return {X,Z,A,aligned,inside:aligned&&gap<=38&&gap>=-12,over:gap< -12}
+}
+const berthGuide=new T.Group(),stopPaint=new T.MeshBasicMaterial({fog:false})
+for(let j=-5;j<=5;j++)stripe(berthGuide,9*j,0,5.8,3.2,0,stopPaint)
+berthGuide.visible=false;S.add(berthGuide)
+let dockCue=null
+function stableCue(text,urgent,dt){
+ if(!text||urgent||!dockCue)dockCue={shown:text,pending:text,age:0}
+ if(text!==dockCue.pending){dockCue.pending=text;dockCue.age=0}
+ if((dockCue.age+=dt)>=.32)dockCue.shown=text
+ return dockCue.shown
+}
 function guidance(dt){
+ berthGuide.visible=false
+ const progress=mission?'Checkpoint '+min(leg,goal-1)+' / '+(goal-1):distanceText(logbook.metres)+' sailed'
+ if($('phase').textContent!==progress)$('phase').textContent=progress
  if(rescuing()&&guideRescue(dt)){berth.visible=false;return}
- const returning=$('voyage').classList.contains('rescue')
- if(returning){
-  $('voyage').classList.remove('rescue')
-  $('destination').textContent=destinationName().toUpperCase()
- }
+ $('incident').classList.remove('rescue')
  berth.visible=mission&&!secured
- if(!mission){
-  if(tick%12===0||returning){
-   $('phase').textContent=distanceText(logbook.metres)+' sailed'
-   $('orders').textContent=logbook.sightings.size+' spotted · '+logbook.photos.length+' photos'
-  }
-  return
- }
+ if(!mission)return
  let {gap,offset,distance}=berthFrame(x,z)
  let [u,v]=route[leg],remaining=Math.hypot(u-x,v-z)
  if(leg<goal&&remaining<=difficulty.radius){
@@ -4837,18 +4913,7 @@ function guidance(dt){
  let target=route[leg]
  let error=angleDiff(arrival-yaw)/rad
  let delta=angleDiff(course([x,z],target)-yaw)/rad
- let steering=abs(delta)<3?'Steady':(delta<0?'Left ':'Right ')+Math.round(abs(delta))+'°'
- let instruction=leg===goal?'Final approach':'Checkpoint '+leg+' / '+(goal-1)
- // The berth target is already a position for the ferry's centre.
- let stopDistance=Math.sqrt(pointGap2(offset,gap-13,24,25))
- let info=leg===goal?steering+' · '+distanceText(stopDistance):''
- let prompt=''
- if(sailing.fast&&z< -10500&&distance>2400)instruction='Open strait · '+leg+'/'+(goal-1)
- if(distance<700){
-  instruction='Line up with berth'
-  info=steering+' · '+distanceText(stopDistance)
-  prompt='Enter between the mint lines · Power limited'
- }
+ let instruction='',prompt=distance<700?'Align with berth':''
  const metrics=logbook.voyage
  if(leg===goal&&metrics.active&&!metrics.finished&&!secured&&!failed){
   if(distance>500)metrics.approaching=false
@@ -4857,48 +4922,57 @@ function guidance(dt){
    voyageEvent('docking-attempt')
   }
  }
- if(distance<420){
+ if(distance<420&&leg===goal){
   let lined=abs(offset)<=24&&abs(error)<=12
   let inside=gap<=38&&gap>=-12&&lined
   let stopped=abs(speed)<=1&&throttle===0
   if(!inside||!stopped)holdTime=0
+  const stop=R&&speed>0&&!secured?neutralStop(x,z,yaw,speed,rudder,steering,leeway):null
+  if(stop&&speed>.35&&abs(error)<60&&gap>0){
+   berthGuide.visible=true
+   berthGuide.position.set(stop.X+halfLength*sin(stop.A),3.5,stop.Z-halfLength*cos(stop.A))
+   berthGuide.rotation.y=-stop.A
+   stopPaint.color.setHex(stop.over?0xffad56:stop.inside?0x67f5c4:0xe7edf0)
+  }
   if(lined&&gap<135)delta=error
-  info=gap<88?'Approaching stop zone':distanceText(gap-38)+' to stop zone'
   if(gap<70&&!lined||gap< -12){
-   instruction='Back out to align';info='Set REV until clear'
+   instruction='Back out to align'
    prompt='Reverse, then line up with the berth'
   }else if(inside){
-   instruction='Set neutral · N';info='Zero power · ≤ 1 kn'
-   prompt='Tap N on the throttle to stop'
+   instruction='Select neutral'
+   prompt='Select neutral · Tap N'
    if(!throttle&&abs(speed)>1&&brake){
-    instruction='Slowing down';info=abs(speed).toFixed(1)+' kn · Target ≤ 1'
-    prompt='Leave power at zero'
+    instruction='Slowing down'
+    prompt='Hold neutral'
    }
    if(stopped){
     holdTime+=dt;instruction='Securing lines'
-    info=max(0,1.5-holdTime).toFixed(1)+' s remaining'
-    prompt='Keep power at zero'
+    prompt='Securing lines'
     if(holdTime>=1.5&&!secured){
      secured=true;speed=power=turn=0;releaseControls();setThrottle(0)
      voyageEvent('docked',{seconds:Math.round(logbook.elapsed)})
      mooringSound()
      captainReport(offset,error)
      voyageShelf.save()
-     $('success').hidden=false;$('msg').hidden=true
+     berthGuide.visible=false;beginArrival()
     }
    }
+  }else if(stop?.inside||stop?.over){
+   instruction=throttle?'Select neutral':'Hold neutral'
+   prompt=throttle?'Select neutral · Tap N':'Hold neutral'
   }else if(speed<0||abs(speed)<.25&&abs(power)<.001){
    instruction='Ease ahead'
    prompt='Slide toward FWD · Steer as you move'
   }else{
    if(abs(error)>12&&gap<125&&abs(offset)<=24)delta=error
-   instruction=abs(delta)<3?'Hold course':(delta<0?'Steer left ':'Steer right ')+Math.round(abs(delta))+'°'
-   prompt=lined?'Tap N when it lights up':'Center the bow in the mint lane'
+   prompt=speed>6.2||gap<150&&speed>3.2?'Reduce power':
+    lined?'Hold course':abs(delta)<3?'Align with berth':delta<0?'Steer left':'Steer right'
   }
  }else holdTime=0
- $('dockTip').textContent=prompt
+ prompt=stableCue(prompt,!prompt||instruction==='Select neutral'||instruction==='Hold neutral'||instruction==='Slowing down'||instruction==='Securing lines'||instruction==='Back out to align',dt)
+ $('dockAction').textContent=prompt
  $('dockTip').hidden=!prompt||secured
- $('lever').classList.toggle('ready',instruction==='Set neutral · N'&&!secured)
+ $('lever').classList.toggle('ready',instruction==='Select neutral'&&!secured)
  if(leg===goal&&distance<420&&!secured){
   let side=berthPosition(offset)
   let heading=abs(error)<1?'Aligned':Math.round(abs(error))+'° '+(error<0?'left':'right')
@@ -4906,8 +4980,7 @@ function guidance(dt){
   if($('trim').textContent!==trim)$('trim').textContent=trim
  }
  $('trim').hidden=leg!==goal||distance>=420||secured
- if(secured){$('schedule').hidden=true;$('incident').hidden=true;speed=power=turn=0;instruction='Moored';info=destinationName()}
- $('phase').textContent=instruction;$('orders').textContent=info
+ if(secured){$('schedule').hidden=true;$('incident').hidden=true;speed=power=turn=0}
 }
 let bounds=coast.map(p=>{let X=p.map(a=>a[0]),Z=p.map(a=>a[1]);return [min(...X),min(...Z),max(...X),max(...Z)]})
 // Index the original edges by northing. A horizontal ray only needs edges
@@ -8168,14 +8241,14 @@ function guideRescue(dt){
   tell('3 people rescued · '+(mission?'Route restored':'All aboard'),3.5)
   return false
  }
- $('voyage').classList.add('rescue')
- $('destination').textContent='DISTRESS CALL'
- $('phase').textContent='Rescue crew'
+ $('incident').classList.add('rescue')
+ $('dockTip').hidden=true
  const turn=abs(delta)<3?'Ahead':(delta<0?'Left ':'Right ')+Math.round(abs(delta))+'°'
- $('orders').textContent=near?'Alongside':turn+' · '+(gap<50?'Move closer':distanceText(gap))
+ const bearing=near?'Alongside':turn+' · '+(gap<50?'Move closer':distanceText(gap))
  $('incident').hidden=false
- $('incident').textContent=incident.transfer?'Taking aboard · '+Math.floor(incident.transfer/1.5*100)+'%':
+ const action=incident.transfer?'Taking aboard · '+Math.floor(incident.transfer/1.5*100)+'%':
   near?'Slow to 3 kn':gap<95?'Ease closer · ≤ 3 kn':'Approach the sailboat'
+ $('incident').textContent='Rescue · '+bearing+'\n'+action
  return true
 }
 function hazard(kind,body,length,width){
@@ -8457,20 +8530,31 @@ function overlapShip(X,Z,A,ship){
 }
 // Warnings predict future traffic. Score actual clearance, grouping a pod
 // or a resurfacing animal until there have been five clear sailing seconds.
-function scorePass(l,gap,knots,contact=false){
+function scorePass(l,gap,knots,contact=false,ship=null){
  if(!l.usedThrottle||l.practice||!mission)return
  if(l.pass&&l.elapsed-l.pass.last>=5)l.pass=null
  if(gap>=80)return
  if(l.pass)l.pass.last=l.elapsed
  if(contact){
-  if(l.pass?.counted)l.closeCalls--
+  if(l.pass?.counted){
+   l.closeCalls--
+   // Rewind snapshots keep their own copy of the event list.
+   l.incidents.pop();l.pendingPass=null
+  }
   l.pass={last:l.elapsed,counted:false}
  }else if(!l.pass&&gap<40&&abs(knots)>5){
   l.closeCalls++
+  const event={time:l.elapsed,name:passName(ship),contact:false}
+  l.incidents.push(event);l.pendingPass=event
   l.pass={last:l.elapsed,counted:true}
  }
 }
+function passName(ship){
+ const kind=ship?.kind||'Vessel'
+ return kind[0].toUpperCase()+kind.slice(1)
+}
 function checkTraffic(X,Z,A){
+ let nearest=null
  let best=Infinity,clearance=Infinity
  highlight=null
  for(let ship of encounters()){
@@ -8488,7 +8572,7 @@ function checkTraffic(X,Z,A){
    }
   }
   // The pod initiates this approach. Actual contacts still count.
-  if(!ship.ride)clearance=min(clearance,gap)
+  if(!ship.ride&&gap<clearance){clearance=gap;nearest=ship}
   let d=max(0,gap)
   // Allow roughly half a second of travel for sampling and helm response.
   let margin=max(35,abs(speed)*4.6)
@@ -8504,6 +8588,7 @@ function checkTraffic(X,Z,A){
    scorePass(logbook,gap,speed,true)
    if(t>=incidentUntil){
     contacts++;incidentUntil=t+3
+    if(!logbook.practice&&mission)logbook.incidents.push({time:logbook.elapsed,name:passName(ship),contact:true})
     voyageEvent('wildlife-contact',{species:ship.kind})
     tell('Wildlife contact · Give more room',3)
    }
@@ -8512,7 +8597,7 @@ function checkTraffic(X,Z,A){
    return true
   }
  }
- scorePass(logbook,clearance,speed)
+ scorePass(logbook,clearance,speed,false,nearest)
  return false
 }
 const coastScenes=[]
@@ -10061,6 +10146,9 @@ $('chart').onkeydown=e=>{
  }
 }
 function restart(approach=false,rewinding=false){
+ $('milestone').hidden=$('landfall').hidden=$('handling').hidden=$('ceilingMark').hidden=true
+ berthGuide.visible=false;dockCue=null
+ arrivalGuests.value=0
  orbitGuard.fraction=1
  $('impactWarning').hidden=true;forecastAt=0;shoreSince=null
  flareCamera?.end()
@@ -10115,9 +10203,10 @@ $('finishRoam').onclick=()=>{
  $('success').querySelector('h2').textContent='Roam Around'
  $('success').querySelector('p').textContent='From Swartz Bay · '+clockText(l.elapsed)
  scores.replaceChildren()
- row(scores,'Distance sailed','',distanceText(l.metres))
- row(scores,'Sightings','',l.sightings.size)
- row(scores,'Photos','',l.photos.length)
+ for(const [name,value] of [['Distance sailed',distanceText(l.metres)],['Sightings',l.sightings.size],['Photos',l.photos.length]]){
+  const line=document.createElement('div'),number=document.createElement('b')
+  line.className='roamStat';number.textContent=value;line.append(name,number);scores.append(line)
+ }
  $('notes').textContent=l.helped?('Crew rescued · '+(3*l.helped)+' people brought aboard'):'Open the journal to revisit your sightings and save photos.'
  voyageShelf.save()
  $('success').hidden=false;$('msg').hidden=true;$('incident').hidden=true
@@ -10412,7 +10501,7 @@ let dockingTail=0
 function mooringSound(){
  if(!sound||muted||audio.state!=='running')return
  sound.coast.dock()
- dockingTail=setTimeout(()=>{dockingTail=0;syncSound()},4200)
+ dockingTail=setTimeout(()=>{dockingTail=0;syncSound()},5400)
 }
 function syncSound(){
  if(!audio)return
@@ -10486,6 +10575,7 @@ addEventListener('pointerdown',e=>{
  if(flareCamera?.active){e.stopImmediatePropagation();flareCamera.skip()}
 },true)
 onkeydown=e=>{
+ if(secured){if(e.key==='Escape'&&!$('landfall').hidden)revealReport();return}
  if(flareCamera?.active){if(e.key==='Escape'||e.code==='Space')flareCamera.skip();return}
  if(photoOrbit){
   if(photoOrbit.reviewing)return
@@ -10564,6 +10654,26 @@ helm.onlostpointercapture=helm.onpointerup=helm.onpointercancel=e=>{
 }
 // The handle position is requested throttle. Its number and light show
 // applied power, including the harbour governor and the engine ramp.
+function handlingFeedback(limit,cruise,distance){
+ const tag=$('handling'),mark=$('ceilingMark'),l=logbook
+ mark.hidden=secured||failed||limit>=cruise
+ if(!mark.hidden)mark.style.top=(60-60*limit/cruise)+'%'
+ const hazard=!$('impactWarning').hidden||highlight?.danger
+ if(secured||failed||hazard||t>=l.noticeEnd)tag.hidden=true
+ const capped=throttle>limit/cruise+.01
+ if(!capped)l.limitShown=false
+ if(!tag.hidden||hazard||secured||failed||!$('msg').hidden)return
+ if(!$('dockTip').hidden&&distance<420)return
+ if(l.pendingPass&&l.elapsed-l.pendingPass.time>15)l.pendingPass=null
+ if(l.pendingPass&&(!l.pass||l.elapsed-l.pass.last>1.5)){
+  tag.textContent='Close call · '+l.pendingPass.name
+  l.pendingPass=null
+ }else if(capped&&!l.limitShown){
+  tag.textContent=distance<700?'Harbour speed limit':rescuing()?'Rescue speed limit':'Narrow passage speed limit'
+  l.limitShown=true
+ }else return
+ tag.hidden=false;l.noticeEnd=t+2.1
+}
 function updateInstruments(applied,distance){
  const pct=Math.round(applied*100),track=$('powerTrack')
  if($('th').textContent!==pct+'%'){
@@ -10683,6 +10793,7 @@ function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  collision={age:0,fore,side,cx,cz,strength,drops,ship,velocity:speed,
   other:ship?.body.position.clone(),attitude:boat.rotation.clone()}
  failed=true;keys={};power=turn=rudder=0;highlight=null
+ $('handling').hidden=true;berthGuide.visible=false
  voyageEvent('collision',{cause:ship?.kind||reason,seconds:Math.round(logbook.elapsed)})
  if(!swimming&&!muted)sound?.strike(!!ship||reason==='Pier collision',strength)
  $('impact').textContent=ship?({Kayak:'Kayak collision',Log:'Struck a floating log'}[ship.kind]||ship.kind+' collision'):reason
@@ -10957,7 +11068,7 @@ function frame(now){
  if(flareCamera?.active){flareCamera.step(dt);return}
  if(opening&&audio?.state==='running'&&!muted)sound.harbourSound()
  if(opening&&R){
-  if(routeScreen.open||$('savedList').open)return
+  if(routeScreen.open||$('savedList').open||$('career').open)return
   t+=dt
   changeWeather(dt)
   water.material.uniforms.t.value=t
@@ -10970,7 +11081,14 @@ function frame(now){
  }
  if(photoOrbit){if(photoOrbit.reviewing)photoOrbit.clip?.step(dt);else advancePhotoOrbit(dt);return}
  if((shutterBusy||menuOpen()||failed||pause||!$('panel').hidden)&&tick)return
- if(!intro&&!secured)adaptResolution(dt*1000)
+ if(secured){
+  // Hold the signed-off track and report fixed while the harbour stays alive.
+  t+=dt
+  if(R){changeWeather(dt);moveTraffic(dt);reactOnDeck(dt);water.material.uniforms.t.value=t;renderScene(dt)}
+  if(sound&&audio.state==='running'&&!muted){sound.update();sound.harbourSound()}
+  return
+ }
+ if(!intro)adaptResolution(dt*1000)
  t+=dt
  if(R)changeWeather(dt)
  if(notice>0&&(notice-=dt)<=0)$('msg').hidden=true
@@ -10985,13 +11103,12 @@ function frame(now){
   let step=dt/(target ? .18 : .9)
   steering+=max(-step,min(step,target-steering))
  }
- if(secured)steering=0
  let steer=steering
  drawWheel(steer)
  updateControlHints(dt)
  // Gentle corrections around centre, with full authority at the end stops.
  steer*=.68+.32*steer*steer
- let gas=secured?0:throttle
+ let gas=throttle
  let rangeToDock=mission?berthFrame(x,z).distance:Infinity
  let strait=sailing.fast?smooth(10500,12800,-z)*smooth(2400,4800,inbound?Math.hypot(x-route[0][0],z-route[0][1]):rangeToDock):0
  let cruise=22+14*strait
@@ -11046,6 +11163,7 @@ function frame(now){
  trackTrip(dt)
  guidance(dt)
  impactWarning(cruise,limit)
+ handlingFeedback(limit,cruise,rangeToDock)
  if(!secured&&logbook.usedThrottle)voyageShelf.sample()
  // Keep visual motion separate from navigation and collision geometry.
  const underway=smooth(0,6,abs(speed))
@@ -12885,17 +13003,31 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }
  if(secured&&!shooting){
   berth.visible=false
-  if(!arrivalView)arrivalView={position:C.position.clone(),rotation:C.quaternion.clone(),fov:C.fov,elapsed:matchMedia('(prefers-reduced-motion: reduce)').matches?2:0}
+  if(!arrivalView)arrivalView={position:C.position.clone(),rotation:C.quaternion.clone(),fov:C.fov,elapsed:reduceMotion.matches?5:0}
   const start=arrivalView
   start.elapsed+=dt
-  const blend=smooth(0,1.35,start.elapsed),a=(mission?arrival:yaw)+.68
-  const reach=410+180*(1-smooth(.45,1.1,C.aspect))
-  C.position.set(x-reach*sin(a),reach*.41,z+reach*cos(a))
-  C.lookAt(x,40,z)
-  C.position.lerp(start.position,1-blend)
-  C.quaternion.slerp(start.rotation,1-blend)
-  C.fov=start.fov+(48-start.fov)*blend;C.updateProjectionMatrix()
+  if(!$('landfall').hidden&&start.elapsed>=5)revealReport()
+  arrivalGuests.value=mission&&!reduceMotion.matches?min(start.elapsed,5):0
+  if(mission&&!logbook.practice)arrivalOrbit(start)
+  else{
+   const blend=smooth(0,1.35,start.elapsed),a=(mission?arrival:yaw)+.68
+   const reach=410+180*(1-smooth(.45,1.1,C.aspect))
+   C.position.set(x-reach*sin(a),reach*.41,z+reach*cos(a)).lerp(start.position,1-blend)
+   C.lookAt(x,40,z)
+   C.quaternion.slerp(start.rotation,1-blend)
+   C.fov=start.fov+(48-start.fov)*blend;C.updateProjectionMatrix()
+  }
  }
+ if(!shooting&&mission&&leg===goal){
+  if(!dockStaff){
+   dockStaff=crewRig([[-30,14.65,-146,.25,navy,0xff7625,0xbf8057,yellow,'watch'],
+    [30,14.65,-140,-.25,navy,0xff9921,0x915634,white,'strap']])
+   S.add(dockStaff)
+  }
+  dockStaff.position.set(berth.position.x,0,berth.position.z);dockStaff.rotation.y=-arrival
+  dockStaff.visible=berthFrame(x,z).distance<700
+  if(dockStaff.visible)dockStaff.userData.pose(t,0,0,secured?(arrivalView?.elapsed??5):10)
+ }else if(dockStaff)dockStaff.visible=false
  if(!opening&&!shooting&&!photoOrbit&&(mode===0||mode===2)){
   const range=C.position.distanceTo(cameraPivot.set(x,42,z))
   C.getWorldDirection(cameraAim).multiplyScalar(range).add(C.position)

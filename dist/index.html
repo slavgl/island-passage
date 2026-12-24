@@ -29,7 +29,6 @@
 #voyage[hidden],#success[hidden]{display:none}
 #voyage small{color:#bfe5df;letter-spacing:1px}
 #phase{font-weight:650;font-size:16px;margin:2px 0}
-#orders{font-weight:500;color:#ffdfa3}
 
 #success{width:min(90vw,370px);padding:22px}
 #success h2{margin:0 0 8px}
@@ -60,8 +59,6 @@ main:has(#loss:not([hidden])) .lookout,main:has(#panel:not([hidden])) #dockTip,m
 #targetPointer.rescue :is(.markerDisk,.markerPin){stroke:#ffac83}
 #targetPointer.rescue circle[r="16"]{fill:#933d27;stroke:#ffb38b}
 #targetPointer.rescue #buoyNumber{font:800 13px system-ui;transform:translateY(-2px);fill:white}
-#voyage.rescue{background:#30252ae8;border-color:#f6ac85}
-#voyage.rescue small{color:#ffbb94}
 #buoyNumber{font:700 20px Georgia,serif}
 #edgeCue{display:none;position:absolute;width:14px;top:calc(41% - 12px)}
 #targetPointer[data-edge=left] #edgeCue{display:block;right:calc(100% + 2px);transform:scaleX(-1)}
@@ -247,7 +244,10 @@ body:has(#departures[open]) main>:not(header){visibility:hidden}
  50%{box-shadow:0 2px 9px #07192340,0 0 0 4px #ffda902b}
 }
 @keyframes warningPulse{50%{transform:scale(1.13)}}
-#incident{color:#ffe3a3;max-width:175px;font-size:12px;margin-top:4px}
+#incident{position:absolute;top:35%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:80vw;padding:8px 12px;border-radius:4px;font-size:13px;text-align:center;white-space:pre-line;background:#092a3be0;color:#ffe3a3;pointer-events:none}
+#incident.rescue{background:#49221fde;border:1px solid #ffa67d95;color:#fff0df}
+main:has(:is(#panel,#loss,#impactWarning):not([hidden])) :is(#incident,#handling){display:none}
+main:has(#incident:not([hidden])) #handling{display:none}
 #success,#journal{border-radius:4px;background:#082e3bf9;border:1px solid #8fb5b2;box-shadow:inset 0 0 0 4px #082e3b,inset 0 0 0 5px #ffffff21,0 8px 24px #02111b66}
 #success .ticket{border-bottom:1px dashed #b6c9bc7a;padding-bottom:12px;margin-bottom:13px}
 .ticket small{color:#92c8c5;line-height:1.55;letter-spacing:2px;text-align:left}
@@ -684,6 +684,54 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 
 .seaChart{position:relative;display:block;width:100%;margin:4px auto 10px}
 .seaChart #map,#tripMap{display:block;width:100%;height:auto;margin:0;border:1px solid #a0b392}
+#career{width:min(94vw,400px);max-height:93dvh;overflow:auto;touch-action:pan-y;padding:20px 22px 18px;color:#fdf6dd;border:1px solid #94b9b9;border-radius:4px;background:#072c39f7;box-shadow:inset 0 0 0 5px #082e3b,inset 0 0 0 6px #f2e9c32e;text-align:left}
+#career *{touch-action:pan-y}
+#career[open]{display:flex;flex-direction:column;overflow:hidden}
+#career .topline,#pastTrips{flex-shrink:0}
+#ledger{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#ledger::-webkit-scrollbar{width:3px}
+#ledger::-webkit-scrollbar-thumb{background:#8cb4b6}
+#career .topline{margin-bottom:0}
+#career #pastTrips span{font:22px/1 Georgia}
+@media(max-height:480px){#career[open]{display:block;overflow-y:auto}#ledger{overflow:visible}}
+#career h2{font:normal 32px Georgia;margin:4px 0;color:#ffe2a7}
+#ledger p,#ledger small{font:12px/1.45 system-ui;color:#b7d6d7;margin:6px 0}
+#ledger h3{font:700 11px system-ui;text-transform:uppercase;letter-spacing:1.7px;color:#eac88a;margin:16px 0 6px}
+#totals{display:grid;grid-template-columns:repeat(3,1fr);padding:13px 0;text-align:center;background:#103f49;border-block:1px solid #b1d5cd44;margin:14px 0}
+#totals b{font:normal clamp(16px,4.5vw,21px) Georgia;color:#ffefcd;white-space:nowrap}
+#totals b+b{border-left:1px solid #aac9c544}
+#totals small{display:block;margin:4px 0 0}
+#ledger .stat,#pastTrips{display:flex;justify-content:space-between;align-items:center;gap:5px;font:14px/1.45 system-ui;padding:4px 0}
+#ledger .stat b{color:#ace8d9;font:600 14px monospace}
+#pastTrips{width:100%;background:#ffdd9d;border-radius:3px;color:#082e3b;justify-content:center;gap:12px;font:700 18px Georgia;padding:12px;margin-top:14px}
+#pastTrips:disabled{opacity:.54}
+#success #scores{display:block}
+#success #scores>div{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 0;border-top:1px solid #ffffff24}
+#handling[hidden],#landfall[hidden],#ceilingMark[hidden]{display:none!important}
+#scores span{flex:1;font:600 15px system-ui}
+#scores b{font:600 15px monospace;color:#b4ede0}
+#milestone[hidden]{display:none}
+#landfall:focus{outline:none;border-radius:0;box-shadow:none}
+#landfall:active{filter:none}
+#success:focus{outline:none}
+#scores small{display:block;font:12px/1.45 system-ui;letter-spacing:0;color:#b8d1d6}
+#milestone{color:#ffe1a3;border-block:1px dashed #d7cca949;font:italic 16px Georgia;padding:9px 0}
+#success:not([hidden]) #scores>div{animation-name:reportIn;animation-duration:.4s;animation-fill-mode:both}
+#scores>div:nth-child(2){animation-delay:.09s}
+#scores>div:nth-child(3){animation-delay:.18s}
+@keyframes reportIn{from{opacity:0;translate:0 4px}}
+main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
+#landfall{position:fixed;inset:0;width:100%;height:100%;background:linear-gradient(#02151fdd,transparent 49%,#04172344);border:0;padding:0;color:#fff6d9;text-shadow:0 2px 8px #051526;z-index:90;pointer-events:auto;cursor:pointer}
+#landfall span{position:absolute;left:0;right:0;top:11%;text-align:center;animation:arrivalTitle 5s both}
+#landfall small{letter-spacing:4px;font:600 12px system-ui;color:#ffe7b8}
+#landfall strong{display:block;font:normal clamp(29px,8vw,48px) Georgia;margin:8px 0 4px}
+#landfall em{font:italic 19px Georgia}
+#landfall b{display:block;font:14px monospace;margin-top:14px}
+@keyframes arrivalTitle{0%,16%,100%{opacity:0}32%,88%{opacity:1}}
+#handling{position:absolute;top:33%;left:50%;translate:-50% 0;white-space:nowrap;padding:8px 13px;background:#172d35d4;color:#ffda91;border-left:3px solid;border-radius:3px;font:600 14px system-ui;pointer-events:none;animation:feedback 2.1s both}
+@keyframes feedback{0%,100%{opacity:0}12%,83%{opacity:1}}
+#ceilingMark{position:absolute;left:15px;width:20px;height:3px;background:#ffce7c;box-shadow:0 1px 2px #031823;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#success:not([hidden]) #scores>div,#handling{animation:none}}
 </style>
 <div id=loadingHarbour role=status>
 <svg viewBox="0 0 440 228" aria-hidden="true" fill="none">
@@ -722,7 +770,7 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 </svg>
 <span>Loading the harbour<i aria-hidden="true">.</i><i aria-hidden="true">.</i><i aria-hidden="true">.</i></span></div>
 <canvas id=sea></canvas><main class=harbour><div id=welcomeActions>
-<button id=newGame>New Game</button><button hidden id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Past Voyages</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
+<button id=newGame>New Game</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></svg>Captain’s Log</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
 <p id=byline>Built with <svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px" role="img" aria-label="love"><path fill="#ff454f" d="M12 22C10 20.2 1 14.4 1 8A5.9 5.9 0 0 1 12 5A5.9 5.9 0 0 1 23 8C23 14.4 14 20.2 12 22Z"/></svg> by Slavik Permyakov</p><div id=targetPointer hidden aria-hidden="true">
 <svg viewBox="0 0 44 54" width="100%" height="100%">
  <path class="markerPin" d="M22 52 14 41a20 20 0 1 1 16 0Z" fill="#092e42" stroke="#f7dc9e" stroke-width="2"/>
@@ -744,7 +792,8 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
  <path d="M3 58q8-5 17-1t16 0 16 0 17-1M12 64q5-2 11 0t13 0 13 0 11 0" fill="none" stroke="#93d1cb" stroke-width="2.8" stroke-linecap="round"/>
 </svg>
 <div><h1>Island Passage</h1><small>Southern Gulf Islands</small></div></header>
-<div id=voyage><div><small id=destination>FULFORD HARBOUR</small><div id=phase>Swartz Bay</div><div id=orders></div><div id=trim hidden></div><div id=schedule title="Scored time / target"></div><div hidden id=impactWarning role="status"><svg aria-hidden="true" viewBox="0 0 20 18"><path fill="currentColor" d="M8.5 1.6a1.7 1.7 0 0 1 3 0L19 15a1.6 1.6 0 0 1-1.5 2.4h-15A1.6 1.6 0 0 1 1 15Z"/><path stroke="#30251b" stroke-width="2" stroke-linecap="round" d="M10 6v4m0 3.5v.1"/></svg><span></span></div><div hidden id=incident></div></div></div>
+<div id=voyage><div><small id=destination>FULFORD HARBOUR</small><div id=phase></div><div id=schedule title="Scored time / target"></div><div hidden id=impactWarning role="status"><svg aria-hidden="true" viewBox="0 0 20 18"><path fill="currentColor" d="M8.5 1.6a1.7 1.7 0 0 1 3 0L19 15a1.6 1.6 0 0 1-1.5 2.4h-15A1.6 1.6 0 0 1 1 15Z"/><path stroke="#30251b" stroke-width="2" stroke-linecap="round" d="M10 6v4m0 3.5v.1"/></svg><span></span></div></div></div>
+<div hidden id=incident role=status></div>
 <aside><canvas id=chart role=button tabindex=0 width=360 height=360 aria-label="Open map"></canvas>
 <div class="tools">
 <button id=photoJournal aria-label="Photo Journal" title="Photo Journal" aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg></button>
@@ -804,9 +853,9 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 <div id="startHint" class="controlHint" hidden>Slide the throttle up to start<span class="shortcuts"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> for power<br><kbd>Space</kbd> for neutral</span></div>
 <div id="speedReadout" title="Speed in knots"><span id="spd">0.0</span> kn</div>
 <div id="lever" role="slider" tabindex="0" aria-label="Throttle" aria-orientation="vertical" aria-valuemin="-45" aria-valuemax="100" aria-valuenow="0">
-<div id="rail"><span>FWD</span><span id="neutral">N</span><span>REV</span><i id="powerTrack"></i><i id="handle"><span id=th>0%</span></i></div></div>
+<div id="rail"><span>FWD</span><span id="neutral">N</span><span>REV</span><i id="powerTrack"></i><i id=ceilingMark hidden></i><i id="handle"><span id=th>0%</span></i></div></div>
 </footer>
-<div id=dockTip hidden></div>
+<div id=dockTip hidden><div id=dockAction></div><div id=trim hidden></div></div>
 <section hidden id=loss role="alertdialog" aria-labelledby="impact" aria-describedby="lesson">
  <figure><canvas id=incidentFrame width=1050 height=600 aria-label="Collision photographed from above the water"></canvas>
  <figcaption><strong id=lostRoute></strong><time id=lostTime></time></figcaption></figure>
@@ -817,7 +866,9 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
   <div class=lossActions><button id=rewind>Rewind 10s</button><button id=sailAgain>Start Over</button><button id=practice>Retry approach</button></div>
  </article>
 </section>
-<section hidden id=success><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><dl id=scores></dl><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
+<div hidden id=handling role=status></div>
+<button hidden id=landfall aria-label="Skip arrival and open Captain’s Report"><span><small>ARRIVED AT</small><strong></strong><em></em><b></b></span></button>
+<section hidden id=success tabindex=-1 aria-label="Captain’s Report"><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><div id=scores></div><div id=milestone hidden></div><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
 <section hidden id=panel aria-label="Southern Gulf Islands map">
 <div>Southern Gulf Islands<button id=closemap aria-label="Close map">×</button></div>
 <div class="seaChart"><canvas id=map width=1000 height=1000 aria-label="Voyage chart"></canvas></div></section></main>
@@ -872,6 +923,12 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 <div id="shareNotice" role="status"></div>
 <h2 id="printName"></h2><p id="caption"></p>
 <div class="bottomline"><button id="prevShot" aria-label="Previous photo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Previous</button><button id="nextShot" aria-label="Next photo">Next<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5 7 7-7 7M21 12H3"/></svg></button><button id="anotherShot" hidden>Take another shot</button><button id="resume">Continue sailing</button></div>
+</dialog>
+<dialog id=career aria-labelledby=careerTitle>
+<div class=topline><small>ISLAND PASSAGE</small><button id=closeCareer aria-label="Close captain’s log">×</button></div>
+<h2 id=careerTitle>Captain’s Log</h2>
+<div id=ledger aria-live=polite></div>
+<button id=pastTrips aria-haspopup=dialog><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Past Voyages <span aria-hidden=true>›</span></button>
 </dialog>
 <dialog id=savedList aria-labelledby=savedTitle>
 <div class=topline><small>ISLAND PASSAGE</small><button id=closeSaved aria-label="Close past voyages">×</button></div>

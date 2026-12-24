@@ -1,0 +1,66 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),vm=require('node:vm')
+const game=fs.readFileSync(require.resolve('../dist/game.js'),'utf8')
+const saved=fs.readFileSync(require.resolve('../dist/saved.js'),'utf8')
+const section=(from,to)=>game.slice(game.indexOf(from),game.indexOf(to,game.indexOf(from)))
+const ctx={species:['Whale','Dolphins'],mission:true,goal:0,route:[[0,0]],arrival:0,
+ travelRate:.7,windKnots:0,windAngle:0,metresPerKnotSecond:6.482,rad:Math.PI/180}
+vm.runInNewContext('const {sin,cos,max,min,abs}=Math;const angleDiff=a=>Math.atan2(sin(a),cos(a));'+
+ section('const smooth=','\n')+'\n'+saved.slice(0,saved.indexOf('const voyageShelf='))+
+ section('function scorePass(','function checkTraffic(')+section('function berthFrame(','// Each pier')+
+ section('function engineStep(','// Forecast hull')+section('function neutralStop(','const berthGuide='),ctx)
+const trip={id:1,route:'Otter Bay',inbound:true,level:'standard',mission:true,state:'Docked',metres:14000,elapsed:270,docking:'10 / 10',photoCount:3,sightings:new Map([['Whale',22],['Lighthouse',28]])}
+test('older voyages supply docking and route data without invented scores',()=>{
+ const a=ctx.sailingStats([trip,{...trip,practice:true}])
+ assert.equal(a.best(a.docked,'safety'),null)
+ assert.equal(a.rescues,null)
+ assert.equal(a.perfect,1)
+ assert.equal(a.best(a.docked,'docking'),10)
+ assert.equal(a.routes.size,1)
+ assert.equal(a.metres,14000)
+})
+test('roaming and unfinished voyages add distance, but only completed crossings unlock directions',()=>{
+ const a=ctx.sailingStats([trip,{...trip,state:'In progress',inbound:false},
+  {...trip,mission:false,state:'Finished',metres:16000,rescues:1,report:{safety:9}}])
+ assert.equal(a.routes.size,1)
+ assert.equal(a.photos,9)
+ assert.equal(a.wildlife.size,1)
+ assert.equal(a.longest,16000)
+ assert.equal(a.metres,44000)
+ assert.equal(a.rescues,1)
+})
+test('milestones exclude the current autosave and compare like-for-like scores',()=>{
+ const before={...trip,id:2,report:{total:7}}
+ const current={...trip,report:{total:8}}
+ assert.match(ctx.recognition(current,[trip],10),/First successful/)
+ assert.match(ctx.recognition(current,[trip,before],10),/Personal best/)
+ assert.equal(ctx.recognition({...current,inbound:false},[before],10),'')
+ assert.equal(ctx.recognition({...current,practice:true},[],10),'')
+})
+test('a continuous pass is recorded once, and contact replaces the near miss',()=>{
+ const l={usedThrottle:true,incidents:[],closeCalls:0,elapsed:5}
+ const score=()=>ctx.scorePass(l,23,8,false,{kind:'Sailboat'})
+ score();l.elapsed++;score()
+ assert.equal(l.incidents.length,1)
+ assert.equal(l.incidents[0].name,'Sailboat')
+ ctx.scorePass(l,-1,7,true)
+ assert.equal(l.incidents.length,0)
+ assert.equal(l.pendingPass,null)
+ l.elapsed+=6;score()
+ assert.equal(l.closeCalls,1)
+})
+test('neutral forecast follows engine braking and uses the berth centre for eligibility',()=>{
+ for(const speed of [1,2.5,6,11]){
+  let z=200,kn=speed
+  while(kn>0){
+   kn=ctx.engineStep(kn,0,0,22,22,1/60).speed
+   z-=kn*ctx.metresPerKnotSecond/60
+  }
+  assert.ok(Math.abs(ctx.neutralStop(0,200,0,speed,0,0,0).Z-z)<1)
+ }
+ assert.ok(ctx.neutralStop(0,42,0,2.5,0,0,0).inside)
+ assert.ok(!ctx.neutralStop(25,42,0,2.5,0,0,0).inside)
+ assert.ok(ctx.neutralStop(0,5,0,6,0,0,0).over)
+ assert.ok(ctx.neutralStop(0,200,0,6,1,1,0).X>0)
+})

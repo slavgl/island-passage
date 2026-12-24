@@ -88,21 +88,25 @@ Standard is the default. Relaxed gives wider checkpoints and spaces sightings fa
 
 The terminal is a stylized interpretation of the [BC Ferries site map](https://www.bcferries.com/web_image/h76/hd8/9038399078430.pdf) and [aerial photographs](https://marinas.com/view/ferry/87b79_Swartz_Bay_Ferry_Sidney_BC_Canada). Berth assignments, vehicle queues and other vessels are simulated.
 
-At each destination the simulator limits engine power to a 6-knot target within 700 m, then 2.5 knots inside 165 m. The ferry still coasts. Use the docking inset inside 420 m. Centre the ferry in the mint box and follow the heading correction. Tap N when it lights up or press Space to select neutral. Lines secure automatically after 1.5 seconds at zero power and at most 1 knot, within 24 m of the centreline, 12 degrees of the berth heading and 38 m of the stopping point. Hitting the pier above 1 knot ends the voyage.
+At each destination the simulator limits engine power to a 6-knot target within 700 m, then 2.5 knots inside 165 m. The ferry still coasts. The gold tick on the throttle shows the power ceiling. In the overhead view inside 420 m, a dashed line marks where the bow is estimated to stop if you shift to neutral now and hold the current helm. White means short of the target or misaligned, mint means inside the zone and amber means overshooting. Centre the ferry in the mint box and follow the heading correction. Tap N when it lights up or press Space to select neutral. Lines secure automatically after 1.5 seconds at zero power and at most 1 knot, within 24 m of the centreline, 12 degrees of the berth heading and 38 m of the stopping point. Hitting the pier above 1 knot ends the voyage.
 
 The terminals, berth positions, steering cues, limits and docking tolerances are game approximations. The shoreline profile, beach locations and vegetation are procedural. The original GSHHS coastline polygons still determine land collisions.
 
-## Past Voyages
+## Captain’s Log and Past Voyages
 
-After the first save, **Past Voyages** appears below New Game. The game keeps all voyages, photos and route tracks in this browser’s IndexedDB while storage permits. The welcome screen checks for a saved trip before appearing. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
+Open **Captain’s Log** below New Game for distance, time, photography, wildlife and crossing records. The routes explored count treats each direction separately. Roaming and unfinished trips count towards time, distance and photos. Only docked sailings count towards route completion. Practice is excluded. Older trips retain their original docking marks but may lack safety, rescue and overall results.
+
+Select **Past Voyages** inside the log to open a journal, make a postcard or replay a route. The game keeps all voyages, photos and route tracks in this browser’s IndexedDB while storage permits. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
 
 Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
 
-The voyage card warns of predicted contact within ten seconds. It shows the first hazard and the estimated time remaining, turning red at three seconds. The estimate assumes the current rudder, throttle, speed limit and drift continue. Other boats may yield and wildlife may dive or change course.
+The voyage card warns of predicted contact within ten seconds. It shows the first hazard and the estimated time remaining, with an urgent warning at five seconds. The estimate assumes the current rudder, throttle, speed limit and drift continue. Other boats may yield and wildlife may dive or change course.
 
 After a collision, **Rewind 10s** restores the earlier position, clock and navigation progress while keeping photos and sightings. Rewind is available on the collision screen during the current sailing. If you leave, the journal keeps your photos and sightings. Docking or finishing Roam Around updates the entry.
 
 ## Crossing report and Photo Journal
+
+After docking, the camera orbits the ferry and looks back down the approach channel. Tap anywhere to skip this five-second view. Reduced motion and docking practice go straight to the report. The report highlights at most one milestone per crossing. A brief close-call notice waits for immediate danger to clear. Rewinding restores both the incident list and the score.
 
 Open a photo and use Previous or Next to browse the journal. Play runs the live viewfinder animation at the captured framing. Browsers with canvas video recording save a silent loop for the journal while the print is open (six seconds for most subjects, ten for orcas and thirteen for whales). Closing early shortens the recording, and closing immediately can leave just the still. Earlier journal entries retain their original quality. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
 
