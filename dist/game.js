@@ -6936,8 +6936,12 @@ function smallCraft(sail,race=-1,distress=false){
  tier(12.76,.29,5.21,-5,9,trim)
  for(let side of [-1,1]){
   for(let z of [-5.5,0,5,9.5])tube([side*5.6,8.4,z],[side*4.77,12,z-Math.sign(z)*.83],.24,white)
-  for(let z of [-5,3,11])tube([side*9.55,3.16,z],[side*9.86,3.16,z],.72,navy,9)
-  if(sail)for(let z of [1,14])tube([side*9.45,2.2,z],[side*9.69,6.8,z],.69,rail)
+  // Leave the midships lettering clear on both sides, even at oblique angles.
+  for(const z of [-5,10]){
+   const beam=z<0?8.36:8.78
+   tube([side*(beam-.25),3.16,z],[side*(beam+.22),3.16,z],.72,navy,12)
+  }
+  if(sail)for(const [z,beam] of [[-9,8.65],[14,9.14]])tube([side*beam,2.5,z],[side*(beam+.24),6.8,z],.69,rail)
   tier(6.12,1.3,1.55,16,21,white,0,side*5)
  }
  tube([0,8.4,-5.6],[0,12,-4.77],.22,white)
@@ -7261,7 +7265,7 @@ function craftWake(kind,tug,length,width){
 // belongs to the hull and follows it even when it changes lanes.
 const nameBoards={
  'Cruise ship':[32,12,-75,45,7],'Container ship':[34,12,-70,44,7],
- 'Sailboat':[9.64,3.04,1,12,2.18],'Motorboat':[9.64,3.04,4.4,10,2.18],
+ 'Sailboat':[9.64,3.04,2.5,11.6,2.18],'Motorboat':[9.64,3.04,2.5,11.6,2.18],
  'Superyacht':[16.01,3.85,-10,26,2.95],'Fishing boat':[12.1,4.65,-5.5,11.25,2.5],
  'Tug and log boom':[12.14,15,-131,21,3.5],'Vintage schooner':[10.18,5.4,49.32,15,2.6]
 }
@@ -7277,10 +7281,23 @@ function nameCraft(ship){
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=64
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
   const mat=new T.MeshLambertMaterial({map,alphaTest:.35})
-  const geometry=new T.PlaneGeometry(width,height)
+  const small=ship.kind==='Sailboat'||ship.kind==='Motorboat'
+  const geometry=new T.PlaneGeometry(width,height,small?14:1)
   ship.plates=ship.kind==='Vintage schooner'?[0]:[-1,1]
   ship.plates=ship.plates.map(side=>{
-   const plate=new T.Mesh(geometry,mat)
+   const face=small&&side<0?geometry.clone():geometry
+   if(small){
+    // Wrap the paint over the flared topsides defined by smallCraft.rim.
+    const p=face.attributes.position
+    for(let i=0;i<p.count;i++){
+     const along=z-side*p.getX(i),h=y+p.getY(i)
+     const scale=.89+.11*(h-1.23-.0022*along*along)/3.41
+     const inset=along<scale?(scale-along)*1.5/13:(along-scale)*.5/15
+     p.setZ(i,9.5*scale-inset+.12-w)
+    }
+    face.computeVertexNormals()
+   }
+   const plate=new T.Mesh(face,mat)
    plate.position.set(side*w,y,z);plate.rotation.y=side*PI/2
    ship.body.add(plate);return plate
   })
@@ -7388,6 +7405,7 @@ function localBoats(){
   nameCraft(ship)
   const cruise=ship.kind==='Paddleboarders'?8:ship.kind==='Kayak'?14:ship.kind==='Sailboat'||ship.kind==='Catamaran'?30:45
   Object.assign(ship,{u,v,bearing,cruise,start:0,q:0,end,started:true,pace:cruise,waiting:false,rate:1,yielding:false})
+  paceCrossing(ship)
   traffic.push(ship)
   nextLocalBoat=t+8*sightingGap()
   break
@@ -7873,6 +7891,28 @@ function thinChannelTraffic(){
   }
  }
 }
+// Short one-way lanes used to run out before the player reached them.
+// Extend straight ahead only through clear water, keeping groups on their
+// charted tracks. Budget the remaining distance from the actual start.
+function paceCrossing(ship){
+ if(ship.path||ship.swimmers)return
+ if(ship.racer>=0){ship.cruise*=.42;return}
+ const {bearing,u,v,length,width,cruise,q}=ship
+ const dx=cos(bearing),dz=sin(bearing)
+ const duration=130+30*abs(sin(q))
+ const limit=min(ship.end+1600,q+cruise*duration)
+ if(ship.kind!=='Paddleboarders'&&ship.kind!=='Kayak'){
+  const margin=width+36
+  for(let d=ship.end+20-length-40;d<=limit;d+=20){
+   const a=u+dx*d,b=v+dz*d
+   const bowX=a+dx*(length+40),bowZ=b+dz*(length+40)
+   if(hitsPier(a,b,bearing+PI/2)||dry(bowX,bowZ)||
+      dry(bowX+dz*margin,bowZ-dx*margin)||dry(bowX-dz*margin,bowZ+dx*margin))break
+   ship.end=max(ship.end,d)
+  }
+ }
+ ship.cruise=min(cruise,max(2,(ship.end-q)/duration))
+}
 function arrangeTraffic(){
  // Restore the original lane order before assigning the next voyage.
  while(restingLanes.length){
@@ -7925,6 +7965,7 @@ function arrangeTraffic(){
  }
  thinChannelTraffic()
  spaceDepartures()
+ for(const ship of traffic)paceCrossing(ship)
 }
 let contacts=0,incidentUntil=0,highlight=null
 // Use the same oriented rectangles as player collisions, including the tow.
@@ -8051,7 +8092,8 @@ function moveTraffic(dt){
  if(!mission&&dt)localBoats()
  for(const ship of traffic){
   if(!ship.swimmers&&!opening&&!intro&&(logbook.started||throttle)&&
-     (ship.path||Math.hypot(ship.u-x,ship.v-z)<3500))ship.started=true
+     (ship.path||Math.hypot(ship.u-x,ship.v-z)<3500||
+      Math.hypot(ship.body.position.x-x,ship.body.position.z-z)<2200))ship.started=true
  }
  advanceFleet(dt)
  for(const ship of traffic){
@@ -12016,11 +12058,37 @@ function expose(item){
  shot.restore.push(()=>shot.lens.dispose())
  advancePhotoOrbit(0)
 }
-// Pose only the subject. The voyage clock, crossing traffic and collision
-// state never advance while the photographer waits for the shutter.
+// Preview a few seconds of the same courses without advancing the voyage.
+// Sample absolute time so motion playback can return to the shutter pose.
+function lensTraffic(shot,poses){
+ const {actor}=shot.item,{aim,eye}=shot.frame
+ const target=aim.clone(),range=eye.distanceTo(aim)
+ for(const ship of traffic){
+  const {body,wake,heading,pace}=ship
+  if(!body.visible||!pace||ship.waiting)continue
+  const origin=body.position.clone(),rotation=body.quaternion.clone()
+  const trail=wake.position.clone(),angle=wake.rotation.y
+  const span=min(6,range*.12/pace)
+  shot.restore.push(()=>{
+   ship.heading=heading
+   body.position.copy(origin);body.quaternion.copy(rotation)
+   wake.position.copy(trail);wake.rotation.y=angle
+   if(ship===actor)aim.copy(target)
+  })
+  poses.push(seconds=>{
+   const dt=span*Math.tanh(seconds*.36/span)
+   const p=courseAt(ship,dt*ship.rate)
+   const dx=p.x-origin.x,dz=p.z-origin.z
+   body.position.x=p.x;body.position.z=p.z;ship.heading=p.heading
+   wake.position.x=trail.x+dx;wake.position.z=trail.z+dz;wake.rotation.y=-p.heading
+   if(ship===actor){aim.x=target.x+dx;aim.z=target.z+dz}
+  })
+ }
+}
 function subjectMotion(shot){
  const {actor}=shot.item
  const poses=[]
+ lensTraffic(shot,poses)
  function watch(object,animate){
   const p=object.position.clone(),r=object.rotation.clone(),scale=object.scale.clone()
   shot.restore.push(()=>{object.position.copy(p);object.rotation.copy(r);object.scale.copy(scale)})

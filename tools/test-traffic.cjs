@@ -82,6 +82,19 @@ function simulation(traffic){
  code.runInContext(sim)
  return sim
 }
+test('short crossings still have motion after a minute and stop clear of land',()=>{
+ for(const [kind,length] of [['Tug and log boom',167],['Sailboat',30],['Catamaran',42],['Paddleboarders',19]]){
+  const boat=craft(0,{kind,length,q:-480,end:-60,cruise:25})
+  const sim=simulation([boat])
+  sim.dry=x=>x>=900
+  sim.hitsPier=()=>false
+  vm.runInContext(section('function paceCrossing(','function arrangeTraffic('),sim)
+  sim.paceCrossing(boat)
+  assert.ok(sim.courseAt(boat,61).x>sim.courseAt(boat,60).x,kind)
+  assert.ok(boat.end+length<900,kind)
+  if(kind==='Paddleboarders')assert.equal(boat.end,-60)
+ }
+})
 function run(a,b){
  const sim=simulation([a,b])
  let closest=Infinity,slow=false
