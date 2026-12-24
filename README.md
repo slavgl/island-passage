@@ -4,6 +4,12 @@ A Southern Gulf Islands ferry simulator. Choose a sailing from Swartz Bay. The i
 
 [Play Island Passage](https://slavgl.github.io/island-passage/)
 
+## Install and update
+
+Open the game in Chrome and choose **Settings → Install Island Passage** when offered, or use the browser’s install menu. On iPhone or iPad, open the game in Safari and choose **Share → Add to Home Screen**. Use HTTPS or localhost for installation.
+
+The game checks for the latest published version on each online launch. Close and reopen the app to pick up a release without interrupting a voyage. After the first online load finishes caching, the game can also launch offline while the browser retains its data. Updates replace only the game cache. Saved voyages and photos remain in IndexedDB.
+
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
 Choose a port and tap the arrows between **From** and **To** to reverse a scheduled sailing. Roam Around departs from Swartz Bay.

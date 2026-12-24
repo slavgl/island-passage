@@ -27,7 +27,9 @@ jobs:
       - name: Check the static game
         run: |
           node --check dist/game.js
-          for file in index.html game.js three.js coast.js land.js COPYING COPYING.LESSER three-license.txt; do
+          node --check dist/sw.js
+          node --check dist/install.js
+          for file in index.html game.js three.js coast.js land.js manifest.webmanifest ferry-{180,192,512,maskable}.png COPYING COPYING.LESSER three-license.txt; do
             test -s "dist/$file"
           done
       - name: Stamp the release and refresh local script URLs
@@ -35,8 +37,11 @@ jobs:
           git ls-remote --tags --refs origin 'refs/tags/pages/*' > "$RUNNER_TEMP/releases"
           tag=$(node tools/pages-version.cjs < "$RUNNER_TEMP/releases")
           version=${tag##*/}
+          sed -i "s/const release='Local preview'/const release='$version'/" dist/sw.js
           sed -i -E "s/Island Passage · Local preview/Island Passage · $version/; s|(src=\"[a-zA-Z0-9_-]+[.]js)([?][^\"]*)?\"|\1?v=$version\"|g" dist/index.html
           grep -F "Island Passage · $version" dist/index.html
+          grep -F "const release='$version'" dist/sw.js
+          grep -F "install.js?v=$version" dist/index.html
           echo "PAGES_TAG=$tag" >> "$GITHUB_ENV"
           echo "Island Passage $version" >> "$GITHUB_STEP_SUMMARY"
       - name: Reserve the version before publishing
