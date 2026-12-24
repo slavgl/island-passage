@@ -216,7 +216,7 @@ test('camera pins ignore small bobbing but track real movement and urgent alerts
  for(let i=1;i<=90;i++){
   now+=16
   move(tag,100+2*Math.sin(i),100+4*Math.cos(i))
-  assert.deepEqual(tag.style,{left:'100px',top:'100px'})
+  assert.equal(tag.style.transform,'translate3d(100px,100px,0) translate(-50%,-50%)')
  }
  now+=16
  move(tag,200,104)
@@ -224,7 +224,25 @@ test('camera pins ignore small bobbing but track real movement and urgent alerts
  assert.equal(tag.py,100)
  tag.classList.contains=()=>true
  move(tag,210,101)
- assert.deepEqual(tag.style,{left:'210px',top:'101px'})
+ assert.equal(tag.style.transform,'translate3d(210px,101px,0) translate(-50%,-50%)')
+})
+
+test('slow diagonal drift preserves fractional motion for icons and captions',()=>{
+ let now=100
+ const move=vm.runInNewContext(section('function moveTag(', 'function markerClearance(')+';moveTag',
+  {performance:{now:()=>now},reduceMotion:{matches:false},abs:Math.abs,min:Math.min})
+ for(const compact of [true,false]){
+  const tag={compact,style:{},classList:{contains:()=>false}}
+  for(let i=0;i<120;i++){
+   now+=16
+   const oldX=tag.px,oldY=tag.py
+   move(tag,200-i*.25,300-i*.125)
+   if(i<60)continue
+   assert.ok(oldX>tag.px&&oldX-tag.px<.3)
+   assert.ok(oldY>tag.py&&oldY-tag.py<.15)
+   assert.ok(tag.style.transform.startsWith('translate3d('+tag.px+'px,'+tag.py+'px,'))
+  }
+ }
 })
 
 test('the pod marker follows travel without bobbing as different orcas surface',()=>{

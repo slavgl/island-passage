@@ -9083,8 +9083,9 @@ function moveTag(tag,left,top){
   top=tag.py+follow(dy,tag.compact?5:3)
  }
  tag.lastMove=now;tag.px=left;tag.py=top
- tag.style.left=Math.round(left)+'px'
- tag.style.top=Math.round(top)+'px'
+ // Keep both axes fractional through compositing. The separate CSS
+ // translate animation still handles the marker's entrance and exit.
+ tag.style.transform='translate3d('+left+'px,'+top+'px,0) translate(-50%,-50%)'
  if(!tag.from)return
  const from=tag.from
  tag.from=null
