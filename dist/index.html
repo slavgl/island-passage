@@ -471,7 +471,7 @@ main.framing{visibility:hidden}
 #finder.approaching{visibility:hidden;pointer-events:none}
 #finder:active{cursor:grabbing}
 #crop{width:var(--crop);aspect-ratio:3/2;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #fff7dcad,0 0 0 150vmax #031b26ca;pointer-events:none}
-#finder.wide #crop{aspect-ratio:5/2}
+/* #finder.wide #crop{aspect-ratio:5/2} */
 #crop:before{content:"";position:absolute;inset:33.333% 0;border-block:1px solid #fff5}
 #crop:after{content:"";position:absolute;inset:0 33.333%;border-inline:1px solid #fff5}
 #subjectTitle{position:absolute;bottom:calc(100% + 14px);width:100%;text-align:center;font:22px Georgia;color:#fff1cd;text-shadow:0 1px 4px #00191f}
@@ -833,7 +833,9 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 <path d="M2 10V2h8m16 0h8v8m0 16v8h-8m-16 0H2v-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="18" cy="18" r="8.4" fill="none" stroke="currentColor" stroke-width="2.5"/>
 </svg><span>Focus</span></button>
+<!-- Wide capture temporarily disabled together with the formatShot handler in game.js.
 <button id="formatShot" aria-pressed="false" aria-label="Wide — panorama" title="Panorama"><svg width="27" height="17" viewBox="0 0 23 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1" y="1" width="21" height="12" rx="1"/><path d="M2 11l6-6 5 5 3-3 5 5"/><circle cx="16" cy="4" r="1"/></svg><span>Wide</span></button>
+-->
 </div>
 <div id=finderHelp>Drag to frame · Pinch or scroll to zoom</div>
 </div>

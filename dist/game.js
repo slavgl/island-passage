@@ -12031,14 +12031,16 @@ function captureExposure(){
 }
 $('cancelShot').onclick=cancelExposure
 $('shutter').onclick=captureExposure
-const formatShot=$('formatShot')
-// Wide crops the top and bottom without moving the camera or changing drag sensitivity.
 function finderHeight(){return crop.getBoundingClientRect().width/1.5}
+function printAspect(){return 1.5}
+/* Wide capture temporarily disabled. Restore the button and crop rule in index.html too.
+const formatShot=$('formatShot')
 function printAspect(){return finder.classList.contains('wide')?2.5:1.5}
 formatShot.onclick=()=>{
  const wide=finder.classList.toggle('wide')
  formatShot.setAttribute('aria-pressed',String(wide))
 }
+*/
 const depthMode=$('depthMode')
 depthMode.onclick=()=>{
  const enabled=depthMode.getAttribute('aria-pressed')!=='true'
