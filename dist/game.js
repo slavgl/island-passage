@@ -11161,7 +11161,7 @@ function frame(now){
  if(flareCamera?.active){flareCamera.step(dt);return}
  if(opening&&audio?.state==='running'&&!muted)sound.harbourSound()
  if(opening&&R){
-  if(routeScreen.open||$('savedList').open||$('career').open)return
+  if(routeScreen.open||$('savedList').open||$('career').open||$('collection').open)return
   t+=dt
   changeWeather(dt)
   water.material.uniforms.t.value=t

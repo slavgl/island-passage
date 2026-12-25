@@ -570,12 +570,12 @@ main.harbour header svg{width:clamp(64px,10vh,105px)}
 main.harbour h1{font-size:min(11vw,7vh,68px);letter-spacing:.01em;line-height:1.1}
 main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,2.3vw,13px);color:#ebf3df}
 #welcomeActions{position:absolute;left:50%;bottom:calc(max(10%,60px) + env(safe-area-inset-bottom));transform:translateX(-50%)}
-#savedButton,#welcomeSettings{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:10px;padding:13px 5px;white-space:nowrap;background:#062d39d9;color:#fff2cd;border:1px solid #d4dfd69c;border-radius:4px}
+#savedButton,#collectButton,#welcomeSettings{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:10px;padding:13px 5px;white-space:nowrap;background:#062d39d9;color:#fff2cd;border:1px solid #d4dfd69c;border-radius:4px}
 #savedButton[hidden],#savedActions[hidden]{display:none}
 #savedList{width:min(94vw,415px);padding:15px 17px;background:#082e3bf9;border-radius:4px;border:1px solid #8fb5b2}
 #savedRows button{display:grid;grid-template-columns:1fr auto;gap:2px 6px;align-items:center;min-height:52px;width:100%;text-align:left;border-top:1px solid #92c2ca55;padding:8px 2px;border-radius:0;font:700 16px/1.2 Georgia;color:#fff1d0}
 #savedRows button:after{content:'›';grid-column:2;grid-row:1/3;font:22px Georgia;color:#eeca89}
-#savedRows button:hover,#savedButton:hover,#welcomeSettings:hover{background:#174854}
+#savedRows button:hover,#savedButton:hover,#collectButton:hover,#welcomeSettings:hover{background:#174854}
 #savedRows span,#savedInfo{color:#b6d9d9;font:500 12px/1.45 system-ui}
 #savedInfo{margin:8px 0 0}
 #savedList h2{margin:0 0 10px;font-size:24px}
@@ -603,10 +603,17 @@ main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,
 #welcomeActions{width:min(230px,77vw)}
 #newGame{width:min(230px,77vw)}
 #byline{position:absolute;bottom:calc(15px + env(safe-area-inset-bottom));text-align:center;width:100%;margin:0;font:400 12px system-ui;letter-spacing:.02em;color:#e2edecd9;text-shadow:0 1px 3px #001921}
-#newGame,#savedButton,#welcomeSettings{font:700 20px Georgia,serif}
+#newGame,#savedButton,#collectButton,#welcomeSettings{font:700 20px Georgia,serif}
 #newGame{background:#ffdf9f;color:#113e45;border-radius:4px;border:1px solid #fff0c6;padding:15px 50px;box-shadow:0 5px 16px #00182960;white-space:nowrap}
 main:not(.harbour) :is(#welcomeActions,#byline){display:none}
 @media(max-height:520px){main.harbour header{top:5%;flex-direction:row;justify-content:center;gap:14px}main.harbour header svg{width:50px}main.harbour header small{margin-top:2px}#welcomeActions{bottom:calc(40px + env(safe-area-inset-bottom))}#newGame{padding:10px 5px}#byline{bottom:calc(9px + env(safe-area-inset-bottom))}}
+@media(max-height:520px) and (min-width:480px){
+ #welcomeActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(470px,92vw)}
+ #welcomeActions button{width:100%;margin:0;padding:10px 4px;font-size:18px}
+}
+@media(max-height:520px) and (max-width:479px){
+ #welcomeActions button{padding:8px 4px;margin-top:6px;font-size:18px}
+}
 #departures .scenes button span{display:block;text-align:center;line-height:1.16}
 #departures .topline{position:absolute;right:12px;top:12px}
 #departures h2{padding-right:28px;font-size:clamp(20px,6.3vw,29px)}
@@ -763,8 +770,6 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #reel #closeReel{font-size:25px;padding:0 6px}
 #reel #reelShare{color:#0a3141;background:#ffdfa2;border-radius:4px;padding:6px 13px}
 @media(max-height:420px){#reel{width:min(96vw,calc((98dvh - 94px)*1.77778))}#reel .topline,#reelActions{padding-block:0;min-height:42px}}
-#collectButton{display:flex;align-items:center;justify-content:center;gap:11px;background:#154955;color:#ffedc7;border:1px solid #a7c5b995;border-radius:3px;width:100%;font:700 18px Georgia;padding:11px;margin-top:12px;flex-shrink:0}
-#collectButton+#pastTrips{margin-top:8px}
 #collection{width:min(94vw,760px);height:min(90dvh,820px);padding:18px;background:#082d39;color:#fff0cd;border:1px solid #91b5af;border-radius:5px;overflow:hidden;touch-action:pan-y}
 #collection[open]{display:flex;flex-direction:column}
 #collection::backdrop,body:has(#collection[open]) #print::backdrop{background:#001423d9;backdrop-filter:blur(3px)}
@@ -833,7 +838,7 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 </svg>
 <span>Loading the harbour<i aria-hidden="true">.</i><i aria-hidden="true">.</i><i aria-hidden="true">.</i></span></div>
 <canvas id=sea></canvas><main class=harbour><div id=welcomeActions>
-<button id=newGame>New Game</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></svg>Captain’s Log</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
+<button id=newGame>New Game</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></svg>Travel Log</button><button id=collectButton aria-haspopup=dialog><svg aria-hidden=true width=22 height=22 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v18M16.5 4.5v6m-3-3h6"/></svg>My Discoveries</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
 <p id=byline>Built with <svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px" role="img" aria-label="love"><path fill="#ff454f" d="M12 22C10 20.2 1 14.4 1 8A5.9 5.9 0 0 1 12 5A5.9 5.9 0 0 1 23 8C23 14.4 14 20.2 12 22Z"/></svg> by Slavik Permyakov</p><div id=targetPointer hidden aria-hidden="true">
 <svg viewBox="0 0 44 54" width="100%" height="100%">
  <path class="markerPin" d="M22 52 14 41a20 20 0 1 1 16 0Z" fill="#092e42" stroke="#f7dc9e" stroke-width="2"/>
@@ -994,22 +999,21 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 <div class="bottomline"><button id="prevShot" aria-label="Previous photo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Previous</button><button id="nextShot" aria-label="Next photo">Next<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5 7 7-7 7M21 12H3"/></svg></button><button id="anotherShot" hidden>Take another shot</button><button id="resume">Continue sailing</button></div>
 </dialog>
 <dialog id=career aria-labelledby=careerTitle>
-<div class=topline><small>ISLAND PASSAGE</small><button id=closeCareer aria-label="Close captain’s log">×</button></div>
-<h2 id=careerTitle>Captain’s Log</h2>
+<div class=topline><small>ISLAND PASSAGE</small><button id=closeCareer aria-label="Close travel log">×</button></div>
+<h2 id=careerTitle>Travel Log</h2>
 <div id=ledger aria-live=polite></div>
-<button id=collectButton aria-haspopup=dialog><svg aria-hidden=true width=22 height=22 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v18M16.5 4.5v6m-3-3h6"/></svg>My Sightings <span aria-hidden=true>›</span></button>
 <button id=pastTrips aria-haspopup=dialog><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Past Voyages <span aria-hidden=true>›</span></button>
 </dialog>
 <dialog id=clearPrompt aria-labelledby=clearTitle aria-describedby=clearDescription>
 <h2 id=clearTitle>Clear all data?</h2>
-<p id=clearDescription>This permanently deletes your voyages, photos, highlights and sightings from this browser and resets your settings. Downloaded files will stay on your device.</p>
+<p id=clearDescription>This permanently deletes your voyages, photos, highlights and discoveries from this browser and resets your settings. Downloaded files will stay on your device.</p>
 <p id=clearError role=alert hidden></p>
 <div><button id=cancelClear autofocus>Cancel</button><button id=confirmClear>Clear all data</button></div>
 </dialog>
 <dialog id=collection aria-labelledby=collectionTitle>
-<div class=topline><h2 id=collectionTitle>My Sightings</h2><span id=collectionCount aria-live=polite></span><button id=closeCollection aria-label="Close My Sightings">×</button></div>
+<div class=topline><h2 id=collectionTitle>My Discoveries</h2><span id=collectionCount aria-live=polite></span><button id=closeCollection aria-label="Close My Discoveries">×</button></div>
 <p id=collectionHelp>Your first photo fills each spot. Follow the clues to capture special moments.</p>
-<div id=collectionTabs role=group aria-label="Sighting categories"></div>
+<div id=collectionTabs role=group aria-label="Discovery categories"></div>
 <div id=slotGrid></div>
 </dialog>
 <dialog id=savedList aria-labelledby=savedTitle>

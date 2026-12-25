@@ -1,6 +1,6 @@
 // Evaluate one exposure, never the live sailing loop. The subject name alone
 // cannot tell us which pose, companions or weather made it into the photograph.
-// Each moment follows its subject in My Sightings. Sky compositions
+// Each moment follows its subject in My Discoveries. Sky compositions
 // belong to the category itself. Names are stable keys for saved photos.
 const momentEntries=[
  ['Golden Breach','A humpback rising out of the water at sunset.','Whale',f=>f.sunset&&f.breach],

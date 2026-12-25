@@ -314,7 +314,7 @@ const voyageShelf=(()=>{
     if(l!==logbook)continue
     if(printed===item&&$('print').open&&$('print').classList.contains('newCapture')){
      const specials=earned.filter(([n,p])=>p===item&&momentLookup.has(n))
-     $('printMark').textContent=specials.length?'★  Special moment unlocked':'★  Sighting unlocked'
+     $('printMark').textContent=specials.length?'★  Special moment unlocked':'★  Discovery unlocked'
      if(specials.length){
       $('momentNotice').textContent=specials.map(([n])=>n).join(' · ')
       $('momentNotice').hidden=false
@@ -347,7 +347,7 @@ const voyageShelf=(()=>{
   const names=logbook.unlocks||[]
   award.hidden=!names.length
   const special=names.filter(n=>momentLookup.has(n))
-  if(names.length)award.textContent='★  '+(special.length?special[0]+(names.length>1?' + '+(names.length-1)+' more':' unlocked'):names.length===1?names[0]+' unlocked':names.length+' sightings unlocked')+'  ›'
+  if(names.length)award.textContent='★  '+(special.length?special[0]+(names.length>1?' + '+(names.length-1)+' more':' unlocked'):names.length===1?names[0]+' unlocked':names.length+' discoveries unlocked')+'  ›'
  }
  const groups=Object.fromEntries(Object.entries(photoGroups).map(([category,subjects])=>{
   const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])
@@ -411,7 +411,7 @@ const voyageShelf=(()=>{
   }
  }
  function chooseGroup(group,recent){
-  browse(group,recent).catch(()=>{grid.textContent='Sightings unavailable in this browser.'})
+  browse(group,recent).catch(()=>{grid.textContent='Discoveries unavailable in this browser.'})
  }
  function openCollection(e){
   const earned=e.currentTarget===award?logbook.unlocks:[]
