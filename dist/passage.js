@@ -793,6 +793,7 @@ function beachParty(scene,index){
   nightGroup.add(mat.mesh(),camper)
  }
  kids.add(sand.mesh())
+ scene.blankets=nightGroup;scene.castle={kids,cx,h}
  body.add(kids,kayaks,nightGroup)
  scene.stargaze=time=>{
   nightGroup.visible=weather.night.value>.55

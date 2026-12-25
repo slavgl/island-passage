@@ -12,6 +12,10 @@ The game checks for the latest published version on each online launch. Close an
 
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
+Open **Captain’s Log → My Sightings** to see every photo slot. The first saved photo of each subject fills its slot across voyages in this browser, including unfinished trips. Repeat shots stay in their journals. New discoveries appear on the photo and link from the Captain’s Report. The collection indexes existing photos without making extra copies. Older photos of a distressed sailboat were labelled simply as a sailboat, so only new captures can unlock that event.
+
+The **#moment** tag marks 31 photo challenges among 58 subjects. A single shot can fill several cards. The game checks animation, scene and framing at shutter time using the camera’s depth buffer. Older photos count towards regular sightings only because they lack that information.
+
 Tap the **Voyage Highlights** thumbnail above the scores on the Captain’s Report, or open **Captain’s Log → Past Voyages** and select a completed trip. The game saves motion samples and scene transitions in this browser and renders a 35-second film on demand, even if you took no photos. Models and scenery can vary on replay. Use **Download** or **Share** after playback to keep the exact video.
 
 The film opens with a brief harbour title before the camera moves. It can feature up to three encounters and a journal photo or motion photo. The score follows the predominant scene, swells around the featured moment and fades into the arrival. Exports target 30 fps at 540p on small screens, 720p on larger screens and 1080p on wide desktops that pass a rendering check. The speaker button mutes playback while keeping the export mix intact. Turn game sound off before opening the reel to record silently. The four original instrumental cues were generated with OpenAI Sound and level-matched for the game.

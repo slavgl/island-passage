@@ -4008,7 +4008,7 @@ function newTrip(previous=null){
  const path=previous?previous.path.slice():[route[0]]
  if(previous)path.push([...route[goal-1],true])
  return {saveId:previous?.saveId,written:previous?.written,departure:previous?.departure??sceneKey,voyage:previous?.voyage??newVoyageMetrics(),metres:previous?.metres??0,path,practice:!!previous,budget,delay:0,credit:0,started:false,usedThrottle:false,closeCalls:0,pass:null,incidents:[],
-  photos:previous?.photos??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
+  photos:previous?.photos??[],unlocks:previous?.unlocks??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
 let activeLevel=selectedLevel(),logbook=newTrip()
@@ -4124,6 +4124,7 @@ function captainReport(offset,error){
 }
 function revealReport(){
  globalThis.voyageHighlights?.prepare()
+ voyageShelf.updateAward?.()
  $('landfall').hidden=true
  $('success').hidden=false
  $('success').scrollTop=0
@@ -8705,6 +8706,7 @@ function lighthouse(site,index){
  if(index===0){body.position.y+=14;scene.origin.copy(body.position)}
  const paint=0xfff6da,red=0xbf3021,iron=0x263840,stone=0x686761,glass=0x203e4a
  const sides=index%2?8:12,h=index%2?52:61
+ scene.lampHeight=h+10
  localBlock(body,0,0,30,30,h+22)
  function ring(y,r,n=sides){
   return Array.from({length:n},(_,i)=>{
@@ -8981,6 +8983,7 @@ function mansion(site,index){
  }))
  pool.position.set(-16,6.75,25.5);pool.rotation.x=-PI/2
  scene.body.add(pool)
+ scene.hasDinner=party
  const dinner=party?terraceDinner(scene.body,index):null
  scene.animate=(time=t)=>{
   pool.material.uniforms.time.value=time
@@ -10217,7 +10220,7 @@ $('chart').onkeydown=e=>{
  }
 }
 function restart(approach=false,rewinding=false){
- $('milestone').hidden=$('landfall').hidden=$('handling').hidden=$('ceilingMark').hidden=true
+ $('collectionAward').hidden=$('milestone').hidden=$('landfall').hidden=$('handling').hidden=$('ceilingMark').hidden=true
  berthGuide.visible=false;dockCue=null
  arrivalGuests.value=0
  orbitGuard.fraction=1
@@ -10281,6 +10284,7 @@ $('finishRoam').onclick=()=>{
  $('notes').textContent=l.helped?('Crew rescued · '+(3*l.helped)+' people brought aboard'):'Open the journal to revisit your sightings and save photos.'
  voyageShelf.save()
  globalThis.voyageHighlights?.prepare()
+ voyageShelf.updateAward?.()
  $('success').hidden=false;$('msg').hidden=true;$('incident').hidden=true
 }
 $('sailAgain').onclick=()=>restart()
@@ -11621,6 +11625,23 @@ function motionIcon(playing){
  $('playMotion').setAttribute('aria-label',playing?'Pause motion photo':'Play motion photo')
  $('playMotion').querySelector('path').setAttribute('d',playing?'M8 5v14M16 5v14':'M7 4v16l13-8Z')
 }
+// The same media can be saved repeatedly, including in the same clock tick.
+let lastMediaStamp=0
+function nameDownload(link,kind,label,extension){
+ const title=String(label||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/→/g,' to ').replace(/[^A-Za-z0-9]+/g,'-').slice(0,72).replace(/^-|-$/g,'')
+ link.dataset.prefix=['Island-Passage',kind,title].filter(Boolean).join('-')
+ link.dataset.extension=extension
+ link.onclick=()=>refreshDownload(link)
+ refreshDownload(link)
+}
+function refreshDownload(link){
+ const d=new Date(lastMediaStamp=Math.max(Date.now(),lastMediaStamp+1))
+ const stamp=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString()
+  .slice(0,23).replace(/[-:]/g,'').replace(/[T.]/g,'-')
+ link.download=link.dataset.prefix+'-'+stamp+'.'+link.dataset.extension
+ return link.download
+}
 function showPrint(item,live,album=logbook.photos){
  if(!live&&$('print').open&&!reduceMotion.matches){
   previousPrint={width:$('print').getBoundingClientRect().width,height:$('exposure').getBoundingClientRect().height}
@@ -11642,6 +11663,8 @@ function showPrint(item,live,album=logbook.photos){
   savedPlayback.toggle()
  }
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
+ $('printMark').classList.remove('earned')
+ $('momentNotice').hidden=true
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
  $('printName').textContent=item.name
  const date=new Date(item.id),caption=$('caption')
@@ -11650,7 +11673,8 @@ function showPrint(item,live,album=logbook.photos){
  $('shareNotice').textContent=''
  $('anotherShot').hidden=!live
  $('resume').hidden=!live
- $('downloadShot').href=item.src;$('downloadShot').download='Island-Passage-'+item.id+'.jpg'
+ $('downloadShot').href=item.src
+ nameDownload($('downloadShot'),'Photo',item.name,'jpg')
  $('print').classList.toggle('newCapture',live)
  if(!$('print').open)showMenu($('print'))
  fitPrint()
@@ -11665,7 +11689,7 @@ $('shareShot').onclick=async()=>{
   const bytes=atob(src.slice(src.indexOf(',')+1))
   const data=new Uint8Array(bytes.length)
   for(let i=0;i<bytes.length;i++)data[i]=bytes.charCodeAt(i)
-  const file=new File([data],link.download,{type:'image/jpeg'})
+  const file=new File([data],refreshDownload(link),{type:'image/jpeg'})
   const payload={files:[file],title:$('printName').textContent+' · Island Passage'}
   if(navigator.canShare&&!navigator.canShare(payload))throw new Error('Unsupported file')
   await navigator.share(payload)
@@ -13059,6 +13083,7 @@ function createPhotoLens({item,frame,restore,sprays}){
 }
 function takePhoto(item,frame){
  const {name}=item,{aim,eye,fov}=frame
+ let moments=[]
  const ratio=R.getPixelRatio()
  let original=boat.visible,src
  try{
@@ -13070,6 +13095,8 @@ function takePhoto(item,frame){
   R.setDrawingBufferSize(width,width/C.aspect,1)
   photoOrbit.lens.render(true)
   src=R.domElement.toDataURL('image/jpeg',.96)
+  // Evaluate before the viewfinder restores its camera or advances time.
+  try{moments=photographMoments(item)}catch(e){console.warn('Moment check skipped',e)}
  }finally{
   boat.visible=original
   if(!src)finishExposure()
@@ -13086,7 +13113,8 @@ function takePhoto(item,frame){
  if(name==='Fishing bear')record('Black bears')
  if(name==='Whale & calf'||item.actor.net)record('Whale')
  if(item.actor.species)record(item.actor.species)
- let itemData={id:Date.now(),src,name,location:[x,z],place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
+ let itemData={id:Date.now(),src,name,moments,location:[x,z],place:inbound?sailing.name+' → Swartz Bay':sailing.name,scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
+ if(item.actor===trouble)itemData.collectible='Vessel in distress'
  beginMotion(photoOrbit,itemData)
  logbook.photos.unshift(itemData)
  voyageEvent('photo-taken',{subject:name})

@@ -422,3 +422,19 @@ test('Orbit keeps lookout labels on the camera side of the subject',()=>{
   }
  }
 })
+test('repeat saves and shares get distinct filesystem-safe names even within one millisecond',()=>{
+ const ctx={Date:class extends Date{static now(){return 1800000000000}}}
+ vm.runInNewContext(source.slice(source.indexOf('let lastMediaStamp='),source.indexOf('function showPrint(')),ctx)
+ const names=new Set()
+ for(const [kind,ext] of [['Photo','jpg'],['Postcard','jpg'],['Highlights','mp4'],['Highlights','webm']]){
+  const link={dataset:{}}
+  ctx.nameDownload(link,kind,'Wild Rose / Héllo: <Sea>?',ext)
+  for(const action of [()=>{},link.onclick,link.onclick,()=>ctx.refreshDownload(link)]){
+   action()
+   assert.ok(link.download.startsWith('Island-Passage-'+kind+'-Wild-Rose-Hello-Sea-'))
+   assert.ok(link.download.endsWith('.'+ext))
+   assert.ok(!names.has(link.download))
+   names.add(link.download)
+  }
+ }
+})

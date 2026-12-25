@@ -38,6 +38,24 @@ function recognition(record,prior,count){
  return reached>Math.floor(before.metres/100000)?reached*100+' km sailed':''
 }
 const voyageShelf=(()=>{
+ // One entry per photographable subject. Vessel paint and individual names
+ // vary between trips, but never change the size of the collection.
+ const photoGroups={
+  Wildlife:['Pod of orcas','Feeding frenzy','Whale','Whale & calf','Bubble-net feeding','Dolphins','Harbour porpoises','Sea otter','Harbour seals','Curious harbour seal','Sea lions','Black bears','Fishing bear','Bigfoot'],
+  Birds:['Bald eagle','Perched gulls','Great blue heron','Belted kingfisher','Canada geese'],
+  Vessels:['Ferry','Sailboat','Sailing regatta','Vessel in distress','Catamaran','Vintage schooner','Motorboat','Fishing boat','Tug and log boom','Superyacht','Container ship','Cruise ship','Frigate','Kayakers','Paddleboarders'],
+  Shore:['Lighthouse','Beach campers','Waterfront estate','Heart of Fulford','Shipwreck','Floating log','Cedar totem pole','Inukshuk','Driftwood orca','Driftwood bear and cub','Driftwood humpback','Driftwood bald eagle'],
+  Landmarks:[...waterfronts,...headlands].map(site=>site[2]),
+  Sky:['Seaplane','Coast Guard']
+ }
+ const photoSlots=Object.values(photoGroups).flat()
+ const ferryNames=new Set([...Object.values(ferryTypes).map(f=>f.name),'Spirit of Sechelt','Spirit of Saanich','Queen of Piers','Salish Mist'])
+ function photoSlot(item){
+  const name=item.collectible||item.name?.split(' · ')[0]
+  if(ferryNames.has(name))return 'Ferry'
+  if(name==='Kayak')return 'Kayakers'
+  return photoSlots.includes(name)?name:null
+ }
  const list=$('savedList'),rows=$('savedRows'),info=$('savedInfo'),button=$('savedButton')
  const career=$('career'),ledger=$('ledger'),past=$('pastTrips')
  function put(parent,tag,text,style){
@@ -51,6 +69,7 @@ const voyageShelf=(()=>{
   past.disabled=!records.length
   if(!records.length){
    put(ledger,'p','Your sailing record begins when you first move the throttle.')
+   ledgerNote()
    return
   }
   if(trips.length)put(ledger,'p','Sailing since '+new Date(Math.min(...trips.map(r=>r.time))).toLocaleDateString(undefined,{month:'long',year:'numeric'}))
@@ -66,7 +85,55 @@ const voyageShelf=(()=>{
   stat('Photographs taken',data.photos)
   stat('Wildlife species spotted',data.wildlife.size+' / '+species.length)
   stat('Routes explored',routes.size+' / '+sailings.length*2)
-  put(ledger,'p','Based on voyages on this device.')
+  ledgerNote()
+ }
+ const promptClear=$('clearPrompt'),confirmClear=$('confirmClear'),cancelClear=$('cancelClear')
+ function ledgerNote(){
+  const note=put(ledger,'p','Based on voyages on this device. ')
+  const link=put(note,'button','Clear all data')
+  link.id='clearData'
+  link.setAttribute('aria-haspopup','dialog')
+  link.onclick=()=>{
+   $('clearError').hidden=true
+   showMenu(promptClear)
+  }
+ }
+ cancelClear.onclick=()=>promptClear.close()
+ promptClear.oncancel=e=>{if(confirmClear.disabled)e.preventDefault()}
+ confirmClear.onclick=async()=>{
+  confirmClear.disabled=cancelClear.disabled=true
+  const error=$('clearError')
+  error.hidden=true
+  try{
+   const store=await connect()
+   await new Promise((resolve,reject)=>{
+    const tables=['trips','photos','collection']
+    const tx=store.transaction(tables,'readwrite')
+    tx.oncomplete=resolve
+    tx.onabort=()=>reject(tx.error)
+    for(const table of tables)tx.objectStore(table).clear()
+   })
+   ledgerView([])
+   selected=null
+   rows.replaceChildren()
+   grid.replaceChildren()
+   passageHistory.clear()
+   recent=[]
+   sightingMode='balanced'
+   for(const input of paceButtons)input.checked=input.value===sightingMode
+   // Other projects on the same GitHub Pages origin share localStorage.
+   for(const key of Object.keys(localStorage)){
+    if(key===paceKey||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
+   }
+   promptClear.close()
+   put(ledger,'p','All data cleared.')
+   $('closeCareer').focus()
+  }catch{
+   error.textContent='Could not clear all data. Please try again.'
+   error.hidden=false
+  }finally{
+   confirmClear.disabled=cancelClear.disabled=false
+  }
  }
  button.onclick=async()=>{
   showMenu(career);ledger.scrollTop=0;past.disabled=true;ledger.textContent='Opening log…'
@@ -81,14 +148,37 @@ const voyageShelf=(()=>{
  function connect(){
   if(db)return db
   return db=new Promise((resolve,reject)=>{
-   const request=indexedDB.open('island-passage-voyages',1)
-   request.onupgradeneeded=()=>{
-    request.result.createObjectStore('trips',{keyPath:'id'})
-    request.result.createObjectStore('photos')
+   const request=indexedDB.open('island-passage-voyages',2)
+   request.onupgradeneeded=e=>{
+    const slots=request.result.createObjectStore('collection')
+    if(!e.oldVersion){
+     request.result.createObjectStore('trips',{keyPath:'id'})
+     request.result.createObjectStore('photos')
+     return
+    }
+    // Old photo keys are [voyage start, shutter sequence] in capture order.
+    // Keep only references, so the collection inherits motion updates too.
+    const seen=new Set(),q=request.transaction.objectStore('photos').openCursor()
+    q.onsuccess=()=>{
+     const cursor=q.result
+     if(!cursor)return
+     const slot=photoSlot(cursor.value)
+     if(slot&&!seen.has(slot)){slots.put(cursor.key,slot);seen.add(slot)}
+     cursor.continue()
+    }
    }
-   request.onblocked=()=>reject(new Error("Storage blocked"))
+   request.onblocked=()=>{
+    // Another tab may still be using the previous database version.
+    const message='Close other Island Passage tabs to finish updating your photo collection.'
+    if(career.open)ledger.textContent=message
+    if(collection.open)grid.textContent=message
+    if(!opening)tell(message,6)
+   }
    request.onerror=()=>reject(request.error)
-   request.onsuccess=()=>resolve(request.result)
+   request.onsuccess=()=>{
+    request.result.onversionchange=()=>{request.result.close();db=null}
+    resolve(request.result)
+   }
   })
  }
  const range=id=>IDBKeyRange.bound([id,0],[id,Infinity])
@@ -208,7 +298,8 @@ const voyageShelf=(()=>{
  }
  async function write(l,record){
   const store=await connect()
-  const tx=store.transaction(['trips','photos'],'readwrite')
+  const tx=store.transaction(['trips','photos','collection'],'readwrite')
+  const slots=tx.objectStore('collection'),pending=new Set(),earned=[]
   const trips=tx.objectStore('trips'),photos=tx.objectStore('photos')
   const {id,photoCount}=record
   tx.onabort=()=>{
@@ -218,12 +309,126 @@ const voyageShelf=(()=>{
   }
   tx.oncomplete=()=>{
    l.written=photoCount
+   for(const [name,item] of earned){
+    l.unlocks.push(name)
+    if(l!==logbook)continue
+    if(printed===item&&$('print').open&&$('print').classList.contains('newCapture')){
+     const specials=earned.filter(([n,p])=>p===item&&momentLookup.has(n))
+     $('printMark').textContent=specials.length?'★  Special moment unlocked':'★  Sighting unlocked'
+     if(specials.length){
+      $('momentNotice').textContent=specials.map(([n])=>n).join(' · ')
+      $('momentNotice').hidden=false
+     }
+     $('printMark').classList.add('earned')
+    }
+    updateAward()
+   }
    status(l,'Saved in this browser')
    button.hidden=false
   }
   trips.put(record)
-  for(let n=l.written||0;n<photoCount;n++)photos.put(l.photos[l.photos.length-1-n],[id,n])
+  for(let n=l.written||0;n<photoCount;n++){
+   const item=l.photos[l.photos.length-1-n],key=[id,n]
+   photos.put(item,key)
+   for(const name of [photoSlot(item),...item.moments||[]]){
+    if(!name||pending.has(name))continue
+    pending.add(name)
+    const q=slots.get(name)
+    q.onsuccess=()=>{
+     if(q.result)return
+     slots.put(key,name)
+     earned.push([name,item])
+    }
+   }
+  }
  }
+ const collection=$('collection'),grid=$('slotGrid'),award=$('collectionAward')
+ function updateAward(){
+  const names=logbook.unlocks||[]
+  award.hidden=!names.length
+  const special=names.filter(n=>momentLookup.has(n))
+  if(names.length)award.textContent='★  '+(special.length?special[0]+(names.length>1?' + '+(names.length-1)+' more':' unlocked'):names.length===1?names[0]+' unlocked':names.length+' sightings unlocked')+'  ›'
+ }
+ const groups=Object.fromEntries(Object.entries(photoGroups).map(([category,subjects])=>{
+  const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])
+  return [category,[...subjects.flatMap(name=>[name,...related(name)]),...related(category)]]
+ }))
+ let page=0
+ async function browse(group,recent){
+  const token=++page
+  grid.replaceChildren()
+  grid.scrollTop=0
+  for(const button of $('collectionTabs').children)button.setAttribute('aria-pressed',String(button.dataset.group===group))
+  const names=groups[group]
+  const store=await connect()
+  if(token!==page)return
+  const tx=store.transaction(['collection','photos'])
+  const slots=tx.objectStore('collection'),photos=tx.objectStore('photos')
+  const keys=new Map(),album=[]
+  const q=slots.openCursor()
+  q.onsuccess=()=>{
+   if(token!==page)return
+   const cursor=q.result
+   if(cursor){keys.set(cursor.key,cursor.value);cursor.continue();return}
+   const all=Object.values(groups).flat()
+   $('collectionCount').textContent=all.filter(n=>keys.has(n)).length+' / '+all.length
+   for(const tab of $('collectionTabs').children){
+    const entries=groups[tab.dataset.group]
+    tab.lastChild.textContent=entries.filter(n=>keys.has(n)).length+'/'+entries.length
+   }
+   const placeholder=collectionArt(group)
+   for(const name of names){
+    const card=put(grid,'button','','slot')
+    card.disabled=true
+    const mount=put(card,'span','','mount')
+    const moment=momentLookup.get(name),locked=!keys.has(name)
+    const title=locked&&moment?.[4]?'Secret moment':name
+    put(card,'span',title)
+    if(moment){
+     card.classList.add('special')
+     if(locked)put(mount,'span',moment[1],'clue')
+     put(mount,'b','#moment')
+    }
+    if(locked){
+     mount.insertAdjacentHTML('afterbegin',placeholder)
+     card.setAttribute('aria-label',title+', locked'+(moment?', moment. '+moment[1]:''))
+     continue
+    }
+    const get=photos.get(keys.get(name))
+    get.onsuccess=()=>{
+     if(!get.result||token!==page)return
+     const item=get.result
+     const original=album.find(p=>p.id===item.id)
+     if(!original)album.push(item)
+     const img=put(mount,'img','')
+     img.alt='';img.loading='lazy';img.src=item.src
+     card.disabled=false
+     card.onclick=()=>showPrint(original||item,false,album)
+     if(logbook.unlocks?.includes(name))put(mount,'small','New')
+     if(name===recent)card.scrollIntoView({block:'nearest'})
+    }
+   }
+  }
+ }
+ function chooseGroup(group,recent){
+  browse(group,recent).catch(()=>{grid.textContent='Sightings unavailable in this browser.'})
+ }
+ function openCollection(e){
+  const earned=e.currentTarget===award?logbook.unlocks:[]
+  const recent=earned.find(n=>momentLookup.has(n))||earned.at(-1)
+  showMenu(collection)
+  $('collectionTabs').replaceChildren()
+  for(const group in groups){
+   const tab=put($('collectionTabs'),'button',group)
+   put(tab,'small','')
+   tab.dataset.group=group
+   tab.onclick=()=>chooseGroup(group)
+  }
+  chooseGroup(Object.keys(groups).find(k=>groups[k].includes(recent))||'Wildlife',recent)
+ }
+ $('collectButton').onclick=award.onclick=openCollection
+ $('closeCollection').onclick=()=>collection.close()
+ collection.onclose=()=>{page++;grid.replaceChildren();syncSound()}
  async function open(record){
   const token=++loading
   try{
@@ -298,5 +503,5 @@ const voyageShelf=(()=>{
    tx.objectStore('photos').put(item,key)
   }catch{status(l,unavailable)}
  }
- return {save,sample,updateMotion}
+ return {save,sample,updateMotion,updateAward}
 })()

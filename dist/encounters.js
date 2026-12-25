@@ -386,6 +386,7 @@ function fishingBear(site){
   fish.rotation.set(0,caught*.64,fish.rotation.z*(1-caught)+caught*(.17*sin(14*a)-.42*eaten))
   fish.scale.setScalar(1.42*(1-eaten))
   fish.visible=a>3.03&&a<6.86
+  scene.catchFish=fish;scene.caughtFish=caught>.96&&eaten<.72
   ring(10,9,(a-3.96)/1.4,12)
  }
 }

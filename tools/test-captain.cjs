@@ -81,3 +81,47 @@ test('neutral forecast follows engine braking and uses the berth centre for elig
  assert.ok(ctx.neutralStop(0,5,0,6,0,0,0).over)
  assert.ok(ctx.neutralStop(0,200,0,6,1,1,0).X>0)
 })
+
+test('the collection covers distinct photo subjects, named vessels and special events',()=>{
+ const catalog=saved.slice(saved.indexOf(' const photoGroups='),saved.indexOf(' const list='))
+ const regions=fs.readFileSync(require.resolve('../dist/regions.js'),'utf8')
+ const fleet=fs.readFileSync(require.resolve('../dist/fleet.js'),'utf8')
+ const moments=fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')
+ const layout=saved.slice(saved.indexOf(' const groups=Object.fromEntries'),saved.indexOf(' let page=0'))
+ const {photoSlot,photoSlots,groups}=vm.runInNewContext(regions.slice(0,regions.indexOf('const deltaPort='))+
+  fleet.slice(0,fleet.indexOf('const ferryPatterns='))+catalog+moments+layout+';({photoSlot,photoSlots,groups})')
+ const slots=Object.values(groups).flat()
+ assert.equal(slots.length,89)
+ assert.equal(new Set(slots).size,89)
+ assert.equal(groups.Wildlife[groups.Wildlife.indexOf('Whale')+1],'Golden Breach')
+ assert.equal(groups.Vessels[groups.Vessels.indexOf('Superyacht')+1],'After Hours')
+ assert.equal(new Set(photoSlots).size,58)
+ for(const name of photoSlots)assert.equal(photoSlot({name}),name)
+ for(const name of ['Spirit of Sechelt','Salish Dawn','Queen of Piers'])assert.equal(photoSlot({name}),'Ferry')
+ assert.equal(photoSlot({name:'Sailboat · Wild Rose'}),'Sailboat')
+ assert.equal(photoSlot({name:'Sailboat',collectible:'Vessel in distress'}),'Vessel in distress')
+ assert.equal(photoSlot({name:'Frigate · Cape Sentinel'}),'Frigate')
+ assert.equal(photoSlot({name:'Gull'}),null)
+ assert.equal(photoSlot({name:'Salt Spring marina'}),'Salt Spring marina')
+})
+
+test('special moments depend on the shutter pose and scene and can stack',()=>{
+ const {earnedMoments,entries,collectionArt}=vm.runInNewContext(
+  fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')+';({earnedMoments,entries:momentEntries,collectionArt})')
+ assert.equal(new Set(entries.map(row=>row[0])).size,31)
+ for(const row of entries){
+  assert.ok(row[2])
+ }
+ const plates=['Wildlife','Birds','Vessels','Shore','Landmarks','Sky'].map(collectionArt)
+ assert.equal(new Set(plates).size,6)
+ for(const plate of plates){
+  assert.ok(plate.includes('<svg')&&!plate.includes('undefined'))
+ }
+ const unlock=f=>Array.from(earnedMoments(f))
+ assert.deepEqual(unlock({night:true,breach:true}),[])
+ assert.deepEqual(unlock({party:true,sunset:true}),[])
+ assert.deepEqual(unlock({party:true,night:true}),['After Hours'])
+ assert.deepEqual(unlock({sunset:true,breach:true,family:true}),['Golden Breach','Family Portrait'])
+ assert.deepEqual(unlock({ferries:1,racers:2}),[])
+ assert.deepEqual(unlock({ferries:2,racers:3}),['Passing Giants','Race Day'])
+})

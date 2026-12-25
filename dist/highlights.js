@@ -692,7 +692,7 @@ globalThis.voyageHighlights=(()=>{
     if(session!==s||!s.done)return
     if(parts.length&&!s.failed){
      const type=parts[0].type.split(';')[0]
-     clip=new File(parts,['Island-Passage.'+(type==='video/mp4'?'mp4':'webm')],{type})
+     clip=new Blob(parts,{type})
      offer(s)
     }else status.textContent='Playback only'
    }
@@ -700,7 +700,9 @@ globalThis.voyageHighlights=(()=>{
   }catch{release(s);s.recorder=null}
  }
  function offer(s){
-  save.download=clip.name;save.href=s.url=URL.createObjectURL(clip)
+  nameDownload(save,'Highlights',book.destination||(mission?destinationName():'Roam Around'),clip.type==='video/mp4'?'mp4':'webm')
+  clip=new File([clip],save.download,{type:clip.type})
+  save.href=s.url=URL.createObjectURL(clip)
   save.hidden=false;share.hidden=!navigator.share||!navigator.canShare?.({files:[clip]})
   status.textContent=''
   player.src=s.url
@@ -823,7 +825,7 @@ globalThis.voyageHighlights=(()=>{
  }
  player.onended=()=>{if(session){session.paused=true;toggle.textContent='Replay';progress(length)}}
  share.onclick=async()=>{
-  try{await navigator.share({files:[clip],title:'Island Passage'})}
+  try{await navigator.share({files:[new File([clip],refreshDownload(save),{type:clip.type})],title:'Island Passage'})}
   catch(e){if(e.name!=='AbortError')status.textContent='Use Download'}
  }
  $('sea').addEventListener('webglcontextlost',()=>{if(session)dialog.close()})

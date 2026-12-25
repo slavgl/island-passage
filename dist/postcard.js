@@ -93,6 +93,7 @@ const voyageCards=(()=>{
    if(id!==version)return
    if(!blob)throw Error('Image unavailable')
    url=URL.createObjectURL(blob);save.href=url
+   nameDownload(save,'Postcard',book.destination,'jpg')
    file=new File([blob],save.download,{type:blob.type})
    const native=!!navigator.share&&!!navigator.canShare?.({files:[file]})
    share.hidden=!native;share.disabled=!native
@@ -134,7 +135,7 @@ const voyageCards=(()=>{
  share.onclick=async()=>{
   if(!file)return
   try{
-   await navigator.share({files:[file],title:'Island Passage',text:'My Island Passage voyage · '+link})
+   await navigator.share({files:[new File([file],refreshDownload(save),{type:file.type})],title:'Island Passage',text:'My Island Passage voyage · '+link})
    if(!opening)voyageEvent('postcard-shared')
   }catch(error){
    if(error.name!=='AbortError')status.textContent='Sharing is unavailable. Save the postcard to share it from your photos.'
