@@ -12,6 +12,8 @@ The game checks for the latest published version on each online launch. Close an
 
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
+Choose **Watch highlights** on the fresh report to play a 24-second film of the crossing, even if you took no photos. The game samples positions and scene blends during the voyage and renders six camera shots on demand. After playback, use **Download** or **Share** where supported. The film stays in memory for this report only. Save it before starting another trip or reloading. Docking practice and voyages under four seconds skip the reel.
+
 Choose a port and tap the arrows between **From** and **To** to reverse a scheduled sailing. Roam Around departs from Swartz Bay.
 
 On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
@@ -117,6 +119,8 @@ The arrival ticket rounds each score and the weighted total to whole points out 
 The arrival ticket weights safety (50%), docking (35%) and punctuality (15%). The board shows a fixed target for each route and difficulty in minutes and seconds of gameplay. Targets scale the underway portion of timed crossings for 30% slower map travel, keeping the normal traffic allowance fixed and rounding to five seconds. The clock starts at first power. The sailing display shows scored time and target. Slow or neutral waits during warnings, their recovery window and incidents earn credit only beyond the route’s normal traffic allowance. The report shows total time and any excused seconds. Docking uses lateral offset, heading error and speed entering the stop zone. Retry approach scores only the landing.
 
 Tap a visible animal, boat, seaplane or wildlife or traffic label to take a photograph from the ferry. The 1500 × 1000 photo flashes once after the preview opens. Reopening it from the journal skips the flash. Reduced motion skips the flash. The voyage pauses during capture and preview. Download photos as JPEGs before restarting or reloading.
+
+Motion photos record while the print stays open on browsers that support video capture. Closing it in under two seconds saves just the still. Leave it open for a full cycle to capture a complete movement, about 10.5 seconds for a breaching orca or 13.5 seconds for a humpback. Playback blends the end into the start, including for older clips, without changing stored files. Browsers limited to one video decoder can fall back to ordinary looping.
 
 Choose Journal on the voyage report after docking or finishing Roam Around. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Starting another sailing opens a fresh journal. Play again opens the sailing selector. Each new voyage, including Roam Around, has a 10% chance of a single Bigfoot encounter. The ledge must be at least 3.2 km from every terminal, and the ferry must be at least 2 km from all terminals.
 

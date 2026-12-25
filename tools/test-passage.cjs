@@ -346,6 +346,37 @@ test('Danger at departure still postpones the first sighting',()=>{
  assert.deepEqual(events,[['flight',137]])
 })
 
+test('Motion capture follows complete subject cycles and avoids saving tiny clips',()=>{
+ const frames=[],saved=[],shot={item:{actor:{kind:'dolphin'}},motion:0}
+ const canvas={getContext:()=>({drawImage:()=>frames.push(shot.motion)}),captureStream:()=>({getTracks:()=>[]})}
+ class Recorder{
+  static isTypeSupported(){return true}
+  start(){this.state='recording'}
+  stop(){
+   this.state='inactive'
+   this.ondataavailable({data:new Blob([new Uint8Array(320)])})
+   this.onstop()
+  }
+ }
+ const ctx={logbook:{},$:()=>canvas,R:{domElement:{width:720,height:480}},Blob,printed:null,
+  crop:{getBoundingClientRect:()=>({width:360,height:240})},innerWidth:360,innerHeight:240,
+  window:{MediaRecorder:Recorder},MediaRecorder:Recorder,voyageShelf:{updateMotion:item=>saved.push(item)},
+  advancePhotoOrbit(dt){shot.motion+=dt}}
+ vm.runInNewContext(source.slice(source.indexOf('function motionCrop('),source.indexOf('let savedPlayback,')),ctx)
+ assert.equal(ctx.motionPeriod({kind:'orca'}),10)
+ assert.equal(ctx.motionPeriod({kind:'whale'}),13)
+ ctx.beginMotion(shot,{})
+ for(let n=0;n<120;n++)shot.clip.step(1/120)
+ assert.equal(frames.length,31)
+ shot.clip.finish()
+ assert.equal(saved.length,0)
+ ctx.beginMotion(shot,{})
+ for(let n=0;n<900;n++)shot.clip.step(1/90)
+ assert.equal(saved.length,1)
+ assert.equal(saved[0].motionPeriod,6*Math.PI/2.8)
+ assert.ok(Math.abs(saved[0].motionSeconds-saved[0].motionPeriod-.45)<1/30)
+ shot.clip.finish()
+})
 test('Motion starts at shutter time even after background capture, and resumes in place',()=>{
  for(const delay of [0,2,11]){
   const frames=[],shot={item:{actor:{kind:'orca'}},motion:3.25}
@@ -361,7 +392,7 @@ test('Motion starts at shutter time even after background capture, and resumes i
    crop:{getBoundingClientRect:()=>({width:450,height:300})},innerWidth:480,innerHeight:270,
    window:{MediaRecorder:Recorder},MediaRecorder:Recorder,motionIcon(){},
    advancePhotoOrbit(dt){shot.motion+=dt}}
-  vm.runInNewContext(source.slice(source.indexOf('function motionCrop('),source.indexOf('let motionTimer,')),context)
+  vm.runInNewContext(source.slice(source.indexOf('function motionCrop('),source.indexOf('let savedPlayback,')),context)
   context.beginMotion(shot,{})
   shot.clip.step(delay)
   assert.equal(shot.motion,3.25+delay)

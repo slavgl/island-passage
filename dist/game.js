@@ -370,7 +370,7 @@ function updateSky(dt){
  // Count only time underway in Starry Night, leaving a minute of clear sky.
  const glow=nightTime%210
  weather.aurora.value=smooth(60,85,glow)*(1-smooth(115,142,glow))
- if(!weather.night.value||opening)return
+ if(!weather.night.value||opening||globalThis.voyageHighlights?.active)return
  if(sceneKey==='night'&&weather.night.value>.94&&logbook.started&&!secured)nightTime+=dt
  if(!shower&&nightTime>=nextShower&&mode!==1&&leg<goal&&!highlight?.danger&&sceneKey==='night'){
   let forward=C.getWorldDirection(new V()),az=Math.atan2(forward.x,-forward.z)
@@ -424,11 +424,11 @@ const bankGLSL=`
   return smoothstep(-1.05,1.05,sin(.0027*q.x+.0019*q.y)+.66*cos(.0041*q.y-.0013*q.x)+.35*sin(.006*q.x+.005*q.y));
  }
 `
-function changeWeather(dt){
+function changeWeather(dt,replayConditions){
  let target=weatherPresets[sceneKey]
  transitionAge=min(transitionSeconds,transitionAge+dt)
- conditions=transitionAge===transitionSeconds?target:
-  blendWeather(originWeather,target,smooth(0,transitionSeconds,transitionAge))
+ conditions=replayConditions??(transitionAge===transitionSeconds?target:
+  blendWeather(originWeather,target,smooth(0,transitionSeconds,transitionAge)))
  let [wind,rain,fog,evening,cloud,night]=conditions
  if(fog>0)fog*=.58+.69*fogBank(x,z,t)
  // Broad bands of rain pass across the route without switching scenes.
@@ -4118,6 +4118,7 @@ function captainReport(offset,error){
  $('notes').textContent=l.practice?'Practice scores count docking only.':l.sightings.size+(l.sightings.size===1?' sighting · ':' sightings · ')+l.photos.length+(l.photos.length===1?' photo':' photos')+(l.requests?' · '+l.helped+' of '+l.requests+' rescues':'')
 }
 function revealReport(){
+ globalThis.voyageHighlights?.prepare()
  $('landfall').hidden=true
  $('success').hidden=false
  $('success').scrollTop=0
@@ -10274,6 +10275,7 @@ $('finishRoam').onclick=()=>{
  }
  $('notes').textContent=l.helped?('Crew rescued · '+(3*l.helped)+' people brought aboard'):'Open the journal to revisit your sightings and save photos.'
  voyageShelf.save()
+ globalThis.voyageHighlights?.prepare()
  $('success').hidden=false;$('msg').hidden=true;$('incident').hidden=true
 }
 $('sailAgain').onclick=()=>restart()
@@ -10432,7 +10434,7 @@ function makeSound(ctx){
   src.start(start,1.2-hold*rate);src.stop(start+hold+.86)
  }
  let harbourTick=-1,harbourGull=1.3,harbourHorn=8
- function harbourSound(){
+ function harbourSound(ambientOnly=false){
   const now=ctx.currentTime
   if(now-harbourTick<.08)return
   harbourTick=now
@@ -10440,6 +10442,7 @@ function makeSound(ctx){
   mix(sea,.048+.035*swell,215+75*swell)
   mix(wash,.011+.008*swell,810+230*swell)
   mix(diesel,.018,39+.2*sin(now*3))
+  if(ambientOnly)return
   if(now>=harbourGull){
    gull(Math.random()*1.4-.7,.009)
    harbourGull=now+10+Math.random()*9
@@ -10573,7 +10576,8 @@ function syncSound(){
  // A fresh print pauses navigation only. A photo reopened from the
  // journal inherits the journal's audio state.
  const quietMenu=routeScreen.open||weatherScreen.open||$('journal').open||$('postcard').open
- const quiet=muted||graphicsLost||(!opening&&quietMenu)||document.hidden||pause||(failed&&!collision)||(secured&&!dockingTail)
+ const quiet=muted||graphicsLost||document.hidden||(globalThis.voyageHighlights?.active?
+  voyageHighlights.paused:(!opening&&quietMenu)||pause||(failed&&!collision)||(secured&&!dockingTail))
  if(quiet&&audio.state==='running')audio.suspend().catch(()=>{})
  if(!quiet&&audio.state!=='running')audio.resume().catch(()=>{})
 }
@@ -11128,6 +11132,7 @@ function tightPass(x,z,yaw){
 function frame(now){
  requestAnimationFrame(frame)
  if(graphicsLost||document.hidden)return
+ if(globalThis.voyageHighlights?.active)return voyageHighlights.frame(now)
  let dt=max(0,min(.066,(now-last)/1000));last=now
  if(collision){flareCamera?.end();animateImpact(dt);return}
  if(flareCamera?.active){flareCamera.step(dt);return}
@@ -11248,6 +11253,7 @@ function frame(now){
  water.material.uniforms.t.value=t
  updateInstruments(power,rangeToDock)
  if(sound&&audio.state==='running'&&!muted)sound.update()
+ if(R&&!secured&&logbook.usedThrottle&&!logbook.practice)globalThis.voyageHighlights?.sample()
  if(secured)syncSound()
  if(tick++%4===0)chart()
  if(incident?.signal)flareCamera?.begin()
@@ -11351,14 +11357,30 @@ function animateLens(shot,time){
  shot.pose(time)
  for(const update of shot.updates)update(time)
 }
+// Match the dominant movement in subjectMotion. Record a little beyond
+// one cycle so the next pass can take over at the same phase.
+function motionPeriod(actor){
+ const turns=(n,rate)=>n*2*Math.PI/rate
+ if(actor.kind==='whale'||actor.kind==='Great blue heron')return 13
+ if(actor.circling)return turns(1,.52)
+ if(actor.running&&actor.kind==='orca')return turns(2,2.18)
+ if(actor.kind==='orca')return 10
+ if(actor.kind==='dolphin')return turns(3,2.8)
+ if(actor.kind==='Harbour porpoises')return turns(2,1.29)
+ if(actor.kind==='Canada geese')return turns(10,8.3)
+ if(actor.paws)return actor.shell?.visible?7:10
+ if(actor.flightWings)return turns(23,23)
+ if(actor.wings)return actor.hunt?14:actor.eagle?turns(5,5.4):turns(8,8)
+ return 6
+}
 function beginMotion(shot,item){
- const kind=shot.item.actor.kind,seconds=kind==='whale'?13:kind==='orca'?10:6
+ const period=motionPeriod(shot.item.actor),seconds=period+.45
  const book=logbook,canvas=$('liveMotion'),source=R.domElement
  const rect=motionCrop(source,crop.getBoundingClientRect(),innerWidth,innerHeight)
  canvas.width=rect.w;canvas.height=rect.h
  const ctx=canvas.getContext('2d',{alpha:false})
  const shutterTime=shot.motion
- let recording=null,longest=0,started=false
+ let recording=null,longest=0,started=false,accumulated=0,phase=0
  const clip=shot.clip={item,step,finish,playing:false,paused:false,toggle}
  function toggle(){
   if(!started){
@@ -11367,6 +11389,7 @@ function beginMotion(shot,item){
    started=true
    const restart=!!recording
    if(restart)stopRecording()
+   phase=accumulated=0
    shot.motion=shutterTime
    advancePhotoOrbit(0)
    draw()
@@ -11375,15 +11398,20 @@ function beginMotion(shot,item){
   clip.playing=!clip.playing
   clip.paused=!clip.playing
   canvas.hidden=false
-  const recorder=recording?.recorder
-  if(clip.paused&&recorder?.state==='recording')recorder.pause()
-  if(clip.playing&&recorder?.state==='paused')recorder.resume()
+  syncRecorder()
   motionIcon(clip.playing)
  }
+ function syncRecorder(){
+  const recorder=recording?.recorder
+  if(!recorder)return
+  if(clip.paused||window.document?.hidden){
+   if(recorder.state==='recording')recorder.pause()
+  }else if(recorder.state==='paused')recorder.resume()
+ }
+ window.document?.addEventListener('visibilitychange',syncRecorder)
  function draw(){
   const {x,y,w,h}=motionCrop(source,crop.getBoundingClientRect(),innerWidth,innerHeight)
   ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height)
-  recording?.track?.requestFrame?.()
  }
  function stopRecording(){
   if(!recording)return
@@ -11393,14 +11421,21 @@ function beginMotion(shot,item){
   for(const track of stream.getTracks())track.stop()
  }
  function finish(){
+  window.document?.removeEventListener('visibilitychange',syncRecorder)
   stopRecording()
   shot.clip=null
  }
  function step(dt){
   if(clip.paused||!clip.playing&&!recording)return
-  advancePhotoOrbit(dt)
+  // Keep one 30 Hz clock across 60/90/120 Hz displays. Never render a
+  // backlog after a missed frame, or slow the animation to catch up.
+  accumulated+=dt;phase+=dt
+  if(phase+1e-8<1/30)return
+  phase-=Math.floor((phase+1e-8)*30)/30
+  advancePhotoOrbit(accumulated)
   draw()
-  if(recording&&(recording.elapsed+=dt)>=seconds)stopRecording()
+  if(recording&&(recording.elapsed+=accumulated)>=seconds)stopRecording()
+  accumulated=0
  }
  function startRecording(){
   try{
@@ -11408,15 +11443,16 @@ function beginMotion(shot,item){
    const mimeType=['video/webm;codecs=vp8','video/webm;codecs=vp9','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type))
    if(!mimeType)return
    const take=recording={stream:canvas.captureStream(30),elapsed:0},chunks=[]
-   take.track=take.stream.getVideoTracks()[0]
    const recorder=take.recorder=new MediaRecorder(take.stream,{mimeType,videoBitsPerSecond:Math.max(8000000,rect.w*rect.h*9)})
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
    recorder.onstop=()=>{
-    if(!chunks.length||take.elapsed<.1||take.elapsed<=longest)return
+    if(!chunks.length||take.elapsed<2||take.elapsed<=longest)return
     const video=new Blob(chunks,{type:recorder.mimeType||mimeType})
     if(video.size<256)return
     longest=take.elapsed
     item.video=video
+    item.motionSeconds=take.elapsed
+    item.motionPeriod=take.elapsed>=seconds?period:null
     voyageShelf.updateMotion(item,book)
     if(printed===item)$('playMotion').hidden=false
    }
@@ -11430,16 +11466,131 @@ function beginMotion(shot,item){
  startRecording()
  draw()
 }
-let motionTimer,motionURL,printed
-function stopMotion(){
- clearInterval(motionTimer);motionTimer=null
- if(photoOrbit?.clip)photoOrbit.clip.playing=false
- const video=$('savedMotion')
- video.pause();video.hidden=$('liveMotion').hidden=true
- if(motionURL){
-  video.removeAttribute('src');video.load()
-  URL.revokeObjectURL(motionURL);motionURL=null
+let savedPlayback,printed
+// Use two muted decoders for just the open print. The incoming video
+// covers the outgoing one before it seeks, including on older recordings.
+function playSavedVideo(item){
+ const first=$('savedMotion'),other=first.cloneNode(false)
+ other.removeAttribute('id');first.after(other)
+ const url=URL.createObjectURL(item.video)
+ let front=first,next=other,playing=false,closed=false,blending=false,single=false
+ let raf=0,duration=item.motionSeconds||Infinity
+ for(const video of [first,other]){
+  video.muted=true;video.playsInline=true;video.preload='auto'
+  video.hidden=false;video.style.opacity='0';video.src=url
  }
+ first.onplaying=()=>{if(front===first)first.style.opacity='1'}
+ // MediaRecorder WebM blobs can omit a duration. Probe only the hidden
+ // copy so a seek never moves the visible frame or rewrites a saved file.
+ other.onloadedmetadata=()=>{
+  if(Number.isFinite(other.duration))duration=other.duration
+  else if(!Number.isFinite(duration)&&!blending){
+   other.onseeked=()=>{
+    other.onseeked=null
+    if(other.currentTime>0&&other.currentTime<3600)duration=other.currentTime
+    other.currentTime=0
+   }
+   other.currentTime=86400
+  }
+ }
+ function start(video){
+  video.play().catch(()=>{
+   if(closed||!playing||video.paused===false)return
+   if(video===next){
+    // Devices limited to one decoder retain native repeating playback.
+    single=true;blending=false;front.loop=true;front.style.opacity='1'
+    next.style.opacity='0'
+    if(front.ended)start(front)
+   }else{
+    pause();front.hidden=next.hidden=true
+    $('shareNotice').textContent='Motion playback unavailable in this browser.'
+   }
+  })
+ }
+ function frame(){
+  if(!playing||closed||single)return
+  const length=Number.isFinite(front.duration)?front.duration:duration
+  const overlap=Math.min(length*.23,item.motionPeriod&&item.motionSeconds?
+   length*(1-item.motionPeriod/item.motionSeconds):.45)
+  if(!blending&&(front.ended||front.currentTime>=length-overlap)){
+   if(front.ended&&front.currentTime>0)duration=front.currentTime
+   if(!next.seeking&&!next.onseeked){
+    blending=true
+    front.after(next)
+    start(next)
+   }
+  }
+  if(blending&&next.readyState>=2){
+   const fade=smooth(0,overlap,next.currentTime)
+   next.style.opacity=String(fade)
+   if(fade>=1||next.ended){
+    front.pause();front.style.opacity='0';front.currentTime=0
+    const previous=front;front=next;next=previous
+    front.style.opacity='1';blending=false
+   }
+  }
+  raf=requestAnimationFrame(frame)
+ }
+ function pause(){
+  playing=false;cancelAnimationFrame(raf)
+  first.pause();other.pause();motionIcon(false)
+ }
+ function toggle(){
+  if(playing){pause();return}
+  playing=true;motionIcon(true)
+  front.hidden=next.hidden=false
+  if(!front.ended||single)start(front)
+  if(blending)start(next)
+  frame()
+ }
+ function dispose(){
+  closed=true;pause()
+  for(const v of [first,other]){
+   v.onloadedmetadata=v.onseeked=v.onplaying=null
+   v.hidden=true;v.loop=false;v.style.opacity=''
+   v.removeAttribute('src');v.load()
+  }
+  other.remove();URL.revokeObjectURL(url)
+ }
+ return {toggle,dispose}
+}
+// Early journals saved individual JPEGs. Interpolate adjacent frames,
+// including last to first, without repeatedly resizing the still image.
+function playSavedFrames(item){
+ const canvas=$('liveMotion'),ctx=canvas.getContext('2d'),cache=new Map()
+ const count=item.frames.length,duration=item.duration||count/8
+ let raf=0,elapsed=0,last=0,playing=false
+ function imageAt(index){
+  if(!cache.has(index)){
+   const img=new Image();img.src=item.frames[index];cache.set(index,img)
+  }
+  return cache.get(index)
+ }
+ function frame(now){
+  elapsed=(elapsed+Math.min(.1,(now-last)/1000))%duration;last=now
+  const phase=elapsed*count/duration,i=Math.floor(phase)
+  const a=imageAt(i),b=imageAt((i+1)%count)
+  imageAt((i+2)%count)
+  for(const j of cache.keys())if((j-i+count)%count>2)cache.delete(j)
+  if(a.naturalWidth&&b.naturalWidth){
+   if(canvas.width!==a.naturalWidth||canvas.height!==a.naturalHeight){
+    canvas.width=a.naturalWidth;canvas.height=a.naturalHeight
+   }
+   ctx.globalAlpha=1;ctx.drawImage(a,0,0)
+   ctx.globalAlpha=phase-i;ctx.drawImage(b,0,0);ctx.globalAlpha=1
+   canvas.hidden=false
+  }
+  raf=requestAnimationFrame(frame)
+ }
+ return {toggle(){
+  playing=!playing;motionIcon(playing)
+  if(playing){last=performance.now();frame(last)}else cancelAnimationFrame(raf)
+ },dispose(){cancelAnimationFrame(raf);cache.clear()}}
+}
+function stopMotion(){
+ savedPlayback?.dispose();savedPlayback=null
+ if(photoOrbit?.clip)photoOrbit.clip.playing=false
+ $('liveMotion').hidden=true
  printed=null
  motionIcon(false)
 }
@@ -11462,36 +11613,10 @@ function showPrint(item,live,album=logbook.photos){
  }
  const clip=live&&photoOrbit?.clip?.item===item?photoOrbit.clip:null
  play.hidden=!(clip||item.video||item.frames?.length>1)
- let elapsed=0
  play.onclick=()=>{
   if(clip){clip.toggle();return}
-  if(item.video){
-   const video=$('savedMotion')
-   if(!motionURL)video.src=motionURL=URL.createObjectURL(item.video)
-   if(!video.paused){video.pause();motionIcon(false);return}
-   video.poster=item.src;video.hidden=false;motionIcon(true)
-   video.play().catch(()=>{
-    if(printed!==item||!video.paused)return
-    video.hidden=true;motionIcon(false)
-    $('shareNotice').textContent='Motion playback unavailable in this browser.'
-   })
-   return
-  }
-  // Previously saved trips contain JPEG sequences.
-  if(!item.frames?.length)return
-  if(motionTimer){clearInterval(motionTimer);motionTimer=null;motionIcon(false);return}
-  motionIcon(true)
-  let last=performance.now(),previous
-  motionTimer=setInterval(()=>{
-   const now=performance.now(),count=item.frames.length
-   if(count){
-    const duration=item.duration||count/8
-    elapsed=(elapsed+(now-last)/1000)%duration
-    const src=item.frames[Math.floor(elapsed*count/duration)]
-    if(previous!==src)$('exposure').src=previous=src
-   }
-   last=now
-  },33)
+  if(!savedPlayback)savedPlayback=item.video?playSavedVideo(item):playSavedFrames(item)
+  savedPlayback.toggle()
  }
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
