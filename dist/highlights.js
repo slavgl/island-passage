@@ -176,6 +176,14 @@ function wildlifeWindow(frames,lo,at,hi,o){
  return {from,to,impact:((splash?.at??frames[end].at)-from)/(to-from)}
 }
 
+// Scenic shots have no focus subject. Only normal traffic belongs in
+// their background. An incidental eagle must not take over the camera.
+function includeReelActor(subject,actor){
+ if(actor.wild)return !!subject?.wild&&subject.kind===actor.kind
+ if(subject)return subject.id===actor.id
+ return !actor.eagle&&!actor.air&&!actor.land
+}
+
 globalThis.voyageHighlights=(()=>{
  const film=$('reelFilm'),ctx=film.getContext('2d',{alpha:false}),player=$('reelPlayer')
  const dialog=$('reel'),toggle=$('reelToggle'),status=$('reelStatus'),save=$('reelSave'),share=$('reelShare')
@@ -359,7 +367,7 @@ globalThis.voyageHighlights=(()=>{
   for(const p of a.near){
    // Isolate the featured vessel or pod for the entire tracking shot.
    // A passing hull between the lens and a breach can fill the frame.
-   if(cut.subject&&!p.wild&&cut.subject.id!==p.id)continue
+   if(!includeReelActor(cut.subject,p))continue
    const q=b.near.find(o=>o.id===p.id)||p
    if(p.eagle){
     const b=birds[2]
@@ -377,7 +385,6 @@ globalThis.voyageHighlights=(()=>{
     continue
    }
    if(p.air||p.land){
-    if(cut.subject?.id!==p.id)continue
     focus=new V().lerpVectors(p.pos,q.pos,u)
     if(p.air){
      const f=p.kind==='Seaplane'?plane:guard
@@ -394,7 +401,6 @@ globalThis.voyageHighlights=(()=>{
    }
    let body
    if(p.wild){
-    if(!cut.subject?.wild||p.kind!==cut.subject.kind)continue
     let e=pod.find(o=>o.id===p.id)
     if(!e){
      e={id:p.id,kind:p.kind,calf:p.calf,body:animal(p.kind,!p.lead),splash:breachSpray(p.kind)}
@@ -419,7 +425,7 @@ globalThis.voyageHighlights=(()=>{
    }
    body.visible=true;body.position.lerpVectors(p.pos,q.pos,u)
    if(!p.wild){floatCraft(p.id,t);body.userData.stroke?.(t)}
-   if(p.id===cut.subject?.id)focus=body.position
+   if(cut.subject&&p.id===cut.subject.id)focus=body.position
   }
   return focus
  }

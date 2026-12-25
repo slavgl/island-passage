@@ -144,3 +144,20 @@ test('music swell follows the recorded breach rather than a fixed shot',()=>{
  assert.equal(ctx.reelPeak([{},leap,{}]),6)
  assert.equal(ctx.reelPeak([{},{},{},leap]),15)
 })
+test('a background eagle cannot claim the departure camera or interrupt a scenic cut',()=>{
+ const include=vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0]+';includeReelActor')
+ const eagle={id:'eagle',eagle:true},boat={id:{}}
+ const orca={id:'orca/1',wild:true,kind:'orca'}
+ for(const subject of [undefined,null]){
+  assert.equal(include(subject,eagle),false)
+  assert.equal(include(subject,{id:'plane',air:true}),false)
+  assert.equal(include(subject,{id:'shore',land:true}),false)
+  assert.equal(include(subject,orca),false)
+  assert.equal(include(subject,boat),true)
+ }
+ assert.equal(include(eagle,{...eagle}),true)
+ assert.equal(include(eagle,boat),false)
+ assert.equal(include(boat,eagle),false)
+ assert.equal(include(orca,{...orca,id:'orca/2'}),true)
+ assert.equal(include(orca,{wild:true,kind:'whale'}),false)
+})
