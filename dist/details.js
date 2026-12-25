@@ -1352,7 +1352,7 @@ function terraceDinner(parent,index){
  for(let x=11;x<=49;x+=4.75)tube([x,6,35],[x,10,35],.16,steel)
  tube([11,10,35],[49,10,35],.27,steel)
  const wood=0x77442b,linen=0xf6e3bc
- tier(8.69,.45,10.8,22,28,linen)
+ tier(8.69,.45,10.8,22,28,linen,0,30)
  for(const s of [-1,1])for(const x of [21,39])tube([x,6,25+s*2],[x,8.69,25+s*2],.31,wood)
  for(const s of [-1,1])for(let i=0;i<3;i++){
   const x=23+i*7+(s>0?1.45:-1.45),z=25+4.24*s,j=guests.length

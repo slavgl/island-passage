@@ -39,6 +39,27 @@ function buildPattern(model){
  const body=new T.Group(),parts=new T.Group(),kit=ferryKit(parts)
  body.userData.ferry=spec
  const {box,deck,roundPart:cyl}=kit
+ const bridgeGlass=[],lounges=[]
+ // Cut the side wall into bays. The lit panel is the back of the room.
+ function lounge(side,wall,y,z,w,h,pitch,i){
+  const x=side*wall,base=y-h/2
+  panel(x-side*3.65,y,z,.2,h,pitch,.86)
+  for(const sign of [-1,1])box(x-side*1.75,y,z+sign*(pitch+w)/4,3.7,h,(pitch-w)/2,shell)
+  const a=[x,base,z-w/2],b=[x,base,z+w/2],c=[x,base+h,z+w/2],d=[x,base+h,z-w/2]
+  if(side<0)bridgeGlass.push(...a,...b,...c,...a,...c,...d)
+  else bridgeGlass.push(...a,...c,...b,...a,...d,...c)
+  const occupied=[0,1,0,0,3,0,2,0,0,1,0,2,0,0,0][(i+side*3+L)%15]
+  for(const sign of [-1,1]){
+   const seat=z+sign*w*.23
+   box(x-side*1.84,base+.08,seat,2.32,.24,1.7,0x27536a)
+   box(x-side*1.84,base+.74,seat+sign*.86,2.32,1.65,.28,0x27536a)
+   if(occupied&(sign>0?1:2))lounges.push({x:x-side*1.84,base,seat,sign,h,i:i+(sign>0?1:0)})
+  }
+ }
+ function facade(side,wall,span,bottom,top,y,h){
+  for(const [a,b] of [[bottom,y-h/2],[y+h/2,top]])
+   box(side*(wall-1.9),(a+b)/2,0,3.8,b-a,span,shell)
+ }
  const panel=(x,y,z,w,h,d,lamp=1)=>{
   const pane=box(x,y,z,w,h,d,glass);pane.userData.lamp=lamp
   return pane
@@ -95,10 +116,12 @@ function buildPattern(model){
   if(compact){
    // Twin side lounges with a clear view down the centre car lanes.
    for(const s of [-1,1])deckDoor(box,side*20,15,s*54,s<0?"bow":"aft",7,"steel")
-   box(side*20,20.8,0,7.6,11.6,108,shell)
+   box(side*18.15,20.8,0,3.9,11.6,108,shell)
+   facade(side,23.9,108,15,26,22.3,3.64)
+   for(const sign of [-1,1])box(side*22,22.3,sign*52,3.8,3.64,4,shell)
    box(side*20,26.5,0,8.4,1,112,accent)
    for(let j=-6;j<=6;j++){
-    panel(side*23.9,22.3,j*7.8,.38,3.64,6.2)
+    lounge(side,23.9,22.3,j*7.8,6.2,3.64,7.8,j+6)
     box(side*24.05,24.25,j*7.8,.55,.26,6.5,steel)
    }
    box(side*19.8,32.5,0,7,11,25,shell)
@@ -117,10 +140,14 @@ function buildPattern(model){
     if(y===28)stanchions(side,B-2,28,-end+8,end-8)
    }
    const wall=B-4
-   for(let z=-end+15;z<=end-13;z+=classic?7.7:9.4){
+   const pitch=classic?7.7:9.4,h=classic?3.8:5.1,count=Math.floor((2*end-28)/pitch)+1
+   facade(side,wall,2*end-8,D+2.4,roof-1.8,D+6.9,h)
+   const margin=end-4-count*pitch/2
+   for(const sign of [-1,1])box(side*(wall-1.9),D+6.9,sign*(end-4-margin/2),3.8,h,margin,shell)
+   for(let i=0;i<count;i++){
+    const z=(i-(count-1)/2)*pitch
     const w=classic?5.4:8.2
-    panel(side*wall,D+6.9,z,.48,classic?3.8:5.1,w)
-    box(side*(wall+.23),D+8.2,z,.15,.53,w-.16,0x54798c)
+    lounge(side,wall,D+6.9,z,w,h,pitch,i)
     if(big||classic)box(side*(wall+.29),D+6.9,z,.1,4.7,.22,rail)
     if(big)panel(side*(wall+.1),D+11.33,z,.32,1.53,5.55,.78)
    }
@@ -138,7 +165,7 @@ function buildPattern(model){
    for(let sign of [-1,1])box(0,28.22,sign*(L-7),38,.44,1.2,yellow)
   }
   deck(D,2.4,2*B-.5,2*end,5,shell)
-  deck(D+2.4,roof-D-4.2,2*B-8,2*end-8,5,shell)
+  deck(D+2.4,roof-D-4.2,2*B-16,2*end-8,2,shell)
   deck(roof-1.8,1.8,2*B-1.8,2*end,5,shell)
   for(let sign of [-1,1]){
    for(let j=-3;j<=3;j++)panel(j*4.8,D+7,sign*(end-4),4.23,4.2,.35)
@@ -156,7 +183,6 @@ function buildPattern(model){
    }
   }
  }
- const bridgeGlass=[]
  for(let sign of compact?[0]:[-1,1]){
   const z=-sign*Z
   if(!compact)deck(roof,H-roof-6,wing*1.51,22,2,shell,z)
@@ -220,6 +246,12 @@ function buildPattern(model){
   finish('Vehicle deck '+(layer+1),layer*13)
  }
  const coats=[0xb33f36,0xd3912c,0x3c537f,0xefad61,0x237572,0xcf6447]
+ for(const {x,base,seat,sign,h,i} of lounges){
+  kit.passenger(x,seat,sign>0?PI:0,min(5.32,h*1.14),coats[i%6],
+   [0xb87955,0xf0b98b,0x965533,0xda9263][i%4],i%2?0x392623:0x926548,2,true,
+   ['book','view','phone','music'][i%4],base+.2)
+ }
+ finish('Lounge passengers')
  for(let side of [-1,1]){
   // Leave room for the same folding umbrellas as the player's sundeck.
   const group=compact?[-28,-21,21,28]:big?[-110,-103,-81,-74,-6,2,74,81,103,110]:[-68,-61,-6,1,58,65]

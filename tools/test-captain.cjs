@@ -11,6 +11,23 @@ vm.runInNewContext('const {sin,cos,max,min,abs}=Math;const angleDiff=a=>Math.ata
  section('function scorePass(','function checkTraffic(')+section('function berthFrame(','// Each pier')+
  section('function engineStep(','// Forecast hull')+section('function neutralStop(','const berthGuide='),ctx)
 const trip={id:1,route:'Otter Bay',inbound:true,level:'standard',mission:true,state:'Docked',metres:14000,elapsed:270,docking:'10 / 10',photoCount:3,sightings:new Map([['Whale',22],['Lighthouse',28]])}
+test('skipping buoys permits a controlled docking without awarding checkpoints',()=>{
+ const noop=()=>{},ui={classList:{remove:noop,toggle:noop}}
+ const c={...ctx,leg:1,goal:2,route:[[0,3000],[0,1500],[0,0]],x:0,z:5,yaw:0,
+  berth:{},berthGuide:{},difficulty:{radius:150},speed:2,throttle:0,brake:true,R:false,
+  secured:false,holdTime:0,logbook:{voyage:{cleared:0}},$:()=>ui,rescuing:()=>false,
+  berthPosition:noop,stableCue:noop,course:()=>0,releaseControls:noop,setThrottle:noop,
+  voyageEvent:noop,mooringSound:noop,captainReport:noop,voyageShelf:{save:noop},beginArrival:noop}
+ vm.runInNewContext('const {abs,cos,sin}=Math;const angleDiff=a=>a;'+
+  section('function berthFrame(','// Each pier')+section('function guidance(','let bounds='),c)
+ c.guidance(2)
+ assert.equal(c.leg,c.goal)
+ assert.equal(c.secured,false)
+ c.speed=0
+ c.guidance(1.5)
+ assert.equal(c.secured,true)
+ assert.equal(c.logbook.voyage.cleared,0)
+})
 test('older voyages supply docking and route data without invented scores',()=>{
  const a=ctx.sailingStats([trip,{...trip,practice:true}])
  assert.equal(a.best(a.docked,'safety'),null)

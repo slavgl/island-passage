@@ -195,11 +195,12 @@ const voyageAtlas=(()=>{
   if(mission){
    g.save()
    if(emergency)g.globalAlpha=.35
-   trace(g,v,route.slice(0,leg),'#72aaa2',4)
-   trace(g,v,route.slice(max(0,leg-1)),gold,5)
+   const cleared=logbook.voyage.cleared
+   trace(g,v,route.slice(0,cleared+1),'#72aaa2',4)
+   trace(g,v,route.slice(cleared),gold,5)
    for(let i=0;i<=goal;i++){
     if(i===leg&&emergency)continue
-    disk(g,...v.xy(route[i]),i===0||i===goal?10:7,i===leg?ink:i<leg?mint:gold,ink)
+    disk(g,...v.xy(route[i]),i===0||i===goal?10:7,i===leg?ink:i<=cleared?mint:gold,ink)
    }
    g.restore()
   }

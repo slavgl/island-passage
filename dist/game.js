@@ -4894,15 +4894,19 @@ function stableCue(text,urgent,dt){
 }
 function guidance(dt){
  berthGuide.visible=false
- const progress=mission?'Checkpoint '+min(leg,goal-1)+' / '+(goal-1):distanceText(logbook.metres)+' sailed'
+ // Buoys guide the route. Entering the berth approach from any course
+ // transfers control to docking without recording unvisited buoys.
+ const approach=mission?berthFrame(x,z):null
+ const atBuoy=mission&&leg<goal&&Math.hypot(route[leg][0]-x,route[leg][1]-z)<=difficulty.radius
+ if(approach&&approach.distance<515&&!atBuoy)leg=goal
+ const progress=!mission?distanceText(logbook.metres)+' sailed':'Checkpoint '+(leg===goal?logbook.voyage.cleared:leg)+' / '+(goal-1)
  if($('phase').textContent!==progress)$('phase').textContent=progress
- if(rescuing()&&guideRescue(dt)){berth.visible=false;return}
+ if(leg!==goal&&rescuing()&&guideRescue(dt)){berth.visible=false;return}
  $('incident').classList.remove('rescue')
  berth.visible=mission&&!secured
  if(!mission)return
- let {gap,offset,distance}=berthFrame(x,z)
- let [u,v]=route[leg],remaining=Math.hypot(u-x,v-z)
- if(leg<goal&&remaining<=difficulty.radius){
+ let {gap,offset,distance}=approach
+ if(atBuoy){
   if(R)markers[leg-1].dipAt=t
   tell('✓ Checkpoint '+leg+' cleared',1.8)
   $('msg').classList.add('cleared')
@@ -7299,6 +7303,11 @@ function nameCraft(ship){
    }
    const plate=new T.Mesh(face,mat)
    plate.position.set(side*w,y,z);plate.rotation.y=side*PI/2
+   if(ship.kind==='Container ship'){
+    const slope=w*.08/(26*.84-.5)
+    plate.position.x=side*(w*.92+(y-.5)*slope+.16)
+    plate.rotateX(Math.atan(slope))
+   }
    ship.body.add(plate);return plate
   })
  }
@@ -8837,12 +8846,12 @@ function lighthouse(site,index){
 function mansion(site,index){
  const scene=shoreScene(site,index===1?'Heart of Fulford':'Waterfront estate',index===1?84:65,25,-25,1150)
  let heart
- if(index===1){
+ if(index===1||index===4){
   // The garden sits above a steep cross-slope. Lift the terrace clear
   // of the natural rock and carry its footing down to the cliff.
   scene.origin.y+=11
   scene.body.position.copy(scene.origin)
-  heart=heartGarden(scene.body);heart()
+  if(index===1){heart=heartGarden(scene.body);heart()}
  }
  const {tier,tube,mesh,triangle}=shipyard()
  let stone=[0x676363,0x8b7466,0x363c44][index%3],wood=0x925638,trim=index%2?0xf0e3c5:0xe5ece9
@@ -8866,6 +8875,17 @@ function mansion(site,index){
     }
    }
   }
+ }else if(index===4){
+  // Recess the plinth behind the cliff and face the exposed edge in stone.
+  tier(-28,33,55,-24,14,0x39383a,2)
+  const rock=[0x655f59,0x81776a,0x645c55,0x706660,0x575451]
+  for(let row=0;row<6;row++){
+   for(let x=-53,i=0;x<53;i++){
+    const w=min(53-x,8+((row*5+i*7)%9))
+    tier(1.44-row*3.22,3.14,w*.5-.05,13.4,15+.37*sin(i*17+row),rock[(i+3*row)%5],.12,x+w*.5)
+    x+=w
+   }
+  }
  }else tier(-28,33,59,-25,21,stone,3)
  tier(4,2,65,-26,35,trim)
  function floor(x,z,w,y,wall){
@@ -8881,7 +8901,7 @@ function mansion(site,index){
   tier(y+13,2,w+4,z-21,z+22,trim,0,x)
   for(let sign of [-1,1]){
    tier(y+1,11,.4,z-12,z+12,panes[1],0,x+sign*w)
-   tier(y-2,17,1,z+17,z+22,wood,0,x+sign*(w-1))
+   tier(y,13,1,z+17,z+21.8,wood,0,x+sign*(w-1))
   }
  }
  floor(-22,-4,31,6,wood);floor(30,-7,23,6,stone)
@@ -8904,11 +8924,14 @@ function mansion(site,index){
    tube([x,35,z],[x,47,z],.45,wood)
   }
  }else if(index%3===1){
-  for(let x of [-56,-49,-42,-35,-28,-21]){
-   tube([x,36,9],[x,44,9],.5,wood)
-   tube([x,44,10],[x,44,-12],.73,wood)
+  // Set the pergola on the exposed roof terrace of the left wing.
+  const base=index===1?36:21
+  for(const x of [-49,-27]){
+   for(const z of [-14,11])tube([x,base,z],[x,base+8,z],.55,wood)
+   tube([x,base+8,-15],[x,base+8,12],.61,wood)
   }
-  tier(44,.7,16,-12,10,wood,0,-39)
+  for(const z of [-14,11])tube([-51,base+8,z],[-25,base+8,z],.54,wood)
+  for(let x=-51;x<=-25;x+=3.25)tier(base+8.4,.62,.66,-16,13,wood,0,x)
  }else for(let s of [-1,1]){
   // Match both roof pitches to the offset top storey.
   const a=[upperX+s*42,36,17],b=[upperX,54,17],c=[upperX,54,-26],d=[upperX+s*42,36,-26]
@@ -12058,37 +12081,11 @@ function expose(item){
  shot.restore.push(()=>shot.lens.dispose())
  advancePhotoOrbit(0)
 }
-// Preview a few seconds of the same courses without advancing the voyage.
-// Sample absolute time so motion playback can return to the shutter pose.
-function lensTraffic(shot,poses){
- const {actor}=shot.item,{aim,eye}=shot.frame
- const target=aim.clone(),range=eye.distanceTo(aim)
- for(const ship of traffic){
-  const {body,wake,heading,pace}=ship
-  if(!body.visible||!pace||ship.waiting)continue
-  const origin=body.position.clone(),rotation=body.quaternion.clone()
-  const trail=wake.position.clone(),angle=wake.rotation.y
-  const span=min(6,range*.12/pace)
-  shot.restore.push(()=>{
-   ship.heading=heading
-   body.position.copy(origin);body.quaternion.copy(rotation)
-   wake.position.copy(trail);wake.rotation.y=angle
-   if(ship===actor)aim.copy(target)
-  })
-  poses.push(seconds=>{
-   const dt=span*Math.tanh(seconds*.36/span)
-   const p=courseAt(ship,dt*ship.rate)
-   const dx=p.x-origin.x,dz=p.z-origin.z
-   body.position.x=p.x;body.position.z=p.z;ship.heading=p.heading
-   wake.position.x=trail.x+dx;wake.position.z=trail.z+dz;wake.rotation.y=-p.heading
-   if(ship===actor){aim.x=target.x+dx;aim.z=target.z+dz}
-  })
- }
-}
+// Hold navigation fixed in the finder and motion loop. Waves, crews,
+// flags and wakes keep animating without a jump back along the course.
 function subjectMotion(shot){
  const {actor}=shot.item
  const poses=[]
- lensTraffic(shot,poses)
  function watch(object,animate){
   const p=object.position.clone(),r=object.rotation.clone(),scale=object.scale.clone()
   shot.restore.push(()=>{object.position.copy(p);object.rotation.copy(r);object.scale.copy(scale)})
@@ -13152,7 +13149,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   if(!body.visible)continue
   const pos=body.parent===S?body.position:body.parent.position
   const close=photoOrbit?.item.actor.body===body||C.position.distanceToSquared(pos)<2400**2
-  for(const part of body.children)if(part.name==='Promenade'||part.name.startsWith('Vehicle deck'))part.visible=close
+  for(const part of body.children)if(part.name==='Promenade'||part.name==='Lounge passengers'||part.name.startsWith('Vehicle deck'))part.visible=close
  }
  if(boat.visible)retriever(dt,weather.rainfall.value,stroll.value.w)
  // The viewfinder freezes navigation, but cloth still gets real frame time.

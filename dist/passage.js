@@ -50,7 +50,7 @@ function passageShip(kind){
   hull(0,w,l,26,cruise?navy:ink)
   for(const s of [-1,1]){
    fence(s*(w-1),26,-114,174)
-   for(let z=-120;z<174;z+=8)tube([s*(w-.9),18,z],[s*w,18,z],.88,cruise?0x294554:rail)
+   if(cruise)for(let z=-120;z<174;z+=8)tube([s*(w-.9),18,z],[s*w,18,z],.88,0x294554)
   }
   if(cruise){
    salmonRun(body)
@@ -267,25 +267,59 @@ function passageShip(kind){
    const palette=[0xb14b35,0x346284,0xb66a36,0x397877,0xe5d7bb,0x963833,0x355070]
    for(let row=0;row<12;row++)for(let i=-3;i<=3;i++){
     const x=i*8.7,z=-132+row*26
-    if(row===9||row===0&&abs(i)>2)continue
+    if(row===9||row===0&&abs(i)>2||!i&&[2,5,8].includes(row))continue
     let count=2+((row*7+i*i)%3)
     for(let k=0;k<count;k++){
      const y=26+k*8.5
      tier(y,8.1,4.17,z,z+25,palette[(row*11+i+7+k*3)%7],0,x)
-     if(abs(i)===3)for(let j=1;j<25;j+=2)tier(y,7.9,.15,z+j,z+j+.34,0x465258,0,x+Math.sign(i)*4.2)
+     const paint=palette[(row*11+i+7+k*3)%7]
+     if(abs(i)===3){
+      const rib=new T.Color(paint).multiplyScalar(.63).getHex()
+      for(let j=1;j<25;j+=2)tier(y+.36,7.38,.14,z+j,z+j+.38,rib,0,x+Math.sign(i)*4.2)
+     }
+     // Exposed doors, paired locking bars and small freight plates.
+     if(row===8||row===11){
+      for(const dx of [-2.6,-.38,.38,2.6])tier(y+.32,7.4,.105,z+25,z+25.19,0x839096,0,x+dx)
+      tier(y+5.31,1.25,.78,z+25,z+25.2,0xe1d7ad,0,x+1.55)
+     }
     }
    }
    for(const s of [-1,1])yard.door(s*20,26,114,s,7,"steel")
    tier(26,44,20,102,126,white,3)
-   for(let y=35;y<70;y+=5)tier(y,1.35,20,101,127,glass)
+   for(let y=35;y<70;y+=5){
+    for(const s of [-1,1]){
+     for(let z=105;z<124;z+=4)tier(y,1.56,.21,z,z+2.13,glass,0,s*20)
+     for(let x=-15;x<=15;x+=5)tier(y,1.56,1.35,114+s*12-.21,114+s*12+.21,glass,0,x)
+    }
+   }
    tier(70,4,33,99,128,white);tier(74,4,33,99,128,glass,1);tier(78,1,34,98,129,white)
+   for(let x=-30;x<=30;x+=4){
+    for(const z of [99,128])tier(74,4,.21,z-.18,z+.18,rail,0,x)
+   }
+   for(const s of [-1,1]){
+    for(const z of [104,122])tube([s*19,57,z],[s*31,70,z],.81,rail)
+    fence(s*32,79,100,127)
+    for(const z of [-106,148]){
+     tier(26,1,2,z,z+8,ink,0,s*31)
+     for(const j of [2,6])tube([s*31,27,z+j],[s*31,29,z+j],1.04,0x58626a)
+    }
+    for(let j=0;j<7;j++)tier(49+j*1.65,.69,.27,186,191,ink,0,s*(6.9-j*.085))
+    tube([s*4,68,188],[s*4,73,188],1.75,ink,10)
+    // Aft rescue craft and davits, clear of the stacks.
+    for(const z of [106,122])tube([s*19,49,z],[s*26,44,z],.5,rail)
+    tube([s*26,42,105],[s*26,42,123],2.85,orange,10)
+    tier(44,1.6,1.76,108,120,rail,.48,s*26)
+    crowd.push([s*29,79,108],[s*28,79,114])
+   }
    for(let x of [-11,11]){
     tube([x,79,115],[x,92,115],.6,rail)
     tube([x-6,90,115],[x+6,90,115],.46,rail)
    }
    tier(26,39,8,183,194,orange,2);tier(65,5,7,184,193,ink)
-   for(let z of [-80,-2,76]){
-    tube([0,26,z],[0,74,z],1.6,0xe7b958)
+   for(let z of [-68,10,88]){
+    tube([0,26,z],[0,79,z],1.6,0xe7b958)
+    tier(68,5,3,z+1,z+6,0xe7b958)
+    tier(70,2,3.1,z+2,z+5,glass)
     tube([0,73,z],[0,62,z-45],1.12,0xe7b958)
     tube([0,79,z],[0,63,z-45],.28,ink)
    }
