@@ -12,7 +12,7 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  const files=Array.from(html.matchAll(/<script\b[^>]*\bsrc="([\w-]+\.js[^"]*)"/g),m=>m[1])
  if(!files.some(f=>f.startsWith('game.js')))throw Error('Missing game script')
  const cache=await caches.open(current)
- await cache.addAll([...files,'manifest.webmanifest','ferry-180.png','ferry-192.png','ferry-512.png','ferry-maskable.png']
+ await cache.addAll([...files,...['sunset','morning','storm','night'].map(key=>'score-'+key+'.mp3'),'manifest.webmanifest','ferry-180.png','ferry-192.png','ferry-512.png','ferry-maskable.png']
   .map(file=>new Request(new URL(file,root),{cache:'reload'})))
  await cache.put(home,response)
  await self.skipWaiting()
@@ -33,7 +33,7 @@ self.addEventListener('fetch',event=>{
    if(response?.ok)return response
    return await (await caches.open(current)).match(home)||response||Response.error()
   })())
- }else if(/^[\w-]+\.(js|png|webmanifest)$/.test(path)){
+ }else if(/^[\w-]+\.(js|png|mp3|webmanifest)$/.test(path)){
   event.respondWith((async()=>{
    const cached=await (await caches.open(current)).match(request)
    if(release==='Local preview')return fetch(request).catch(()=>cached||Response.error())

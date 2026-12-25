@@ -12,7 +12,9 @@ The game checks for the latest published version on each online launch. Close an
 
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
-Tap the **Voyage Highlights** thumbnail above the scores on the Captain’s Report, or open **Captain’s Log → Past Voyages** and select a completed trip. The game saves motion samples and scene transitions in this browser and renders a 24-second film on demand, even if you took no photos. Models and scenery can vary on replay. Use **Download** or **Share** after playback to keep the exact video.
+Tap the **Voyage Highlights** thumbnail above the scores on the Captain’s Report, or open **Captain’s Log → Past Voyages** and select a completed trip. The game saves motion samples and scene transitions in this browser and renders a 35-second film on demand, even if you took no photos. Models and scenery can vary on replay. Use **Download** or **Share** after playback to keep the exact video.
+
+Each film pairs a score for the predominant scene with crossing sounds and can feature one photograph or motion photo. The speaker button mutes playback while keeping the export mix intact. Turn game sound off before opening the reel to record silently. The four original instrumental cues were generated with OpenAI Sound and level-matched for the game.
 
 Older completed voyages with enough track data offer a **Route reconstruction** using the saved track and final scene. This cannot recover the original wildlife, traffic or scene changes. Docking practice and voyages under four seconds skip the reel.
 

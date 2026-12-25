@@ -10289,7 +10289,8 @@ function makeSound(ctx){
  master.gain.value=.84
  limiter.threshold.value=-13;limiter.knee.value=9;limiter.ratio.value=5
  limiter.attack.value=.005;limiter.release.value=.28
- master.connect(limiter).connect(ctx.destination)
+ const monitor=ctx.createGain()
+ master.connect(limiter).connect(monitor).connect(ctx.destination)
  const bed=ctx.createGain()
  bed.connect(master)
  const noise=ctx.createBuffer(1,ctx.sampleRate*5,ctx.sampleRate)
@@ -10563,7 +10564,20 @@ function makeSound(ctx){
    if(i===2||i===5)delay+=.18
   }
  }
- return {master,blast,update,strike,clips,harbourSound,coast,distress}
+ function reelBed(style,swell,aircraft,u,fade){
+  const wake=style==='chase',high=style==='summit',fly=aircraft?swell*fade:0
+  const pan=u*1.6-.8,pitch=1.08-.16*u
+  mix(sea,fade*(.045+.028*swell),210+75*swell)
+  mix(wash,fade*(wake?.065:.013)*swell,810+210*swell)
+  mix(wind,fade*(high?.09:.022)*swell,190+150*swell)
+  mix(rain,fade*.047*weather.rainfall.value,3400)
+  mix(diesel,fade*(wake?.07:high?.012:.027),42+4*swell)
+  shafts.forEach(v=>mix(v,0,90))
+  mix(prop,.16*fly,(aircraft==='Coast Guard'?51:81)*pitch,pan)
+  mix(radialEngine,.092*fly,150*pitch,pan)
+  mix(air,.12*fly,580*pitch,pan)
+ }
+ return {master,monitor,reelBed,blast,update,strike,clips,harbourSound,coast,distress}
 }
 let dockingTail=0
 function mooringSound(){
@@ -13306,7 +13320,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  for(let b of birds)if(b.body.visible){
   let k=shooting||photoOrbit?.ready?1:smooth(12,72,b.body.position.distanceTo(C.position))
   b.body.scale.setScalar((opening?1.06:b.eagle?1.65:.85)*(.35+.65*k))
-  for(let material of b.materials)material.opacity=photoOrbit?.ready&&photoOrbit.item.actor===b?1:smooth(0,1.6,t-b.born)*(1-smooth(2550,3450,Math.hypot(b.a-x,b.c-z)))*k
+  for(let material of b.materials)material.opacity=globalThis.voyageHighlights?.active||photoOrbit?.ready&&photoOrbit.item.actor===b?1:smooth(0,1.6,t-b.born)*(1-smooth(2550,3450,Math.hypot(b.a-x,b.c-z)))*k
  }
  const foreground=1-(photoOrbit?.seaBlend||0)
  movingAir.children[0].material.uniforms.foreground.value=foreground

@@ -718,7 +718,7 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 #landfall:active{filter:none}
 #success:focus{outline:none}
 #scores small{display:block;font:12px/1.45 system-ui;letter-spacing:0;color:#b8d1d6}
-#milestone{color:#ffe1a3;border-block:1px dashed #d7cca949;font:italic 16px Georgia;padding:9px 0}
+#milestone{color:#ffe1a3;font:italic 16px Georgia}
 #success:not([hidden]) #scores>div{animation-name:reportIn;animation-duration:.4s;animation-fill-mode:both}
 #scores>div:nth-child(2){animation-delay:.09s}
 #scores>div:nth-child(3){animation-delay:.18s}
@@ -753,6 +753,7 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #reelActions{font:600 14px system-ui;min-height:58px}
 #reelStatus{flex:1;text-align:center;color:#bbd9d7;font:12px system-ui}
 #reel button,#reel a{background:transparent;min-height:42px;display:inline-flex;align-items:center;color:#ffe4b5;border:0;box-shadow:none;padding:6px;font:inherit}
+#reelMute[aria-pressed=true] .volume,#reelMute[aria-pressed=false] .quiet{display:none}
 #reel #closeReel{font-size:25px;padding:0 6px}
 #reel #reelShare{color:#0a3141;background:#ffdfa2;border-radius:4px;padding:6px 13px}
 @media(max-height:420px){#reel{width:min(96vw,calc((98dvh - 94px)*1.77778))}#reel .topline,#reelActions{padding-block:0;min-height:42px}}
@@ -892,7 +893,7 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 </section>
 <div hidden id=handling role=status></div>
 <button hidden id=landfall aria-label="Skip arrival and open Captain’s Report"><span><small>ARRIVED AT</small><strong></strong><em></em><b></b></span></button>
-<section hidden id=success tabindex=-1 aria-label="Captain’s Report"><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><button id=watchReel hidden aria-haspopup="dialog"><img id=reelCover alt="" hidden><span><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5" fill="#082e3ba8" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="M14 10.5 26 18 14 25.5Z"/></svg>Voyage Highlights</span><small>0:24</small></button><div id=scores></div><div id=milestone hidden></div><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
+<section hidden id=success tabindex=-1 aria-label="Captain’s Report"><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><button id=watchReel hidden aria-haspopup="dialog"><img id=reelCover alt="" hidden><span><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5" fill="#082e3ba8" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="M14 10.5 26 18 14 25.5Z"/></svg>Voyage Highlights</span><small>0:35</small></button><div id=milestone hidden></div><div id=scores></div><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
 <section hidden id=panel aria-label="Southern Gulf Islands map">
 <div>Southern Gulf Islands<button id=closemap aria-label="Close map">×</button></div>
 <div class="seaChart"><canvas id=map width=1000 height=1000 aria-label="Voyage chart"></canvas></div></section></main>
@@ -919,7 +920,7 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 <div class="topline"><h2 id=reelTitle tabindex="-1" autofocus>Voyage Highlights</h2><button id=closeReel aria-label="Close highlights">×</button></div>
 <div id=reelStage><canvas id=reelFilm aria-label="Cinematic replay of this voyage"></canvas><video id=reelPlayer hidden playsinline></video></div>
 <div id=reelTrack><div></div></div>
-<div id=reelActions><button id=reelToggle>Pause</button><span id=reelStatus role=status></span><a hidden id=reelSave>Download</a><button hidden id=reelShare>Share</button></div>
+<div id=reelActions><button id=reelToggle>Pause</button><button id=reelMute aria-label="Mute highlights" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class=volume d="M16 9q3 3 0 6m3-9q6 6 0 12"/><path class=quiet d="m16 10 5 5m0-5-5 5"/></svg></button><span id=reelStatus role=status></span><a hidden id=reelSave>Download</a><button hidden id=reelShare>Share</button></div>
 </dialog>
 <dialog id=postcard aria-labelledby=cardTitle>
 <div class=topline><h2 id=cardTitle>Voyage postcard</h2><button id=closeCard aria-label="Close postcard">×</button></div>

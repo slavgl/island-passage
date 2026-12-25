@@ -5,12 +5,12 @@ const fs=require('node:fs')
 const src=fs.readFileSync(require.resolve('../dist/highlights.js'),'utf8')
 const cuts=vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0]+';highlightCuts')
 const sailing=()=>Array.from({length:101},(_,at)=>({at,speed:18,near:[]}))
-test('a crossing without photos or sightings has six distinct chronological views',()=>{
+test('a crossing without photos or sightings has seven distinct chronological views',()=>{
  const shots=cuts(sailing())
- assert.equal(shots.length,6)
+ assert.equal(shots.length,7)
  assert.equal(shots[0].style,'departure')
  assert.equal(shots.at(-1).style,'arrival')
- assert.equal(new Set(shots.map(c=>c.style)).size,6)
+ assert.equal(new Set(shots.map(c=>c.style)).size,7)
  assert.ok(shots.every((c,i)=>!i||shots[i-1].at<c.at))
 })
 test('choose a breach and move the vessel shot to a different part of the crossing',()=>{
@@ -28,7 +28,7 @@ test('choose a breach and move the vessel shot to a different part of the crossi
 })
 test('a rewind drops future positions and preserves the intermediate sky before the switch',()=>{
  const ctx={logbook:{},x:12,z:0,t:0,yaw:0,speed:10,power:1,heel:0,sceneKey:'sunset',conditions:[0,1],nightTime:0,rainbowAt:0,
-  traffic:[],trouble:{body:{visible:false}},pod:[]}
+  flight:null,birds:[],coastScenes:[],traffic:[],trouble:{body:{visible:false}},pod:[]}
  vm.runInNewContext('let book,samples=[],interval=.25,clip;'+src.slice(src.indexOf('function sample('),src.indexOf('function prepare(')),ctx)
  for(const [elapsed,night] of [[0,0],[1,.25],[2,.7],[3,1],[1.5,.4]]){
   ctx.logbook.elapsed=elapsed;ctx.conditions=[night,1-night];ctx.sample()
@@ -67,4 +67,41 @@ test('older trips use the actual track and never fabricate encounters',()=>{
  assert.equal(track.at(-1).speed,0)
  assert.ok(track.every(f=>f.sceneKey==='morning'&&!f.near.length))
  assert.equal(ctx.scenicTrack({...trip,path:[[0,0],[100,100,true]]},{}).length,0)
+})
+
+test('the 35-second edit follows elapsed scene time and avoids repeating the same subject',()=>{
+ const ctx={}
+ vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0]+';this.timeline=shotTimes',ctx)
+ assert.deepEqual(Array.from(ctx.timeline),[0,4,9,14,18,23,28,35])
+ assert.equal(ctx.mainScene([{at:0,sceneKey:'morning'},{at:1,sceneKey:'morning'},{at:2,sceneKey:'night'},{at:15,sceneKey:'storm'}]),'night')
+ const journal=[{name:'Pod of orcas',src:'a',video:{}},{name:'Sea otter',src:'b'}]
+ assert.equal(ctx.featurePhoto(journal,[{subject:{kind:'orca'}}]),journal[1])
+ assert.equal(ctx.featurePhoto([]),undefined)
+ const shots=cuts(sailing(),journal[1])
+ assert.equal(shots[4].photo,journal[1])
+ assert.equal(shots.length,7)
+})
+test('a rescue and wildlife come before optional traffic when the journal has a photo',()=>{
+ const trip=sailing()
+ const rescue={rescue:true,size:40,distance:90}
+ const whale={wild:true,pos:{y:21},distance:120}
+ trip[20].near.push({air:true,distance:220})
+ trip[40].near.push(rescue)
+ trip[75].near.push(whale)
+ const shots=cuts(trip,{name:'Bear',src:'a'})
+ assert.ok(shots.some(c=>c.subject===rescue))
+ assert.ok(shots.some(c=>c.subject===whale))
+ assert.ok(shots.some(c=>c.style==='summit'))
+})
+test('the saved reel retains aircraft and eagle poses without needing a matching boat',async()=>{
+ const ctx={Blob}
+ vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0],ctx)
+ const pos={x:7,y:12,z:15}
+ const near=[{id:'air/Seaplane',air:true,pos},{id:'eagle',eagle:true,q:[0,0,0,1],pos}]
+ const blob=ctx.encodeReel([{at:2,near},{at:4,near}],[0,0,0,0],0)
+ class Vector3{copy(p){return Object.assign(this,p)}}
+ class Quaternion{fromArray(q){this.w=q[3];return this}}
+ const replay=ctx.decodeReel(await blob.text(),[],null,{Vector3,Quaternion})
+ assert.equal(replay.frames[0].near[0].pos.y,12)
+ assert.equal(replay.frames[1].near[1].q.w,1)
 })
