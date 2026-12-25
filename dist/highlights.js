@@ -1,6 +1,19 @@
 // Use the recorded scene mix for every shot, and choose one score for
 // the whole crossing so scene switches never interrupt a musical phrase.
-const shotTimes=[0,4,9,14,18,23,28,35]
+const shotTimes=[0,5,9,14,18,23,28,35]
+const titleSeconds=1.75
+function reelWidth(width,cores,coarse){
+ if(width>=1200&&!coarse&&cores>=6)return 1920
+ return width>=800?1280:960
+}
+function reelPeak(cuts){
+ const rank=c=>c.subject?.rescue?6:c.subject?.wild&&c.subject.pos.y>5?5:
+  c.subject?.eagle?4:c.subject?.wild||c.subject?.air?3:c.photo?2:c.style==='summit'?1:0
+ const i=cuts.reduce((best,c,i)=>rank(c)>rank(cuts[best])?i:best,0)
+ const c=cuts[i]
+ const fraction=c.subject?.wild?(c.at-c.from)/(c.to-c.from):c.impact??.52
+ return shotTimes[i]+fraction*(shotTimes[i+1]-shotTimes[i])
+}
 function mainScene(frames){
  const totals=new Map()
  for(let i=1;i<frames.length;i++){
@@ -18,13 +31,18 @@ function featurePhoto(photos=[],cuts=[]){
 function highlightCuts(samples,photo){
  const end=samples.at(-1).at,cuts=[]
  // Preserve separation between encounters, giving a rescue priority.
- for(const type of ['rescue','wild','other']){
-  if(cuts.length>=(photo?2:3))break
+ for(const type of ['rescue','wild','other','encounter']){
+  if(cuts.length>=3)break
   let best
   for(const f of samples){
    if(f.at<end*.08||f.at>end*.92||cuts.some(c=>Math.abs(c.at-f.at)<Math.min(6,end*.1)))continue
    for(const o of f.near){
-    if(type!==(o.rescue?'rescue':o.wild?'wild':'other')||o.wild&&o.pos.y< -3)continue
+    if(type==='encounter'){
+     // A second species, flyover or distant landmark earns the remaining
+     // slot, but another nearby hull of the same type does not.
+     if(!(o.wild||o.air||o.land||o.eagle)||cuts.some(c=>c.subject.kind===o.kind))continue
+    }else if(type!==(o.rescue?'rescue':o.wild?'wild':'other'))continue
+    if(o.wild&&o.pos.y< -3)continue
     const score=(o.wild?o.pos.y*15:o.eagle?340-o.pos.y:o.air?235:o.land?165:Math.min(o.size,180))-o.distance/(o.wild?100:9)
     if(!best||score>best.score)best={at:f.at,subject:o,score}
    }
@@ -119,6 +137,43 @@ function scenicTrack(record,presets){
   return {x,z,at,t:at,yaw:yaw??points[i-1].yaw,speed:i===points.length-1?0:Math.min(22,total/duration/3),
    power:0,heel:0,sceneKey,conditions:presets[sceneKey],nightTime:0,rainbowAt:-Infinity,near:[]}
  })
+}
+
+// Rebuild the last few seconds at a uniform cadence, even if an old
+// voyage has only one route point every few seconds.
+function reelTrail(frames,i,now,speed){
+ const trail=[]
+ for(let k=0;k<112;k++){
+  const t=now-k*.05
+  while(i>0&&frames[i].t>t)i--
+  const a=frames[i],b=frames[i+1]
+  if(t<a.t||!b||b.t<=a.t)break
+  const u=Math.min(1,(t-a.t)/(b.t-a.t))
+  const v=a.speed+(b.speed-a.speed)*u
+  if(v*speed<0||Math.abs(v)<.26)break
+  const d=b.yaw-a.yaw,yaw=a.yaw+Math.atan2(Math.sin(d),Math.cos(d))*u
+  const sign=v<0?-1:1,dx=sign*Math.sin(yaw),dz=-sign*Math.cos(yaw)
+  trail.push({x:a.x+(b.x-a.x)*u-dx*98,z:a.z+(b.z-a.z)*u-dz*98,
+   t,sign,dx,dz,intensity:Math.min(1,Math.abs(v)/13)})
+ }
+ return trail
+}
+
+// Leave time for takeoff and the splash to settle. Never hold the last
+// pose of an animal that left the captured area partway through a jump.
+function wildlifeWindow(frames,lo,at,hi,o){
+ const peak=frames[at].at
+ const get=i=>frames[i].near.find(p=>p.id===o.id)
+ let start=at,end=at
+ while(start>lo&&peak-frames[start].at<2.25&&get(start).pos.y>1)start--
+ while(end<hi&&frames[end].at-peak<2.25&&get(end).pos.y>1)end++
+ const jump=o.pos.y>5
+ if(jump&&(get(start).pos.y>3||get(end).pos.y>3))return null
+ const from=Math.max(frames[lo].at,Math.min(peak-1.5,frames[start].at-.55))
+ const to=Math.min(frames[hi].at,Math.max(peak+1.5,frames[end].at+.85))
+ if(to-from<1.8)return null
+ const splash=frames.slice(at,hi+1).find(f=>f.at<=to&&f.near.some(p=>p.id===o.id&&p.splash))
+ return {from,to,impact:((splash?.at??frames[end].at)-from)/(to-from)}
 }
 
 globalThis.voyageHighlights=(()=>{
@@ -217,7 +272,7 @@ globalThis.voyageHighlights=(()=>{
    if(!frames.length){action.hidden=true;return}
    archive={sky:data?.sky,tide:data?.tide,reverse:record.inbound}
    book=record;samples=frames;clip=null
-   $('reelTitle').textContent=data?'Voyage Highlights':'Route reconstruction'
+   $('reelTitle').textContent='Voyage Highlights'
    dialog.showModal();start()
   }
   currentRecord=record
@@ -292,11 +347,7 @@ globalThis.voyageHighlights=(()=>{
   boat.visible=!cut.subject
   boat.position.set(x,0,z);rideSea(boat,yaw,79,23,t);boat.rotation.z+=heel
   track=[]
-  for(let j=i;j>=0&&t-samples[j].t<5.6;j--){
-   const f=samples[j],sign=f.speed<0?-1:1,dx=sign*sin(f.yaw),dz=-sign*cos(f.yaw)
-   track.push({x:f.x-dx*98,z:f.z-dz*98,t:f.t,sign,dx,dz,intensity:min(1,abs(f.speed)/13)})
-  }
-  if(cut.subject)track=[]
+  if(!cut.subject)track=reelTrail(samples,i,t,speed)
   updateWake(sin(yaw),-cos(yaw))
   if(cut.subject){washCount.value=0;wakeGeometry.setDrawRange(0,0)}
   for(const ship of traffic)ship.body.visible=ship.wake.visible=false
@@ -398,8 +449,9 @@ globalThis.voyageHighlights=(()=>{
     while(seen(hi+1))hi++
     c.from=max(c.from,samples[lo].at);c.to=min(c.to,samples[hi].at)
     if(c.subject.wild){
-     const splash=samples.slice(at,hi+1).find(f=>f.at<=c.to&&f.near.some(o=>o.id===c.subject.id&&o.splash))
-     if(splash)c.impact=(splash.at-c.from)/(c.to-c.from)
+     const window=wildlifeWindow(samples,lo,at,hi,c.subject)
+     if(window)Object.assign(c,window)
+     else c.to=c.from
     }
     if(c.subject.eagle){
      c.catchAt=c.at
@@ -413,7 +465,7 @@ globalThis.voyageHighlights=(()=>{
  }
  function direct(c,u,dt){
   const focus=pose(mix(c.from,c.to,u),c)
-  const ease=u*u*(3-2*u),v=.54*u+.46*ease
+  const ease=u*u*(3-2*u),v=.24*u+.76*ease
   const w=film.width,h=film.height
   if(R.domElement.width!==w||R.domElement.height!==h)R.setDrawingBufferSize(w,h,1)
   C.aspect=w/h;C.near=1;C.fov=37
@@ -443,14 +495,14 @@ globalThis.voyageHighlights=(()=>{
    // Continuous yaw, altitude and radius changes give each fly-by parallax.
    const sign=(archive?archive.reverse:inbound)?-1:1
    const [arc,r,y,lead]=({
-    departure:[2.75-1.24*v,395-110*v,158-100*v,4],
+    departure:[2.66-1.04*v,398-86*v,154-82*v,4],
     chase:[-.18-.93*v,372-82*v,27+59*v,21],
-    summit:[-.45-1.91*v,285+320*v,32+465*ease,35],
+    summit:[-.45-1.54*v,305+290*v,57+391*ease,35],
     deck:[0,260,75,0],
     headland:[1.4,420,87,0],
     bow:[2.45+1.25*v,265+100*v,48+82*v,-15],
-    sweep:[1.03+1.6*v,317,140-68*v,16],
-    arrival:[2.1-1.7*v,252+227*v,77+165*v,0]
+    sweep:[1.03+1.31*v,345-82*sin(PI*v),137-64*v,16],
+    arrival:[2.1-1.45*v,269+204*v,78+155*v,0]
    })[c.style]
    C.position.set(x-r*sin(yaw+arc*sign),y,z+r*cos(yaw+arc*sign))
    if(c.style==='deck'){
@@ -485,7 +537,7 @@ globalThis.voyageHighlights=(()=>{
    const shade=ctx.createLinearGradient(0,h*.48,0,h)
    shade.addColorStop(0,'transparent');shade.addColorStop(1,'rgba(1,20,31,.89)')
    ctx.save();ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
-   ctx.globalAlpha=smooth(0,.14,u)*(opening?1-smooth(.82,1,u):1-smooth(.43,.57,u))
+   ctx.globalAlpha=opening?1-smooth(.65,.98,u):smooth(0,.14,u)*(1-smooth(.43,.57,u))
    ctx.fillStyle='#ffdb98';ctx.font='bold '+w*.016+'px Arial'
    ctx.fillText(opening?'I S L A N D   P A S S A G E':distanceText(book.metres)+'   /   '+clockText(book.elapsed),w*.06,h*.8)
    ctx.fillStyle='#fff5db';ctx.font=w*.045+'px Georgia'
@@ -499,15 +551,22 @@ globalThis.voyageHighlights=(()=>{
   image.src=photo.src
   if(photo.video){
    const v=s.motion=document.createElement('video')
-   v.playsInline=v.muted=true;v.preload='auto'
+   v.playsInline=v.muted=v.loop=true;v.preload='auto'
+   const offset=photo.breachPeak-2.4
+   if(offset>0&&photo.motionSeconds>=offset+4.65){
+    v.onloadedmetadata=()=>{if(s.motion===v)v.currentTime=offset}
+   }
    v.src=URL.createObjectURL(photo.video);v.load()
   }
  }
  function drawPhoto(s,c,u){
   if(!c.photo||!s.image.naturalWidth)return false
   const v=s.motion,w=film.width,h=film.height
-  if(v&&u>.12&&!s.rolling&&v.readyState>=2){
-   s.rolling=true;v.playbackRate=max(.55,min(1,(c.photo.motionSeconds||4)/4.4))
+  if(v&&!s.rolling&&v.readyState>=2){
+   const length=Number.isFinite(v.duration)?v.duration:c.photo.motionSeconds||5
+   const remaining=(shotTimes[5]-shotTimes[4])*(1-u)
+   v.playbackRate=max(.3,min(1,(length-v.currentTime-.12)/max(.1,remaining)))
+   s.rolling=true
    v.play().catch(()=>{s.rolling=false})
   }
   const source=s.rolling&&v.readyState>=2?v:s.image
@@ -555,7 +614,7 @@ globalThis.voyageHighlights=(()=>{
   const bus=audio.createGain(),music=audio.createGain()
   bus.connect(sound.master);music.connect(bus)
   let score,closed=false
-  const promise=loadScore(mainScene(samples))
+  const promise=loadScore(mainScene(samples)),peak=reelPeak(s.cuts)
   function cue(name,gain,pan=0,rate=1){
    const buffer=sound.clips[name]
    if(!buffer)return
@@ -575,7 +634,12 @@ globalThis.voyageHighlights=(()=>{
    const swell=sin(PI*u),now=audio.currentTime
    const horn=c.style==='departure'||kind==='Ferry'||o?.rescue
    const duck=impact&&abs(u-hit)<.19||horn&&u<.55||o?.air
-   music.gain.setTargetAtTime(duck?.35:.79,now,.12)
+   // Lift the phrase into this crossing's strongest moment, then give
+   // the splash or engine room in the mix. Settle before the final card.
+   const rise=smooth(peak-4,peak,s.seconds)*(1-smooth(peak,peak+2.3,s.seconds))
+   const settle=smooth(27,33,s.seconds)
+   const level=(.68+.46*rise)*(1-.46*settle)
+   music.gain.setTargetAtTime(level*(duck?.54:1),now,.12)
    const fade=1-smooth(32,35,s.seconds)
    bus.gain.setTargetAtTime(fade,now,.08)
    sound.reelBed(c.style,swell,o?.air?kind:null,u,fade)
@@ -613,8 +677,8 @@ globalThis.voyageHighlights=(()=>{
     s.dest=audio.createMediaStreamDestination();sound.master.connect(s.dest)
     s.stream.addTrack(s.dest.stream.getAudioTracks()[0])
    }
-   const parts=[],mimeType=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))
-   const r=s.recorder=new MediaRecorder(s.stream,{mimeType:mimeType||'',videoBitsPerSecond:4500000})
+   const parts=[],mimeType=['video/mp4;codecs=avc1.42E028,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))
+   const r=s.recorder=new MediaRecorder(s.stream,{mimeType:mimeType||'',videoBitsPerSecond:film.width===1920?14000000:film.width===1280?8500000:6000000})
    r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
    r.onerror=()=>{s.failed=true}
    r.onstop=()=>{
@@ -659,12 +723,30 @@ globalThis.voyageHighlights=(()=>{
   status.textContent='';toggle.textContent='Pause'
   monitor()
   if(clip){offer(s);pauseSession(false);return}
-  const w=innerWidth<800?960:1280
-  film.width=previous.width=w;film.height=previous.height=w*9/16
+  function size(w){
+   film.width=previous.width=w;film.height=previous.height=w*9/16
+  }
+  size(reelWidth(innerWidth,navigator.hardwareConcurrency,handheld))
   s.cuts=plan();s.restore=snapshot()
   unlockSound();syncSound();monitor()
   preparePhoto(s,s.cuts[4].photo)
-  s.mix=soundtrack(s)
+  // Build wildlife meshes and warm the two most expensive views before
+  // MediaRecorder starts. Leave the departure frame on the canvas.
+  try{
+   const encounter=s.cuts.find(c=>c.subject?.wild)
+   if(encounter)direct({...encounter,guard:{fraction:1}},.5,0)
+   const harbour=()=>direct({...s.cuts[0],guard:{fraction:1}},0,0)
+   harbour()
+   if(film.width===1920){
+    // Measure completed work, including GPU time, before committing to HD.
+    ctx.getImageData(0,0,1,1)
+    const begin=performance.now()
+    harbour();ctx.getImageData(0,0,1,1)
+    if(performance.now()-begin>24){size(1280);harbour()}
+   }
+   previous.getContext('2d').drawImage(film,0,0)
+   s.mix=soundtrack(s)
+  }catch(error){console.error(error);dialog.close()}
  }
  function finish(s){
   s.done=s.paused=true
@@ -683,17 +765,29 @@ globalThis.voyageHighlights=(()=>{
    s.last=now;s.seconds=min(length,s.seconds+dt)
    let index=0
    while(index<6&&s.seconds>=shotTimes[index+1])index++
-   const u=(s.seconds-shotTimes[index])/(shotTimes[index+1]-shotTimes[index]),c=s.cuts[index]
+   const start=index?shotTimes[index]:titleSeconds
+   const u=max(0,(s.seconds-start)/(shotTimes[index+1]-start)),c=s.cuts[index]
    if(index!==s.index){
-    if(index)previous.getContext('2d').drawImage(film,0,0)
+    if(index){
+     previous.getContext('2d').drawImage(film,0,0)
+     if(s.cuts[index-1].photo)s.motion?.pause()
+     c.transition=(c.photo||s.cuts[index-1].photo) ? .42 : .28
+    }
     s.index=index
    }
    if(s.undock&&!c.land)s.undock()
-   if(!drawPhoto(s,c,u))direct(c,u,dt)
+   if(s.seconds<titleSeconds)ctx.drawImage(previous,0,0)
+   else if(!drawPhoto(s,c,u))direct(c,u,dt)
    s.mix?.step(c,u)
-   if(index&&u<.12&&index!==3&&index!==5){
-    ctx.globalAlpha=1-smooth(0,.12,u);ctx.drawImage(previous,0,0);ctx.globalAlpha=1
+   if(index){
+    if(u===0||c.lightShift==null)c.lightShift=Math.abs((s.lastNight??weather.night.value)-weather.night.value)
+    const duration=c.transition+.56*c.lightShift
+    if(s.seconds-start<duration){
+     ctx.globalAlpha=1-smooth(0,duration,s.seconds-start)
+     ctx.drawImage(previous,0,0);ctx.globalAlpha=1
+    }
    }
+   s.lastNight=weather.night.value
    if(!s.started){s.started=true;record(s)}
    progress(s.seconds)
    if(s.seconds>=length)finish(s)

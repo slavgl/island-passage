@@ -72,7 +72,7 @@ test('older trips use the actual track and never fabricate encounters',()=>{
 test('the 35-second edit follows elapsed scene time and avoids repeating the same subject',()=>{
  const ctx={}
  vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0]+';this.timeline=shotTimes',ctx)
- assert.deepEqual(Array.from(ctx.timeline),[0,4,9,14,18,23,28,35])
+ assert.deepEqual(Array.from(ctx.timeline),[0,5,9,14,18,23,28,35])
  assert.equal(ctx.mainScene([{at:0,sceneKey:'morning'},{at:1,sceneKey:'morning'},{at:2,sceneKey:'night'},{at:15,sceneKey:'storm'}]),'night')
  const journal=[{name:'Pod of orcas',src:'a',video:{}},{name:'Sea otter',src:'b'}]
  assert.equal(ctx.featurePhoto(journal,[{subject:{kind:'orca'}}]),journal[1])
@@ -104,4 +104,43 @@ test('the saved reel retains aircraft and eagle poses without needing a matching
  const replay=ctx.decodeReel(await blob.text(),[],null,{Vector3,Quaternion})
  assert.equal(replay.frames[0].near[0].pos.y,12)
  assert.equal(replay.frames[1].near[1].q.w,1)
+})
+const {reelTrail,wildlifeWindow}=vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0]+';({reelTrail,wildlifeWindow})')
+test('a sparse past voyage keeps a full wake across a route point',()=>{
+ const frames=[0,4,8,12].map(t=>({t,x:0,z:-60*t,yaw:0,speed:20}))
+ const a=reelTrail(frames,1,7.99,20),b=reelTrail(frames,2,8.01,20)
+ assert.equal(a.length,112)
+ assert.equal(b.length,a.length)
+ assert.ok(a.every((p,i)=>Math.abs(b[i].z-p.z+1.2)<1e-6))
+})
+test('the wildlife shot includes approach, airborne motion and re-entry',()=>{
+ const frames=Array.from({length:25},(_,i)=>({at:i/4,near:[{id:1,pos:{y:Math.max(0,24-(i-12)**2)},splash:i>=17}]}))
+ const o=frames[12].near[0],cut=wildlifeWindow(frames,0,12,24,o)
+ assert.ok(cut.from<1.75&&cut.to>5)
+ assert.equal(cut.from+(cut.to-cut.from)*cut.impact,4.25)
+ assert.equal(wildlifeWindow(frames,0,12,15,o),null)
+})
+test('reel sizing reserves full HD for capable wide displays',()=>{
+ const ctx={}
+ vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0],ctx)
+ assert.equal(ctx.reelWidth(390,8,true),960)
+ assert.equal(ctx.reelWidth(1440,4,false),1280)
+ assert.equal(ctx.reelWidth(1440,8,false),1920)
+})
+test('a third distinct encounter can accompany a journal portrait',()=>{
+ const frames=sailing()
+ for(const [at,kind] of [[17,'orca'],[35,'orca'],[56,'dolphin']]){
+  frames[at].near.push({kind,wild:true,pos:{y:at===17?21:15},distance:120})
+ }
+ frames[75].near.push({kind:'Seaplane',air:true,distance:350})
+ const shots=cuts(frames,{name:'Black bears',src:'a'})
+ assert.deepEqual(Array.from(shots.filter(c=>c.subject),c=>c.subject.kind),['orca','dolphin','Seaplane'])
+ assert.equal(shots.length,7)
+})
+test('music swell follows the recorded breach rather than a fixed shot',()=>{
+ const ctx={}
+ vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0],ctx)
+ const leap={subject:{wild:true,pos:{y:18}},from:20,at:21,to:24}
+ assert.equal(ctx.reelPeak([{},leap,{}]),6)
+ assert.equal(ctx.reelPeak([{},{},{},leap]),15)
 })

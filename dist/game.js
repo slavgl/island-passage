@@ -1711,13 +1711,17 @@ const washPath=Array.from({length:7},()=>new T.Vector4())
 const washCount={value:0}
 function sampleWash(){
  washCount.value=0
- let last=-1
- for(const p of track){
-  const age=t-p.t
-  if(age<0||age-last<.79||age>5.6)continue
-  washPath[washCount.value++].set(p.x,p.z,age,p.intensity)
-  last=age
-  if(washCount.value===washPath.length)break
+ // Sample fixed ages rather than snapping each wave to the first
+ // recorded point past a threshold as the frame rate changes.
+ if(!track.length)return
+ let j=0
+ for(let i=0;i<washPath.length;i++){
+  const age=.8*i,time=t-age
+  while(j<track.length-1&&track[j+1].t>=time)j++
+  const a=track[j],b=track[j+1]||a
+  if(time<b.t)break
+  const u=max(0,min(1,(a.t-time)/max(.0001,a.t-b.t)))
+  washPath[washCount.value++].set(a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u,age,a.intensity+(b.intensity-a.intensity)*u)
  }
 }
 function passingWash(px,pz){
@@ -3698,8 +3702,10 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
   float swell=hullSurface(world).z;
   float wash=distance(world,seaCentre)<1230.?passingWash(world):0.;
   gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(0.,swell+1.44*wash+lift,0.),1.);
-  // Allow for differences between the two triangulations on wave crests.
-  gl_Position.z-=projectionMatrix[3][2]*(-.0035)*smoothstep(0.,100.,profile.y);
+  // The coarse sea and fine foam meshes sample different parts of each
+  // crest. Bias only depth behind the transom, leaving the foam on the sea.
+  float clearance=min(.035,3.5/max(1.,cameraPosition.y));
+  gl_Position.z-=abs(projectionMatrix[3][2])*clearance*smoothstep(-12.,24.,profile.y);
  }`,
  fragmentShader:`uniform sampler2D grain;uniform float clock,dusk,rainfall,mistLevel,night,bloom;
  uniform int crossCount;
@@ -3781,10 +3787,9 @@ function updateWake(dx,dz){
   let d=210-j*7
   row({...stern,x:stern.x+d*stern.dx,z:stern.z+d*stern.dz},-d)
  }
- let samplesLeft=track.length
  for(let p of track){
   dist+=Math.hypot(p.x-previous.x,p.z-previous.z)
-  row({...p,intensity:p.intensity*min(1,--samplesLeft/9)},dist);previous=p
+  row({...p,intensity:p.intensity*smooth(0,.42,p.t-track[track.length-1].t)},dist);previous=p
  }
  wakeGeometry.setDrawRange(0,(i/wakeCols-1)*(wakeCols-1)*6)
  vertices.needsUpdate=profile.needsUpdate=true
@@ -11095,7 +11100,7 @@ function prepareViewfinder(){
  for(const kind of ['Waterfront estate','Lighthouse'])queue(coastScenes.find(s=>s.kind===kind)?.body)
  function step(){
   if(graphicsLost)return
-  if(photoOrbit||document.hidden){setTimeout(step,400);return}
+  if(photoOrbit||document.hidden||globalThis.voyageHighlights?.active){setTimeout(step,400);return}
   tasks.shift()()
   if(tasks.length)schedule()
  }
@@ -11466,6 +11471,10 @@ function beginMotion(shot,item){
     longest=take.elapsed
     item.video=video
     item.motionSeconds=take.elapsed
+    // Preserve the viewfinder cycle so the reel can cut around a full leap.
+    if(period===10&&shot.item.actor.kind==='orca'||period===13&&shot.item.actor.kind==='whale'){
+     item.breachPeak=(5.22-shutterTime%period+period)%period
+    }
     item.motionPeriod=take.elapsed>=seconds?period:null
     voyageShelf.updateMotion(item,book)
     if(printed===item)$('playMotion').hidden=false
