@@ -103,7 +103,7 @@ const voyageShelf=(()=>{
    q.onsuccess=()=>{
     const cursor=q.result
     if(!cursor){resolve(summaries.sort(byDate));return}
-    const {ferry,path,...summary}=cursor.value
+    const {ferry,path,reel,...summary}=cursor.value
     summaries.push(summary);cursor.continue()
    }
    q.onerror=()=>reject(q.error)
@@ -189,6 +189,7 @@ const voyageShelf=(()=>{
    report:l.report,rescues:l.helped,path:[...l.path,[x,z]],elapsed,metres,practice,docking,sightings,photoCount:l.photos.length}
   // Save the final ferry portrait after the current physics step has finished.
   const final=secured
+  if(final)record.reel=globalThis.voyageHighlights?.pack()
   if(final&&!practice)readAll().then(prior=>{
    if(logbook!==l||!secured)return
    const text=recognition(record,prior,sailings.length)
@@ -210,7 +211,11 @@ const voyageShelf=(()=>{
   const tx=store.transaction(['trips','photos'],'readwrite')
   const trips=tx.objectStore('trips'),photos=tx.objectStore('photos')
   const {id,photoCount}=record
-  tx.onabort=()=>status(l,unavailable)
+  tx.onabort=()=>{
+   // A large reel must never cost the captain their photos or report.
+   if(record.reel)write(l,{...record,reel:null}).catch(()=>status(l,unavailable))
+   else status(l,unavailable)
+  }
   tx.oncomplete=()=>{
    l.written=photoCount
    status(l,'Saved in this browser')
@@ -236,6 +241,7 @@ const voyageShelf=(()=>{
    if(token!==loading||!opening)return
    if(!list.open)return
    selected={...full,photos}
+   voyageHighlights.configure(selected)
    $('savedCard').disabled=!photos.length&&!full.ferry
    showJournal(selected)
    $('journal').scrollTop=0

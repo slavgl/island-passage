@@ -12,7 +12,9 @@ The game checks for the latest published version on each online launch. Close an
 
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
-Choose **Watch highlights** on the fresh report to play a 24-second film of the crossing, even if you took no photos. The game samples positions and scene blends during the voyage and renders six camera shots on demand. After playback, use **Download** or **Share** where supported. The film stays in memory for this report only. Save it before starting another trip or reloading. Docking practice and voyages under four seconds skip the reel.
+Tap the **Voyage Highlights** thumbnail above the scores on the Captain’s Report, or open **Captain’s Log → Past Voyages** and select a completed trip. The game saves motion samples and scene transitions in this browser and renders a 24-second film on demand, even if you took no photos. Models and scenery can vary on replay. Use **Download** or **Share** after playback to keep the exact video.
+
+Older completed voyages with enough track data offer a **Route reconstruction** using the saved track and final scene. This cannot recover the original wildlife, traffic or scene changes. Docking practice and voyages under four seconds skip the reel.
 
 Choose a port and tap the arrows between **From** and **To** to reverse a scheduled sailing. Roam Around departs from Swartz Bay.
 

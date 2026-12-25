@@ -29,6 +29,78 @@ function highlightCuts(samples){
  return [{at:0,style:'departure'},...cuts.sort((a,b)=>a.at-b.at),{at:end,style:'arrival'}]
 }
 
+// Store identifiers, never live Three.js objects or references into a
+// particular sailing's shuffled traffic array.
+function encodeReel(frames,sky,tide){
+ const ids=new Map(),ships=[]
+ const json=JSON.stringify({version:1,sky,tide,frames,ships},(key,v)=>{
+  if(key!=='id'||typeof v!=='object')return v
+  if(!ids.has(v)){
+   ids.set(v,ships.length)
+   ships.push({kind:v.kind,length:v.length,racer:v.racer})
+  }
+  return ids.get(v)
+ })
+ return new Blob([json],{type:'application/json'})
+}
+
+function decodeReel(json,fleet,distress,T){
+ const data=JSON.parse(json)
+ if(data.version!==1||data.frames.length<2)throw Error('Unsupported voyage')
+ const used=new Set()
+ const ships=data.ships.map(spec=>{
+  const candidates=fleet.filter(s=>s.kind===spec.kind&&!used.has(s))
+  const ship=candidates.find(s=>s.length===spec.length&&s.racer===spec.racer)||candidates[0]
+  if(ship)used.add(ship)
+  return ship
+ })
+ for(const f of data.frames){
+  f.near=f.near.filter(o=>{
+   o.pos=new T.Vector3().copy(o.pos)
+   if(!o.wild){
+    o.id=o.rescue?distress:ships[o.id]
+    return !!o.id
+   }
+   o.q=new T.Quaternion().fromArray(o.q)
+   o.flex=new T.Vector3().copy(o.flex)
+   o.scale=new T.Vector3().copy(o.scale)
+   if(o.curl)o.curl=new T.Vector2().copy(o.curl)
+   if(o.splash){
+    o.splash.pos=new T.Vector3().copy(o.splash.pos)
+    o.splash.scale=new T.Vector3().copy(o.splash.scale)
+   }
+   return true
+  })
+ }
+ return data
+}
+
+// Older logs contain an un-timed track. Reconstruct scenic flyovers
+// without inventing traffic, sightings, or the time of a scene switch.
+function scenicTrack(record,presets){
+ const points=[]
+ let total=0
+ for(const point of record.path||[]){
+  const [x,z,jump]=point
+  if(jump||!Number.isFinite(x)||!Number.isFinite(z))return []
+  const prev=points.at(-1)
+  if(prev){
+   const dx=x-prev.x,dz=z-prev.z,d=Math.hypot(dx,dz)
+   if(d<1)continue
+   total+=d;prev.yaw=Math.atan2(dx,-dz)
+  }
+  points.push({x,z,total})
+ }
+ if(total<90)return []
+ const sceneKey=presets[record.scene]?record.scene:'sunset'
+ const duration=record.elapsed
+ return points.map(({x,z,total:d,yaw},i)=>{
+  const at=duration*d/total
+  return {x,z,at,t:at,yaw:yaw??points[i-1].yaw,speed:i===points.length-1?0:Math.min(22,total/duration/3),
+   power:0,heel:0,sceneKey,conditions:presets[sceneKey],nightTime:0,rainbowAt:-Infinity,near:[]}
+ })
+}
+
 globalThis.voyageHighlights=(()=>{
  const film=$('reelFilm'),ctx=film.getContext('2d',{alpha:false}),player=$('reelPlayer')
  const dialog=$('reel'),toggle=$('reelToggle'),status=$('reelStatus'),save=$('reelSave'),share=$('reelShare')
@@ -68,15 +140,66 @@ globalThis.voyageHighlights=(()=>{
   // too, including switches made halfway through an earlier transition.
   samples.push({at,t,x,z,yaw,speed,power,heel,sceneKey,conditions,nightTime,rainbowAt,near})
  }
+ let archive=null
+ function ready(){
+  return R&&!logbook.practice&&logbook.usedThrottle&&book===logbook&&book.elapsed>=4&&samples.length>=2
+ }
+ function pack(){
+  if(!ready())return
+  sample(true)
+  return encodeReel(samples,skyPlan.toArray(),tidePhase)
+ }
  function prepare(){
   clip=null
-  const ready=R&&!logbook.practice&&logbook.usedThrottle&&book===logbook&&book.elapsed>=4
-  $('watchReel').hidden=!ready
-  if(ready)sample(true)
+  $('watchReel').hidden=!ready()
+  const cover=$('reelCover')
+  cover.hidden=true
+  cover.removeAttribute('src')
+  // The postcard portrait is captured in the save microtask, including
+  // when reduced motion skips the arrival camera.
+  queueMicrotask(()=>{
+   if(book===logbook&&book?.ferry&&ready()){
+    cover.src=book.ferry
+    cover.hidden=false
+   }
+  })
  }
+ function configure(record){
+  const action=$('savedHighlights')
+  const eligible=R&&!record.practice&&record.elapsed>=4&&['Docked','Finished'].includes(record.state)
+  action.hidden=!eligible||(!record.reel&&!scenicTrack(record,weatherPresets).length)
+  action.disabled=false
+  action.onclick=async()=>{
+   action.disabled=true
+   let data
+   if(record.reel){
+    try{data=decodeReel(await record.reel.text(),traffic,trouble,T)}catch{}
+   }
+   if(!$('journal').open||record!==currentRecord)return
+   action.disabled=false
+   const frames=data?.frames||scenicTrack(record,weatherPresets)
+   if(!frames.length){action.hidden=true;return}
+   archive={sky:data?.sky,tide:data?.tide,reverse:record.inbound}
+   book=record;samples=frames;clip=null
+   $('reelTitle').textContent=data?'Voyage Highlights':'Route reconstruction'
+   dialog.showModal();start()
+  }
+  currentRecord=record
+ }
+ let currentRecord
+ $('journal').addEventListener('close',()=>{
+  currentRecord=null;$('savedHighlights').onclick=null
+ })
  function snapshot(){
   const before={x,z,yaw,t,speed,power,heel,sceneKey,transitionAge,track,pod,seed,nightTime,rainbowAt}
   const camera=C.clone(),undo=[]
+  if(archive){
+   const priorSky=skyPlan.clone(),tide=tidePhase,startIntro=intro
+   undo.push(()=>{skyPlan.copy(priorSky);tidePhase=tide;intro=startIntro})
+   intro=0
+   if(archive.sky)skyPlan.fromArray(archive.sky)
+   tidePhase=archive.tide??tide
+  }
   function hold(o){
    if(!o)return
    const p=o.position.clone(),q=o.quaternion.clone(),visible=o.visible
@@ -210,7 +333,7 @@ globalThis.voyageHighlights=(()=>{
   }else{
    boat.visible=true
    // Continuous yaw, altitude and radius changes give each fly-by parallax.
-   const sign=inbound?-1:1
+   const sign=(archive?archive.reverse:inbound)?-1:1
    const [arc,r,y,lead]=({
     departure:[2.8-1.56*v,540-230*v,267-175*v,0],
     chase:[-.22-.99*v,332-89*v,84-52*v,24],
@@ -235,7 +358,7 @@ globalThis.voyageHighlights=(()=>{
    ctx.fillStyle='#ffdb98';ctx.font='bold '+w*.016+'px Arial'
    ctx.fillText(opening?'I S L A N D   P A S S A G E':distanceText(book.metres)+'   /   '+clockText(book.elapsed),w*.06,h*.8)
    ctx.fillStyle='#fff5db';ctx.font=w*.045+'px Georgia'
-   ctx.fillText(opening?originName():mission?destinationName():'Roam Around',w*.06,h*.91)
+   ctx.fillText(opening?(book.origin||originName()):(book.destination||(mission?destinationName():'Roam Around')),w*.06,h*.91)
    ctx.restore()
   }
  }
@@ -339,6 +462,11 @@ globalThis.voyageHighlights=(()=>{
   session=null
   if(s.recorder&&s.recorder.state!=='inactive')s.recorder.stop()
   release(s);s.restore?.();player.pause();player.removeAttribute('src');player.load()
+  if(archive){
+   archive=book=clip=null;samples=[]
+   $('reelTitle').textContent='Voyage Highlights'
+   if(!graphicsLost)renderScene()
+  }
   if(s.url)URL.revokeObjectURL(s.url)
   save.removeAttribute('href');save.hidden=share.hidden=true;syncSound()
  }
@@ -355,5 +483,5 @@ globalThis.voyageHighlights=(()=>{
  document.addEventListener('visibilitychange',()=>{
   if(session&&document.hidden&&!session.paused)pauseSession(true)
  })
- return {sample,prepare,frame,get active(){return !!session},get paused(){return session?.paused||session?.done}}
+ return {pack,configure,sample,prepare,frame,get active(){return !!session},get paused(){return session?.paused||session?.done}}
 })()

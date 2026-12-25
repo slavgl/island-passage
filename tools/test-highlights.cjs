@@ -35,3 +35,36 @@ test('a rewind drops future positions and preserves the intermediate sky before 
  }
  assert.deepEqual(Array.from(vm.runInNewContext('samples',ctx),f=>f.conditions[0]),[0,.25,.4])
 })
+
+test('replay data survives a fresh fleet, scene transitions, and missing ships',async()=>{
+ const ctx={Blob}
+ vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0],ctx)
+ const ferry={kind:'Ferry',length:82},yacht={kind:'Superyacht',length:50}
+ ferry.body=ferry // a live model is not serializable
+ const pos={x:5,y:2,z:6},near=[{id:ferry,pos},{id:yacht,pos},
+  {id:'orca/4',wild:true,pos,scale:pos,q:[0,0,0,1],flex:pos}]
+ const frames=[{at:1,conditions:[.3,.7],near},{at:2,conditions:[.5,.5],near}]
+ const blob=ctx.encodeReel(frames,[1,2,3,4],.2)
+ class Vector3{copy(p){return Object.assign(this,p)}}
+ class Quaternion{fromArray(q){this.w=q[3];return this}}
+ const other={kind:'Ferry',length:49},match={kind:'Ferry',length:82}
+ const reel=ctx.decodeReel(await blob.text(),[other,match],null,{Vector3,Quaternion})
+ assert.equal(reel.frames[1].near.length,2)
+ assert.equal(reel.frames[0].near[0].id,match)
+ assert.equal(reel.frames[1].near[0].id,match)
+ assert.ok(reel.frames[0].near[1].pos instanceof Vector3)
+ assert.equal(reel.frames[0].near[1].q.w,1)
+ assert.equal(reel.frames[0].conditions[1],.7)
+ assert.equal(reel.sky[3],4)
+})
+test('older trips use the actual track and never fabricate encounters',()=>{
+ const ctx={}
+ vm.runInNewContext(src.split('globalThis.voyageHighlights=')[0],ctx)
+ const trip={elapsed:90,path:[[0,0],[100,0],[100,0],[100,200]],scene:'morning'}
+ const track=ctx.scenicTrack(trip,{morning:[1]})
+ assert.equal(track.length,3)
+ assert.equal(track[1].at,30)
+ assert.equal(track.at(-1).speed,0)
+ assert.ok(track.every(f=>f.sceneKey==='morning'&&!f.near.length))
+ assert.equal(ctx.scenicTrack({...trip,path:[[0,0],[100,100,true]]},{}).length,0)
+})

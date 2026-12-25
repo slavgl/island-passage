@@ -12722,6 +12722,78 @@ function photoFrame(item){
 // and JPEG use the same focus distance, lighting and subject geometry.
 // One optical pass per renderer. Shrink the depth and colour attachments
 // on close while keeping the programs available for the next subject.
+// Distances measured in frame heights keep the image ghosts circular on
+// both portrait screens and landscape prints. They cross the optical axis
+// as the camera turns, and merge into the veil when centred.
+const solarOptics=`
+ vec3 goldenFlare(vec2 p,vec2 sun){
+  vec2 d=p-sun;
+  float r2=dot(d,d);
+  float spread=smoothstep(.025,.18,length(sun));
+  float veil=.185*exp(-12.*r2)+.17*exp(-135.*r2);
+  float streak=.115*exp(-abs(d.y)*165.-abs(d.x)*9.);
+  float a=length(p+.58*sun), b=length(p+1.08*sun);
+  float amber=.076*(1.-smoothstep(.026,.044,a))+.041*exp(-850.*a*a);
+  float rim=.034*exp(-420.*b*b)+.027*(1.-smoothstep(.002,.012,abs(b-.068)));
+  float dotLight=.066*(1.-smoothstep(.007,.018,length(p-.32*sun)));
+  return vec3(1.,.53,.17)*(veil+streak+spread*amber)
+    +spread*(vec3(.32,.86,1.)*rim+vec3(1.,.74,.32)*dotLight);
+ }`
+
+function makeSunFlare(){
+ const patch=new T.FramebufferTexture(12,12),size=new T.Vector2(),corner=new T.Vector2()
+ const source=new V(),dir=new V()
+ const material=new T.ShaderMaterial({
+  transparent:true,blending:T.AdditiveBlending,depthTest:false,depthWrite:false,
+  uniforms:{disc:{value:patch},source:{value:source},aspect:{value:1}},
+  vertexShader:`
+   uniform sampler2D disc;
+   uniform float aspect;
+   varying vec2 point;
+   varying float visibility;
+   void main(){
+    point=position.xy*.5*vec2(aspect,1.);
+    gl_Position=vec4(position.xy,0.,1.);
+    visibility=0.;
+    for(int i=0;i<3;i++)for(int j=0;j<3;j++){
+     vec3 c=texture2D(disc,(vec2(float(i),float(j))+.5)/3.).rgb;
+     visibility+=smoothstep(.72,.965,min(c.r,c.g*1.13))/9.;
+    }
+   }`,
+  fragmentShader:solarOptics+`
+   varying vec2 point;
+   varying float visibility;
+   uniform vec3 source;
+   void main(){
+    gl_FragColor=vec4(goldenFlare(point,source.xy),visibility*source.z);
+   }`
+ })
+ const overlay=new T.Mesh(new T.PlaneGeometry(2,2),material)
+ overlay.frustumCulled=false
+ return ()=>{
+  if(weather.dusk.value<.01||mode===1||R.getRenderTarget())return
+  const light=weather.lightDir.value
+  if(C.getWorldDirection(dir).dot(light)<.35)return
+  source.copy(light).multiplyScalar(10000).add(C.position).project(C)
+  const edge=max(abs(source.x),abs(source.y))
+  if(edge>=.99)return
+  R.getDrawingBufferSize(size)
+  if(min(size.x,size.y)<24)return
+  corner.set(Math.round((1+source.x)*size.x*.5)-6,Math.round((1+source.y)*size.y*.5)-6)
+  corner.clampScalar(0,Infinity)
+  corner.x=min(corner.x,size.x-12);corner.y=min(corner.y,size.y-12)
+  // Sample the rendered solar disc on the GPU. Branches, hills, hulls
+  // and masts mask the glare without a CPU readback or another scene pass.
+  R.copyFramebufferToTexture(corner,patch)
+  material.uniforms.aspect.value=C.aspect
+  source.set(source.x*C.aspect*.5,source.y*.5,.68*weather.dusk.value*(1-smooth(.76,.99,edge)))
+  const clear=R.autoClear
+  R.autoClear=false
+  try{R.render(overlay,C)}finally{R.autoClear=clear}
+ }
+}
+const drawSunFlare=R?makeSunFlare():null
+
 let optics
 function photoPass(){
  if(optics)return optics
@@ -12735,7 +12807,7 @@ function photoPass(){
    exposure:{value:1},air:{value:0},protectAlpha:{value:false},strength:{value:0}},
   vertexShader:`varying vec2 coord;
    void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-  fragmentShader:`varying vec2 coord;
+  fragmentShader:solarOptics+`varying vec2 coord;
    uniform sampler2D picture;
    uniform highp sampler2D depthMap;
    uniform bool protectAlpha;
@@ -12766,11 +12838,14 @@ function photoPass(){
     float margin=max(abs(offset.x),abs(offset.y));
     if(margin<.5){
      // Fade the optical veil when terrain, a mast or a cloud covers the sun.
-     float visible=smoothstep(.45,.95,texture2D(picture,source).r)*
-      smoothstep(.99995,.999999,texture2D(depthMap,source).r)*(1.-smoothstep(.39,.5,margin));
-     vec2 ghost=(delta+.52*offset)*axis;
-     float flare=.104*exp(-7.*dot(ray,ray))+.036*exp(-100.*dot(ghost,ghost));
-     rgb+=visible*back*flare*honey*max(vec3(0.),1.-rgb);
+     float visible=0.;
+     for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+      vec2 tap=source+vec2(float(i),float(j))*.005/axis/cropScale;
+      visible+=smoothstep(.45,.95,texture2D(picture,tap).r)*
+       smoothstep(.99995,.999999,texture2D(depthMap,tap).r)/9.;
+     }
+     visible*=1.-smoothstep(.39,.5,margin);
+     rgb+=visible*back*goldenFlare(delta*axis,offset*axis)*max(vec3(0.),1.-rgb);
     }
     return rgb;
    }
@@ -13183,7 +13258,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   C.translateY(6*jolt*sin(collision.age*44))
  }
  }
- if(opening){
+ if(opening&&!shooting){
   let portrait=1-smooth(.43,1.4,C.aspect)
   let [a,b]=bayPoint(575+portrait*245,-515-portrait*190)
   let [u,v]=bayPoint(-35,100)
@@ -13250,7 +13325,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  markBows(centre)
  water.material.uniforms.lensPower.value=photoOrbit?smooth(0,1,photoOrbit.seaBlend||0)*(.44+.56*smooth(.6,2.2,photoOrbit.zoom)):0
  seaUniforms.seaTime.value=water.material.uniforms.t.value
- seaUniforms.harbourLight.value=opening?1:0
+ seaUniforms.harbourLight.value=opening&&!shooting?1:0
  updatePorches()
  seaUniforms.seaGain.value=swellGain()
  updateBuoys()
@@ -13337,7 +13412,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   water.material.uniforms.photoTarget.value=true
   try{R.setRenderTarget(target);R.render(S,C)}
   finally{R.setRenderTarget(null);water.material.uniforms.photoTarget.value=false}
- }else R.render(S,C)
+ }else{R.render(S,C);drawSunFlare()}
  resetFloaters()
  if(opening&&harbourLoading)revealHarbour()
  if(shooting||opening||photoOrbit||secured||flareCamera?.active)return
