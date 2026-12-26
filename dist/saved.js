@@ -57,46 +57,15 @@ const voyageShelf=(()=>{
   return photoSlots.includes(name)?name:null
  }
  const list=$('savedList'),rows=$('savedRows'),info=$('savedInfo'),button=$('savedButton')
- const career=$('career'),ledger=$('ledger'),past=$('pastTrips')
  function put(parent,tag,text,style){
   const el=document.createElement(tag);el.textContent=text
   if(style)el.className=style
   parent.append(el);return el
  }
- function ledgerView(records){
-  const data=sailingStats(records),{trips,docked,routes}=data
-  ledger.replaceChildren()
-  past.disabled=!records.length
-  if(!records.length){
-   put(ledger,'p','Your sailing record begins when you first move the throttle.')
-   ledgerNote()
-   return
-  }
-  if(trips.length)put(ledger,'p','Sailing since '+new Date(Math.min(...trips.map(r=>r.time))).toLocaleDateString(undefined,{month:'long',year:'numeric'}))
-  const totals=put(ledger,'div','');totals.id='totals'
-  const minutes=Math.round(data.seconds/60)
-  for(const [name,value] of [['Sailed',Math.round(data.metres/1000)+' km'],['Voyages',trips.length],['At sea',minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min']]){
-   put(put(totals,'b',value),'small',name)
-  }
-  const stat=(label,val)=>put(put(ledger,'div',label,'stat'),'b',val)
-  put(ledger,'h3','Sailing record')
-  stat('Successful crossings',docked.length)
-  stat('Successful rescues',data.rescues??'—')
-  stat('Photographs taken',data.photos)
-  stat('Wildlife species spotted',data.wildlife.size+' / '+species.length)
-  stat('Routes explored',routes.size+' / '+sailings.length*2)
-  ledgerNote()
- }
  const promptClear=$('clearPrompt'),confirmClear=$('confirmClear'),cancelClear=$('cancelClear')
- function ledgerNote(){
-  const note=put(ledger,'p','Based on voyages on this device. ')
-  const link=put(note,'button','Clear all data')
-  link.id='clearData'
-  link.setAttribute('aria-haspopup','dialog')
-  link.onclick=()=>{
-   $('clearError').hidden=true
-   showMenu(promptClear)
-  }
+ $('clearData').onclick=()=>{
+  $('clearError').hidden=true
+  showMenu(promptClear)
  }
  cancelClear.onclick=()=>promptClear.close()
  promptClear.oncancel=e=>{if(confirmClear.disabled)e.preventDefault()}
@@ -113,7 +82,8 @@ const voyageShelf=(()=>{
     tx.onabort=()=>reject(tx.error)
     for(const table of tables)tx.objectStore(table).clear()
    })
-   ledgerView([])
+   loading++
+   totals.replaceChildren()
    selected=null
    rows.replaceChildren()
    grid.replaceChildren()
@@ -126,8 +96,8 @@ const voyageShelf=(()=>{
     if(key===paceKey||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
    }
    promptClear.close()
-   put(ledger,'p','All data cleared.')
-   $('closeCareer').focus()
+   info.textContent='All data cleared.'
+   $('closeSaved').focus()
   }catch{
    error.textContent='Could not clear all data. Please try again.'
    error.hidden=false
@@ -135,13 +105,6 @@ const voyageShelf=(()=>{
    confirmClear.disabled=cancelClear.disabled=false
   }
  }
- button.onclick=async()=>{
-  showMenu(career);ledger.scrollTop=0;past.disabled=true;ledger.textContent='Opening log…'
-  try{ledgerView(await readAll())}catch{ledger.textContent='Voyage storage unavailable in this browser.'}
- }
- $('closeCareer').onclick=()=>career.close()
- career.onclose=()=>{ledger.replaceChildren();syncSound()}
- const hint='Saved in this browser'
  const unavailable='Could not save on this device. Download any photos you want to keep.'
  let db,selected,loading=0
  // Small records are updated regularly. Each full-resolution image is written once.
@@ -170,7 +133,7 @@ const voyageShelf=(()=>{
    request.onblocked=()=>{
     // Another tab may still be using the previous database version.
     const message='Close other Island Passage tabs to finish updating your photo collection.'
-    if(career.open)ledger.textContent=message
+    if(list.open)info.textContent=message
     if(collection.open)grid.textContent=message
     if(!opening)tell(message,6)
    }
@@ -186,7 +149,7 @@ const voyageShelf=(()=>{
  async function readAll(){
   const store=await connect()
   // Keep only summaries in memory. Each trip can contain a large postcard
-  // portrait and a full track, neither of which the ledger needs.
+  // portrait and a full track, neither of which the list needs.
   return new Promise((resolve,reject)=>{
    const summaries=[]
    const q=store.transaction('trips').objectStore('trips').openCursor()
@@ -271,7 +234,7 @@ const voyageShelf=(()=>{
   const time=Date.now(),id=l.saveId??=time
   const state=secured?mission?'Docked':'Finished':'In progress'
   const destination=mission?destinationName():'Roam Around',origin=originName()
-  const weather=document.querySelector('#weatherMenu [data-scene="'+sceneKey+'"]').textContent.trim()
+  const weather=document.querySelector('#departures [data-scene="'+sceneKey+'"]').textContent.trim()
   const {elapsed,metres,practice,docking,sightings,departure}=l
   const record={id,time,state,mission,origin,destination,weather,departure,scene:sceneKey,level:activeLevel,
    label:mission?origin+' → '+destination:destination,route:sailing.name,inbound,
@@ -312,6 +275,7 @@ const voyageShelf=(()=>{
    for(const [name] of earned)l.unlocks.push(name)
    if(l===logbook&&earned.length){
     updateAward()
+    pendingUnlock=id
     if(announcement){
      announcement.names.push(...earned.filter(([,item])=>item===announcement.item).map(([name])=>name))
      announce()
@@ -382,17 +346,37 @@ const voyageShelf=(()=>{
   const special=names.filter(n=>momentLookup.has(n))
   if(names.length)award.textContent='★  '+(special.length?special[0]+(names.length>1?' + '+(names.length-1)+' more':' unlocked'):names.length===1?names[0]+' unlocked':names.length+' discoveries unlocked')+'  ›'
  }
+ const discoveries=$('discoveries')
+ let pendingUnlock=null
+ function pulseDiscoveries(){
+  if(pendingUnlock===null||!controlsLive()||document.hidden)return
+  const id=pendingUnlock
+  pendingUnlock=null
+  if(id!==logbook.saveId)return
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const glow={color:'#ffe5a2',backgroundColor:'#57451f',boxShadow:'inset 0 0 0 1px #ffdc86, 0 0 12px #ffce6777'}
+  const soft={color:'#ffda82',backgroundColor:'#243b39',boxShadow:'inset 0 0 0 1px #ffdc8644, 0 0 4px #ffce6722'}
+  discoveries.animate(reduced?[glow,{...glow,offset:.75},{}]:
+   [{},glow,soft,glow,{}],{duration:2400,easing:'ease-in-out'})
+ }
  const groups=Object.fromEntries(Object.entries(photoGroups).map(([category,subjects])=>{
   const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])
   return [category,[...subjects.flatMap(name=>[name,...related(name)]),...related(category)]]
  }))
- let page=0
+ let page=0,activeGroup
+ const filters=$('discoveryFilters').children
+ for(const filter of filters)filter.onclick=()=>{
+  filter.ariaPressed=filter.ariaPressed==='true'?'false':'true'
+  chooseGroup(activeGroup)
+ }
  async function browse(group,recent){
+  activeGroup=group
   const token=++page
   grid.replaceChildren()
   grid.scrollTop=0
   for(const button of $('collectionTabs').children)button.setAttribute('aria-pressed',String(button.dataset.group===group))
-  const names=groups[group]
+  const momentsOnly=$('momentsOnly').ariaPressed==='true'
+  const lockedOnly=$('lockedOnly').ariaPressed==='true'
   const store=await connect()
   if(token!==page)return
   const tx=store.transaction(['collection','photos'])
@@ -408,6 +392,12 @@ const voyageShelf=(()=>{
    for(const tab of $('collectionTabs').children){
     const entries=groups[tab.dataset.group]
     tab.lastChild.textContent=entries.filter(n=>keys.has(n)).length+'/'+entries.length
+   }
+   const names=groups[group].filter(name=>
+    (!momentsOnly||momentLookup.has(name))&&(!lockedOnly||!keys.has(name)))
+   if(!names.length){
+    put(grid,'p','No matches in '+group+'. Try another category or turn off a filter.','noMatches').setAttribute('role','status')
+    return
    }
    const placeholder=collectionArt(group)
    for(const name of names){
@@ -447,8 +437,10 @@ const voyageShelf=(()=>{
   browse(group,recent).catch(()=>{grid.textContent='Discoveries unavailable in this browser.'})
  }
  function openCollection(e){
+  if(e.currentTarget===discoveries&&!controlsLive())return
   const earned=e.currentTarget===award?logbook.unlocks:[]
   const recent=earned.find(n=>momentLookup.has(n))||earned.at(-1)
+  for(const filter of filters)filter.ariaPressed='false'
   showMenu(collection)
   $('collectionTabs').replaceChildren()
   for(const group in groups){
@@ -459,7 +451,7 @@ const voyageShelf=(()=>{
   }
   chooseGroup(Object.keys(groups).find(k=>groups[k].includes(recent))||'Wildlife',recent)
  }
- $('collectButton').onclick=award.onclick=openCollection
+ $('collectButton').onclick=discoveries.onclick=award.onclick=openCollection
  $('closeCollection').onclick=()=>collection.close()
  collection.onclose=()=>{page++;grid.replaceChildren();syncSound()}
  async function open(record){
@@ -490,7 +482,7 @@ const voyageShelf=(()=>{
  function launch(book){
   const trip=choices.find(item=>item.name===book.route)
   if(!trip)return
-  $('journal').close();list.close();career.close()
+  $('journal').close();list.close()
   pendingInbound=book.inbound;selectDestination(trip)
   document.querySelector('input[name=difficulty][value="'+book.level+'"]').checked=true
   selectSceneTile(routeScreen,book.departure)
@@ -498,17 +490,31 @@ const voyageShelf=(()=>{
   transitionAge=transitionSeconds;changeWeather(0)
  }
  $('rewind').onclick=rewind
- past.onclick=async()=>{
-  rows.replaceChildren();info.textContent='Loading voyages…';showMenu(list)
+ const totals=$('totals')
+ function showTotals(records){
+  const {trips,metres,seconds}=sailingStats(records)
+  const minutes=Math.round(seconds/60)
+  const duration=minutes>=60?Math.floor(minutes/60)+'h '+minutes%60+'m':minutes+' min'
+  for(const [name,value] of [['Sailed',Math.round(metres/1000)+' km'],['Voyages',trips.length],['At sea',duration]]){
+   put(put(totals,'b',value),'small',name)
+  }
+ }
+ const emptyLog='Your first voyage will appear here once you move the throttle.'
+ button.onclick=async()=>{
+  const token=++loading
+  totals.replaceChildren();rows.replaceChildren();info.textContent='Loading voyages…';showMenu(list)
   try{
-   for(const book of await readAll()){
+   const books=await readAll()
+   if(token!==loading||!list.open)return
+   if(books.length)showTotals(books)
+   for(const book of books){
     const row=document.createElement('button'),detail=document.createElement('span')
     const date=new Date(book.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
     detail.textContent=date+' · '+book.photoCount+(book.photoCount===1?' photo':' photos')
     row.append(book.label,detail);row.onclick=()=>open(book);rows.append(row)
    }
-   info.textContent=hint
-  }catch{info.textContent='Past voyages unavailable.'}
+   info.textContent=books.length?'':emptyLog
+  }catch{if(token===loading)info.textContent='Voyage storage unavailable in this browser.'}
  }
  $('closeSaved').onclick=()=>list.close()
  list.onclose=()=>{loading++;rows.replaceChildren();syncSound()}
@@ -538,5 +544,5 @@ const voyageShelf=(()=>{
    exists.onsuccess=()=>{if(exists.result)photos.put(item,key)}
   }catch{status(l,unavailable)}
  }
- return {save,sample,updateMotion,updateAward,watchCapture,clearAnnouncement}
+ return {save,sample,updateMotion,updateAward,watchCapture,clearAnnouncement,pulseDiscoveries}
 })()

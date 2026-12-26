@@ -12,11 +12,11 @@ The game checks for the latest published version on each online launch. Close an
 
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
-Open **My Discoveries** on the welcome screen to see every photo slot. The first saved photo of each subject fills its slot across voyages in this browser, including unfinished trips. Repeat shots stay in their journals. New discoveries appear on the photo and link from the Captain’s Report. The collection indexes existing photos without making extra copies. Older photos of a distressed sailboat were labelled simply as a sailboat, so only new captures can unlock that event.
+Open **My Discoveries** on the welcome screen or use the grid icon under the minimap during a voyage to see every photo slot. Toggle **#moments** for special moments or **#locked** for missing discoveries. Use both to find missing moments. The first saved photo of each subject fills its slot across voyages in this browser, including unfinished trips. Repeat shots stay in their journals. New discoveries appear on the photo and link from the Captain’s Report. The collection indexes existing photos without making extra copies. Older photos of a distressed sailboat were labelled simply as a sailboat, so only new captures can unlock that event.
 
 The **#moment** tag marks 31 photo challenges among 58 subjects. A single shot can fill several cards. The game checks animation, scene and framing at shutter time using the camera’s depth buffer. Older photos count towards regular sightings only because they lack that information.
 
-Tap the **Voyage Highlights** thumbnail above the scores on the Captain’s Report, or open **Travel Log → Past Voyages** and select a completed trip. The game saves motion samples and scene transitions in this browser and renders a 35-second film on demand, even if you took no photos. Models and scenery can vary on replay. Use **Download** or **Share** after playback to keep the exact video.
+Tap the **Voyage Highlights** thumbnail above the scores on the Captain’s Report, or open **Travel Log** and select a completed trip. The game saves motion samples and scene transitions in this browser and renders a 35-second film on demand, even if you took no photos. Models and scenery can vary on replay. Use **Download** or **Share** after playback to keep the exact video.
 
 The film opens with a brief harbour title before the camera moves. It can feature up to three encounters and a journal photo or motion photo. The score follows the predominant scene, swells around the featured moment and fades into the arrival. Exports target 30 fps at 540p on small screens, 720p on larger screens and 1080p on wide desktops that pass a rendering check. The speaker button mutes playback while keeping the export mix intact. Turn game sound off before opening the reel to record silently. The four original instrumental cues were generated with OpenAI Sound and level-matched for the game.
 
@@ -70,7 +70,7 @@ Use Left and Right to steer, Up and Down to adjust throttle, and Space to select
 
 ## Sailings
 
-Tap New Game at Swartz Bay. Select a destination, scene and difficulty on the departure board, then tap Start the Journey. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear beside the camera and choose Restart to reopen the sailing selector. Close it to resume the current voyage, or select Start the Journey to begin a new one.
+Tap New Voyage at Swartz Bay. Select a destination, scene and difficulty on the departure board, then tap Start the Journey. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear under the minimap and choose Restart to reopen the sailing selector. Close it to resume the current voyage, or select Start the Journey to begin a new one.
 
 | Destination | Crossing | Simulated distance |
 | --- | --- | ---: |
@@ -102,11 +102,9 @@ At each destination the simulator limits engine power to a 6-knot target within 
 
 The terminals, berth positions, steering cues, limits and docking tolerances are game approximations. The shoreline profile, beach locations and vegetation are procedural. The original GSHHS coastline polygons still determine land collisions.
 
-## Travel Log and Past Voyages
+## Travel Log
 
-Open **Travel Log** below New Game for distance, time, photography, wildlife and crossing records. The routes explored count treats each direction separately. Roaming and unfinished trips count towards time, distance and photos. Only docked sailings count towards route completion. Practice is excluded. Older trips retain their original docking marks but may lack safety, rescue and overall results.
-
-Select **Past Voyages** inside the log to open a journal, make a postcard or replay a route. The game keeps all voyages, photos and route tracks in this browser’s IndexedDB while storage permits. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
+Open **Travel Log** on the welcome screen and select a voyage to open a journal, make a postcard or replay a route. The **Clear all data** link above the list asks for confirmation before removing local voyages, photos, discoveries and encounter preferences. The game keeps all voyages, photos and route tracks in this browser’s IndexedDB while storage permits. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
 
 Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
 
@@ -144,9 +142,9 @@ A hard impact triggers spray, recoil and a brief roll before Game Over. The coll
 
 ## Weather in 3D
 
-Serene Sunset picks one of five skies per voyage, from open peach skies to broken banks of copper and violet cloud. Switching away and back keeps the same composition. The lower clouds share a wind pattern with shadows on the islands and sea. Zoom in to see finer strands along cloud edges. Stormy Day brings distant showers separated by brighter breaks, while low mist drifts across the ridges in Foggy Morning.
+Serene Sunset picks one of five skies per voyage, from open peach skies to broken banks of copper and violet cloud. The lower clouds share a wind pattern with shadows on the islands and sea. Zoom in to see finer strands along cloud edges. Stormy Day brings distant showers separated by brighter breaks, while low mist drifts across the ridges in Foggy Morning.
 
-Tap the sun and cloud icon under the minimap to choose Foggy Morning, Stormy Day, Serene Sunset or Starry Night. The clear night sky has a faint Milky Way, clusters of gently twinkling stars and occasional meteor showers while underway. Moonlight washes out nearby stars. Follow the lit buoys past illuminated vessels, terminal lights and warm windows on the shore. Five fictional lighthouses stand along the routes. Tap a lighthouse label to photograph it in any weather. Their beams rotate in Stormy Day and Starry Night. The ferry’s forward searchlight comes on only in Starry Night. The scene changes smoothly over six seconds and stays selected until you change it.
+Before departure, choose Foggy Morning, Stormy Day, Serene Sunset or Starry Night. The clear night sky has a faint Milky Way, clusters of gently twinkling stars and occasional meteor showers while underway. Moonlight washes out nearby stars. Follow the lit buoys past illuminated vessels, terminal lights and warm windows on the shore. Five fictional lighthouses stand along the routes. Tap a lighthouse label to photograph it in any weather. Their beams rotate in Stormy Day and Starry Night. The ferry’s forward searchlight comes on only in Starry Night. Your scene stays selected throughout the voyage.
 
 Foggy Morning brings drifting banks and clearer stretches. The camera checks the fog along each sightline from the hull. Typical range is about 600 m, with extra reach for aircraft above the fog. The viewfinder clears foreground mist while retaining haze in the distance. Traffic warnings stay active beyond photo range, and the limits ease as the fog clears.
 

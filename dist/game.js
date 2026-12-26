@@ -482,9 +482,9 @@ function changeWeather(dt,replayConditions){
  sun.color.lerp(direct.setHex(0xb4d5ff),night)
  sun.intensity*=1-(.72+.09*(1-cos(skyPlan.w)))*night
  rainField.visible=rain>.01
- let label=document.querySelector('[data-scene='+sceneKey+']').textContent
- let tooltip=label+' · '+Math.round(windKnots)+' kn'
- if($('forecast').title!==tooltip)$('forecast').title=tooltip
+//  let label=document.querySelector('[data-scene='+sceneKey+']').textContent
+//  let tooltip=label+' · '+Math.round(windKnots)+' kn'
+//  if($('forecast').title!==tooltip)$('forecast').title=tooltip
 }
 // NASA/GSFC/Arizona State University, CGI Moon Kit. Keep the map local
 // for file previews. The shader maps the near hemisphere onto the sky.
@@ -910,7 +910,7 @@ function makeRain(){
 const rainField=makeRain()
 const dropVelocity=new V(),rainRotation=new T.Matrix3()
 if(R)S.add(rainField)
-else $('forecast').hidden=true
+// else $('forecast').hidden=true
 
 
 geo.computeVertexNormals()
@@ -3797,7 +3797,7 @@ function updateWake(dx,dz){
 }
 let x,z,yaw,speed,power,turn,mode=0,t=0,pause=false,keys={},notice=0,brake=false
 let sailing=sailings[0],route=sailing.points,goal=route.length-1,arrival=course(route[goal-1],route[goal])
-const routeScreen=$('departures'),weatherScreen=$('weatherMenu'),settingsScreen=$('settingsMenu')
+const routeScreen=$('departures'),/* weatherScreen=$('weatherMenu'), */settingsScreen=$('settingsMenu')
 const harbour=document.querySelector("main")
 // Restore Starry Night for phones with cached three-scene markup.
 function restoreWeatherOptions(){
@@ -3813,7 +3813,7 @@ function restoreWeatherOptions(){
  }
 }
 restoreWeatherOptions()
-function menuOpen(){return opening||$('postcard').open||settingsScreen.open||$('print').open||routeScreen.open||weatherScreen.open||$('journal').open}
+function menuOpen(){return opening||$('collection').open||$('postcard').open||settingsScreen.open||$('print').open||routeScreen.open||$('journal').open}
 function chooseTrip(trip){
  if(!opening)leaveVoyage()
  const chosen=routeScreen.querySelector('[data-scene][aria-pressed=true]').dataset.scene
@@ -3849,7 +3849,7 @@ function showMenu(menu){
  }
  releaseControls();menu.showModal();syncSound()
 }
-for(let menu of [routeScreen,weatherScreen,settingsScreen,$('journal')])menu.onclose=()=>{releaseControls();syncSound()}
+for(let menu of [routeScreen,settingsScreen,$('journal')])menu.onclose=()=>{releaseControls();syncSound()}
 $('welcomeSettings').onclick=()=>{
  $('voyageActions').hidden=true
  showMenu(settingsScreen)
@@ -3861,13 +3861,13 @@ $('settings').onclick=()=>{
 }
 $('closeSettings').onclick=()=>settingsScreen.close()
 $('restartVoyage').onclick=()=>{settingsScreen.close();showMenu(routeScreen)}
-$('forecast').onclick=()=>{
- sceneHintTime=0
- $('sceneHint').hidden=true
- showMenu(weatherScreen)
-}
+// $('forecast').onclick=()=>{
+//  sceneHintTime=0
+//  $('sceneHint').hidden=true
+//  showMenu(weatherScreen)
+// }
 $('backTrip').onclick=()=>routeScreen.close()
-$('backWeather').onclick=()=>weatherScreen.close()
+// $('backWeather').onclick=()=>weatherScreen.close()
 const roam={name:'Roam Around',points:[swartz],fast:true}
 const choices=[...sailings,roam]
 let selectedTrip=sailing,inbound=false,pendingInbound=false
@@ -3935,7 +3935,7 @@ function applyScene(key){
  sceneKey=key
  if((key==='night'||key==='sunset')&&incident&&!incident.ship)incident.end=min(incident.end,t+6)
  selectSceneTile(document,key)
- if(weatherScreen.open)weatherScreen.close()
+//  if(weatherScreen.open)weatherScreen.close()
  beginTransition()
  if(routeScreen.open)transitionAge=transitionSeconds
  changeWeather(0)
@@ -3957,7 +3957,7 @@ function berthPosition(offset){
 }
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
 let stormMotion=0,heel=0
-let sceneHintTime=0
+// let sceneHintTime=0
 let intro=0,rudder=0,throttle=0,helmHintTime=0,orbitHintTime=0
 let collision=null
 let arrivalView=null,dockStaff=null
@@ -3983,8 +3983,8 @@ function reset(approach=false){
  $('trim').hidden=true
  leeway=0;intro=approach?0:1;rudder=0
  if(R)mode=0
- sceneHintTime=approach?0:6
- $('sceneHint').hidden=true
+//  sceneHintTime=approach?0:6
+//  $('sceneHint').hidden=true
  helmHintTime=approach?0:6
  orbitHintTime=approach?0:6
  $('orbitHint').hidden=true
@@ -4104,7 +4104,7 @@ function captainReport(offset,error){
  const mark=value=>Math.round(value)+' / 10'
  $('stamp').textContent=mark(grade)
  $('success').querySelector('h2').textContent=destinationName()
- const scene=document.querySelector('#weatherMenu [data-scene="'+sceneKey+'"]').textContent.trim()
+ const scene=document.querySelector('#departures [data-scene="'+sceneKey+'"]').textContent.trim()
  $('success').querySelector('p').textContent=l.practice?'Docking practice · Lines secured':
   'From '+originName()+' · '+distanceText(l.metres)+' · '+clockText(l.elapsed)+' · '+scene
  scores.replaceChildren()
@@ -4379,7 +4379,7 @@ function showJournal(book=logbook){
  showMenu($('journal'))
 }
 $('viewLog').onclick=()=>showJournal()
-$('photoJournal').onclick=()=>{if(controlsLive())showJournal()}
+// $('photoJournal').onclick=()=>{if(controlsLive())showJournal()}
 $('closeLog').onclick=()=>$('journal').close()
 function berthFrame(X,Z){
  let a=X-route[goal][0],b=Z-route[goal][1]
@@ -4853,7 +4853,7 @@ function showPointer(){
   py=max(short?169:min(246,h*.45),min(h*.61,py))
  }else{
   let floor=pad
-  if(py<295)for(let id of ['voyage','impactWarning','photoJournal','forecast','settings','chart']){
+  if(py<295)for(let id of ['voyage','impactWarning','discoveries','settings','chart']){
    let box=$(id).getBoundingClientRect()
    if(px>box.left-22&&px<box.right+22)floor=max(floor,box.bottom+pad)
   }
@@ -10598,7 +10598,7 @@ function syncSound(){
  if(!audio)return
  // A fresh print pauses navigation only. A photo reopened from the
  // journal inherits the journal's audio state.
- const quietMenu=routeScreen.open||weatherScreen.open||$('journal').open||$('postcard').open
+ const quietMenu=routeScreen.open||$('journal').open||$('postcard').open
  const quiet=muted||graphicsLost||document.hidden||(globalThis.voyageHighlights?.active?
   voyageHighlights.paused:(!opening&&quietMenu)||pause||(failed&&!collision)||(secured&&!dockingTail))
  if(quiet&&audio.state==='running')audio.suspend().catch(()=>{})
@@ -10690,12 +10690,13 @@ function controlsLive(){return !flareCamera?.active&&!graphicsLost&&!shutterBusy
 const wheelTravel=150
 let hubStart=0
 function updateControlHints(dt){
- if(sceneHintTime){
-  const ready=logbook.elapsed>=120&&!helmHintTime&&!orbitHintTime&&canOrbit()&&
-   !highlight?.danger&&$('msg').hidden&&$('dockTip').hidden&&!secured&&!failed
-  if(ready)sceneHintTime=max(0,sceneHintTime-dt)
-  $('sceneHint').hidden=!ready||!sceneHintTime
- }
+ voyageShelf.pulseDiscoveries()
+//  if(sceneHintTime){
+//   const ready=logbook.elapsed>=120&&!helmHintTime&&!orbitHintTime&&canOrbit()&&
+//    !highlight?.danger&&$('msg').hidden&&$('dockTip').hidden&&!secured&&!failed
+//   if(ready)sceneHintTime=max(0,sceneHintTime-dt)
+//   $('sceneHint').hidden=!ready||!sceneHintTime
+//  }
  if(orbitHintTime){
   const hint=$('orbitHint')
   if(customView()||intro!==1||throttle||secured||failed||!R)orbitHintTime=0
@@ -11161,7 +11162,7 @@ function frame(now){
  if(flareCamera?.active){flareCamera.step(dt);return}
  if(opening&&audio?.state==='running'&&!muted)sound.harbourSound()
  if(opening&&R){
-  if(routeScreen.open||$('savedList').open||$('career').open||$('collection').open)return
+  if(routeScreen.open||$('savedList').open||$('collection').open)return
   t+=dt
   changeWeather(dt)
   water.material.uniforms.t.value=t
