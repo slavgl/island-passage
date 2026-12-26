@@ -5947,6 +5947,15 @@ function swimStroke(entry,phase,age,breaching,fluke=0){
   return
  }
  const whale=entry.kind==='whale'
+ const skin=entry.body.userData,roll=sin(entry.body.rotation.z)
+ const a=phase+skin.rakeSeed*PI*2
+ if(whale){
+  const inhale=max(0,cos(phase))**5
+  skin.gesture.set(0,.13*sin(a)-.08*roll,-.1*sin(a-.91)+.06*roll,.19*inhale)
+ }else{
+  skin.gesture.set(.061*roll+.018*sin(a),0,0,0)
+  skin.curl.set(.055*sin(a-.83),.062*roll+.044*cos(a))
+ }
  const stroke=whale?.085:.13
  flex.set(stroke*.44*cos(phase),stroke*cos(phase-.76),stroke*1.56*cos(phase-1.7))
  if(breaching){
@@ -10172,6 +10181,7 @@ function updateLife(dt){
   const bank=.19+.14*sin(q*2+i)+.26*dive
   b.body.rotation.set(.14*cos(2*q)+lift*.23-.65*cos(q*.64+i)*Math.sqrt(dive),q-PI/2,bank,'YXZ')
   b.hunt?.(t,q,max(lift,away))
+  b.scan?.(t,i,max(dive,b.effort||0))
   const effort=max(lift,b.effort||0,smooth(b.eagle?.74:-.28,.99,sin(t*.86+2*i)))
   let stroke=b.eagle?eagleStroke(t+i,effort,b.wrist):.09+effort*.57*sin(t*9+i)
   if(b.flare)stroke+=(.39-stroke)*b.flare
@@ -12245,7 +12255,9 @@ function dressSubject({actor,name},restore,updates){
  })
  if(actor.paws){
   const mesh=body.children[0]
-  fur(mesh,0,actor.head-1,true)
+  fur(mesh,0,actor.head-8,true)
+  fur(mesh,actor.head-8,actor.head-7,true)
+  fur(mesh,actor.head-7,actor.head-1,true)
   fur(mesh,actor.head-1,actor.head,true)
   fur(mesh,actor.head,actor.paws[0],true)
   // Each paw follows its own wrist instead of the shell it carries.
@@ -12356,7 +12368,7 @@ function dressSubject({actor,name},restore,updates){
    bearFill(portrait)
   }
  }else if(actor.wings){
-  fittings(body,add=>{
+  fittings(actor.raptorHead||body,add=>{
    for(const s of [-1,1]){
     if(actor.eagle){
      add(s*1.144,1,-4.49,.046,.135,.163,0xd19a38)
@@ -12536,9 +12548,11 @@ function subjectMotion(shot){
    for(let i=0;i<3;i++)body.setMatrixAt(i,offset.makeScale(0,0,0))
    body.userData.bearJoints.forEach(({torso,head,eyes,end,pivot,k},j)=>{
     const a=s*(actor.tempo??1)*(j?1.95:1.27)+j*2,lift=.28*k*sin(a)*ease
-    const look=max(0,sin(.87*s-1.58))**4
+    const look=max(0,sin(.87*s-1.58+j*.39))**4
+    // Shift over the planted feet before the cub tests a step.
+    const weight=ease*k*(smooth(-.78,.78,sin(.76*a))-.5)
     const sniff=max(0,cos(a*.85))**3
-    angles.set(.08*sin(a),.34*sin(a*.84)-look*(j?.31:1.04),.19*sin(a*1.5)-.13+look*(j?.47:-.32)-.18*sniff,'YXZ')
+    angles.set(.08*sin(a),.28*sin(a*.84)+look*(j?.78:-.89),.12*sin(a*1.5)-.13+look*(j?.52:-.26)+(.31+.043*sin(12*a))*sniff,'YXZ')
     angles.x*=ease
     angles.y=(angles.y+glance*.65)*ease
     angles.z*=ease
@@ -12550,7 +12564,7 @@ function subjectMotion(shot){
     for(let i=torso;i<last;i++){
      const m=read(i)
      if(i>=head&&i<end){
-      if(i===head+4)m.elements[13]+=.25*k*sin(12*a)*sniff*ease
+      if(i===head+4)m.elements[13]+=.08*k*sin(12*a)*sniff*ease
       if(i>=end-4)m.elements[13]+=.57*k*ease*sin(18*a)*max(0,cos(a*1.3+(i>=end-2?2:0)))**7
       if(i>=eyes&&i<end-4){
        m.elements[5]*=blink
@@ -12560,11 +12574,16 @@ function subjectMotion(shot){
      }
      if(i>=end){
       const leg=Math.floor((i-end)/3),part=(i-end)%3
-      const step=ease*max(0,cos(s*1.48+j*1.6+leg*1.59))**7
+      const step=j&&leg===2?ease*max(0,sin(.76*a))**9:0
+      m.elements[14]+=weight*(1-part*.5)
       m.elements[13]+=step*(.18+.45*part)*k
       m.elements[12]+=step*(.13+.37*part)*k
      }
-     if(i<end)m.elements[13]+=lift
+     if(i<end){
+      m.elements[13]+=lift
+      m.elements[14]+=weight
+      m.elements[12]+=.38*weight
+     }
      body.setMatrixAt(i,m.premultiply(familyTurn))
     }
    })
@@ -12586,19 +12605,23 @@ function subjectMotion(shot){
   instances(mesh,(s,read)=>{
    const wash=!actor.shell.visible&&!actor.pup.visible?smooth(3.1,4.15,s%10)*(1-smooth(5.88,6.91,s%10)):0
    const tap=smooth(1.1,2,s%7)*(1-smooth(3.6,4.4,s%7))
-   const lift=actor.pup.visible?.07:actor.shell.visible?
+   const lift=actor.pup.visible?.07+.36*max(0,sin(1.05*s))**3:actor.shell.visible?
     .14+.6*(.5-.5*cos(2*s))*(1-tap)+tap*(.36-.63*cos(9*s)):
     (.5-.5*cos(2.3*s))**2*(1-wash)
    actor.cradle(t+s,lift)
    const nuzzle=actor.pup.visible?max(0,sin(1.05*s))**3:0
    angles.set(.12*lift-.11+.18*nuzzle,.23*sin(s*1.87)-.29*lift-.44*nuzzle-.2*wash,.14*sin(s*2.7)+.11*lift+.13*nuzzle)
    neck.makeRotationFromEuler(angles).setPosition(pivot).multiply(back)
-   // Pivot the forearm with the wrist during a cheek rub.
-   const arm=read(actor.head-1)
-   arm.elements[12]+=1.03*wash
-   arm.elements[13]+=.46*wash
-   arm.elements[14]+=.49*wash
-   mesh.setMatrixAt(actor.head-1,arm)
+   // The head faces +Z. Bring the far paw around the chin before the near
+   // paw reaches the muzzle, then rub in slightly staggered strokes.
+   for(let side=-1;side<=1;side+=2){
+    const index=actor.head-(side<0?8:1),arm=read(index)
+    arm.elements[12]+=(side<0?1.33:2.34)*wash+.62*lift
+    arm.elements[13]+=(.48+.19*cos(7*s+side*.49))*wash+.43*lift
+    arm.elements[14]+=(side<0?3.65:1.2)*wash+.21*lift
+    for(let row=0;row<3;row++)arm.elements[row]*=1+.41*wash
+    mesh.setMatrixAt(index,arm)
+   }
    const blink=1-.94*max(.82*wash,Math.exp(-Math.pow((s%4.7-2.83)/.088,2)))
    for(let i=actor.head;i<actor.paws[0];i++){
     const m=read(i)
@@ -12614,10 +12637,11 @@ function subjectMotion(shot){
      m.elements[12]-=.59*wash
      m.elements[13]+=.09*wash
     }
-    if(i>actor.paws[0]+11){
-     m.elements[12]+=wash*(2.32+.23*sin(7*s))+.29*nuzzle
-     m.elements[13]+=wash*(.91+.47*cos(7*s))+.41*nuzzle
-     m.elements[14]+=wash*1.45
+    if(i>actor.paws[0]){
+     const side=i>actor.paws[0]+11?1:-1,stroke=7*s+side*.49
+     m.elements[12]+=wash*((side<0?2.64:4.91)+.17*sin(stroke))+.17*nuzzle
+     m.elements[13]+=wash*(.97+.49*cos(stroke))+.18*nuzzle
+     m.elements[14]+=wash*(side<0?4.86:3.28)
     }
     mesh.setMatrixAt(i,m)
    }
@@ -12680,6 +12704,11 @@ function subjectMotion(shot){
    }
    burst(actor.body,s=>s%14-3.12,.21,.34,.94)
   }
+  if(actor.scan){
+   const i=birds.indexOf(actor)
+   poses.push(s=>actor.scan(t+s,i,hunt?fishingPass(s%14-3.12).effort:0))
+   shot.restore.push(()=>actor.scan(t,i,actor.effort||0))
+  }
   const wrist=actor.wrist.value
   shot.restore.push(()=>actor.wrist.value=wrist)
   actor.wings.forEach((wing,j)=>watch(wing,(w,p,r,s,k)=>{
@@ -12713,7 +12742,8 @@ function subjectMotion(shot){
    const phase=s=>(s+(entry.net?t-entry.start:entry.calf&&entry.echo?11.5:entry.replyLag?10-entry.replyLag:0))%(whale?13:10)
    const flex=entry.body.userData.flex,original=flex.clone()
    const curl=entry.body.userData.curl,rest=curl?.clone()
-   shot.restore.push(()=>{flex.copy(original);if(rest)curl.copy(rest)})
+   const gesture=entry.body.userData.gesture,neutral=gesture?.clone()
+   shot.restore.push(()=>{flex.copy(original);if(rest)curl.copy(rest);if(neutral)gesture.copy(neutral)})
    if(entry.net){
     const elapsed=t-entry.start
     shot.restore.push(()=>entry.net.animate(elapsed))
@@ -12747,8 +12777,6 @@ function subjectMotion(shot){
    }
    watch(entry.body,(body,p,r,seconds,mix)=>{
     const a=seconds*(dolphin?2.8:whale?.93:1.32+.24*(entry.energy??1))+(entry.kind==='orca'?1.79:whale?.46:1.77)*i
-    swimStroke(entry,a-PI/2,phase(seconds),leap)
-    flex.lerp(original,1-mix)
     const rise=.5+.5*sin(a)
     const h=dolphin?-3+21*(entry.energy??1)*rise*rise:whale?(entry.calf?.58:1)*(-4+6*rise):-5+6*rise
     body.position.y=p.y+(h-p.y)*mix
@@ -12767,6 +12795,10 @@ function subjectMotion(shot){
      if(entry.net)feedPose(entry,phase(seconds),true)
      else breachPose(entry,phase(seconds),true)
     }
+    swimStroke(entry,a-PI/2,phase(seconds),leap)
+    flex.lerp(original,1-mix)
+    if(neutral)gesture.lerp(neutral,1-mix)
+    if(rest)curl.lerp(rest,1-mix)
    })
    if(entry.splash){
     const visible=entry.splash.visible

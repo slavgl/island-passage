@@ -534,7 +534,7 @@ function gullRock(site){
  })
  body.add(stone,wrack)
  for(const [x,z,s] of [[-10,1,-1],[-3,-5,-1],[3,3,1],[10,-2,1]]){
-  const bird=new T.Group(),legs=shipyard(),wings=[]
+  const bird=new T.Group(),feet=[],wings=[]
   const young=x===-3
   const torso=figure(add=>{
    const mantle=young?0x998c7b:0x8797a5
@@ -550,10 +550,15 @@ function gullRock(site){
      add(u,y,v,.56,.164,.108,young?(n%2?0x8f7965:0xb29e86):row===0?0x9aaab5:0xb6c2cb,-s*(.16+.2*f))
      add(u-.4*s,y+.088,v+j*.018,.19,.092,.083,young?0xdac7a8:0xe2e6e5,-s*.28)
     }
+    const legs=shipyard()
     const ankle=[x-s*.16,12.78,z+j*.49],toe=[x+s*.07,12.07,z+j*.51]
     legs.tube([x+s*.14,13.94,z+j*.52],ankle,.114,0xc37d63)
     legs.tube(ankle,toe,.087,0xdf9b77)
     for(const k of [-1,1])legs.triangle(toe,[x+s*.93,12.05,z+j*.51],[x+s*.68,12.05,z+j*.51+k*.36],0xe0a077)
+    const foot=legs.mesh()
+    foot.position.set(x,13.94,z+j*.52)
+    foot.geometry.translate(-x,-13.94,-z-j*.52)
+    bird.add(foot);feet.push(foot)
     for(let k=0;k<6;k++){
      const d=k/5
      add(x-s*(2.47+.82*d),14.63+.83*d,z+j*(1.02-.45*d),1.43,.19,.2,0x30394a, s*-.12)
@@ -594,8 +599,7 @@ function gullRock(site){
     const panel=wing.mesh()
     panel.position.set(x,15,z);bird.add(panel);wings.push(panel)
    }
-   const feet=legs.mesh()
-   bird.add(head,feet,torso);body.add(bird)
+   bird.add(head,torso);body.add(bird)
    heads.push({head,jaw,s,bird,feet,wings,x,z})
  }
  let launch=-100
@@ -612,16 +616,25 @@ function gullRock(site){
   bird.position.set(s*18*sin(arc)+u*(1-cos(a))-v*sin(a),lift*(15+3*i+2*sin(3*age)),
    (1-cos(arc))*(11+i*3)+v*(1-cos(a))+u*sin(a))
   bird.rotation.y=a
-  feet.visible=lift<.18
+  const cycle=(time*(.92+.035*i)+i*4.2)%16
+  const tuck=smooth(1,1.8,cycle)*(1-smooth(5,6,cycle))*(1-span)
+  const stretch=smooth(10,11,cycle)*(1-smooth(11.6,12.7,cycle))*(1-span)
+  feet.forEach((foot,j)=>{
+   const fold=j===i%2?tuck:0
+   foot.rotation.z=-s*fold*1.19
+   foot.scale.y=1-.68*fold
+   foot.visible=lift<.18
+  })
   wings.forEach((w,j)=>{
-   w.visible=span>.001;w.scale.z=span
-   w.rotation.x=(j?1:-1)*(.18+.68*cos(age*9+i))
+   const reach=j===i%2?stretch:0
+   w.visible=span+reach>.001;w.scale.z=span+.73*reach
+   w.rotation.x=(j?1:-1)*((.18+.68*cos(age*9+i))*span-.67*reach)
   })
   const call=max(0,cos(time*.89+i*4))**36*(1-lift)
-  const preen=max(0,sin(time*.54+i*2.9))**12*(1-lift)*(1-call)
+  const preen=smooth(6.3,7.1,cycle)*(1-smooth(8.6,9.5,cycle))*(1-span)*(1-call)
   jaw.rotation.z=-.014-.36*call
-  head.position.y=16.38+.08*sin(time*2+i)+.19*call-.13*preen
-  head.rotation.y=(s<0?PI:0)+.64*sin(time*(1.02+.1*i)+i*3)+preen*2.13
+  head.position.y=16.38+.08*sin(time*2+i)+.19*call-(.37+.14*sin(10*time))*preen
+  head.rotation.y=(s<0?PI:0)+1.35*(smooth(-.8,.8,sin(time*(.87+.1*i)+i*3))-.5)*(1-preen)+preen*2.31
   head.rotation.z=.41*call-.37*preen+.12*sin(time*3+i)-.65*max(0,sin(time+i*2))**12*(1-lift)
   })
  }

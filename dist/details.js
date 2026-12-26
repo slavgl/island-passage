@@ -297,12 +297,13 @@ function hauloutPortrait(site,restore,updates){
    s.fragmentShader=s.fragmentShader.replace('#include <specularmap_fragment>','#include <specularmap_fragment>\n specularStrength*=.38+1.28*damp;')
   }
   pup.add(new T.Mesh(geo,mat))
-  const wires=shipyard()
-  const mask=figure(add=>{
+  const wires=shipyard(),mouth=shipyard(),nose=[]
+  const mask=figure((add,count)=>{
 
    for(const s of [-1,1]){
     add(s*.63,-.34,-3.55,.82,.7,.73,seal?0xcac0ac:0xb19777)
     add(s*.23,.11,-4.03,.335,.29,.34,0x282526,-s*.38)
+    nose.push(count())
     add(s*.22,.12,-4.35,.095,.19,.053,0x09090a,s*.43)
     for(let row=0;row<3;row++)for(let i=0;i<4;i++){
      const dx=i*.17-.18,dy=row*.21-.22
@@ -315,10 +316,11 @@ function hauloutPortrait(site,restore,updates){
      wires.tube([s*a,b,-4.09+v*.27],mid,.025,0xd9c9ae,4)
      wires.tube(mid,[s*(2.75+v*1.46),b-.52+.33*sin(l*8),-4.86+v*1.9],.015,0xe0d7c6,4)
     }
-    wires.tube([0,-.91,-4.01],[s*1.26,-.79,-3.63],.053,0x2f2320)
+    mouth.tube([0,-.91,-4.01],[s*1.26,-.79,-3.63],.053,0x2f2320)
    }
   })
-  mask.geometry=photoSphere;face.add(mask,wires.mesh())
+  const whisk=wires.mesh(),original=mask.instanceMatrix.array.slice(),pose=new T.Matrix4()
+  mask.geometry=photoSphere;face.add(mask,whisk,mouth.mesh())
   const jaw=figure(add=>{
    add(0,-.25,-1.62,1.12,.47,.96,seal?0xb6ada0:0x917158)
    add(0,.02,-1.59,1.03,.32,.93,0x322023)
@@ -358,18 +360,27 @@ function hauloutPortrait(site,restore,updates){
   const tempo=.76+.29*cos(3.78*j+.84),phase=j*2.73+.82
   updates.push(seconds=>{
    const a=seconds*tempo+phase
-   const itch=max(0,sin(.83*a))**14
+   const inhale=max(0,sin(2*a))**3
+   for(const i of nose){
+    pose.fromArray(original,i*16)
+    pose.elements[0]*=.72+.65*inhale
+    pose.elements[5]*=.83+.26*inhale
+    mask.setMatrixAt(i,pose)
+   }
+   mask.instanceMatrix.needsUpdate=true
+   whisk.rotation.x=.029*cos(19*a)*max(0,sin(2*a+.7))**5
+   const itch=max(0,sin(.83*a))**(seal?14:6)
    // Neighbours turn towards one another, then settle in sequence.
    const social=smooth(0,1,sin(seconds*.56-.28*j))**3
    const stretch=max(0,cos(.49*a+2.7))**8
    const look=smooth(-.83,.88,sin(a*.94))-.5
-   const yawn=k>1?max(0,cos((seconds-3.18)*.68))**12:0
+   const yawn=k>1?max(0,cos((seconds-3.18)*.68+j*2.31))**8:0
    const rest=max(0,sin(a*.74))**6
    face.position.copy(root)
    face.position.y+=.21*sin(a*1.48)+.46*yawn-.49*rest
    face.rotation.set(.13*sin(a*1.41)+.06+.23*yawn-.13*rest,look*.99-yaw*.48,.085*cos(a*1.25)+.19*itch,'YXZ')
    face.rotation.y+=social*(j%2?.39:-.39)
-   face.position.y+=stretch*.52
+   face.position.y+=stretch*(seal?.46:.89)-.21*itch
    pup.rotation.z=.067*stretch-.049*itch
    fins[1].rotation.x=-.36*stretch
    for(const [i,foot] of hind.entries()){
@@ -381,7 +392,7 @@ function hauloutPortrait(site,restore,updates){
    face.updateMatrix();neckPose.multiplyMatrices(face.matrix,bind)
    breath.value=.118*sin(a*2)
    pup.position.z=shift+.34*itch
-   fins[0].rotation.x=itch*(.92+.21*sin(16*a))
+   fins[0].rotation.x=itch*((seal?.92:1.23)+.21*sin(16*a))
    fins[0].rotation.y=-itch*.5
    fins[1].rotation.y=-.18+.1*sin(a*.9)
   })

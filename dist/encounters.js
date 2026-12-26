@@ -114,13 +114,13 @@ function otterFamily(scene){
    shell.position.set(1.08+1.21*lift,4.95+.85*lift,.24+.43*lift)
    shell.rotation.set(-.33,.1,.12*sin(clock*1.6))
   }
-  pup.position.set(-.92,5.03+.09*sin(clock*2),.78)
+  pup.position.set(-.92+.88*lift,5.03+.09*sin(clock*2)+.71*lift,.78+.27*lift)
   tail.rotation.set(.1*cos(clock*1.26),.08*sin(clock*1.35),-.075*cos(clock*1.66))
   feet.forEach((foot,i)=>{
    const kick=sin(clock*2.7+i*2.3)
    foot.rotation.set(0,(i?1:-1)*.21,(i?.18:-.29)+.12*kick+.14*max(0,sin(clock*.97))**8*kick)
   })
-  pup.rotation.z=.07+.045*sin(clock*2.4)
+  pup.rotation.z=.07+.045*sin(clock*2.4)+.17*lift
   head.rotation.set(.11*sin(clock*1.68),.39*sin(clock*.91),.14*cos(clock*1.72))
   const blink=1-.91*max(0,sin(clock*1.64))**122
   for(const index of [2,3,6,7]){

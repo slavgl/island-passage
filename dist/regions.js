@@ -778,28 +778,28 @@ function eagleStroke(seconds,effort,wrist){
  wrist.value=.055-effort*(.18*cos(phase)+.09*sin(phase))
  return .025+effort*(.36*sin(phase)+.044*sin(2*phase))
 }
-function eagleBody(yard){
+function eagleBody(yard,breast){
  // Sections run from the bill towards the tail. The hook curls back under
  // the upper mandible, separate from the shorter lower jaw.
- function loft(rows,tint){
+ function loft(rows,tint,target=yard){
   let last
   for(const [z,y,w,h,color] of rows){
    const ring=Array.from({length:24},(_,i)=>{
     const a=i*PI/12
     return [w*cos(a),y+h*sin(a),z]
    })
-   if(last)yard.bridge(last,ring,color??tint)
-   else yard.cap(ring,tint)
+   if(last)target.bridge(last,ring,color??tint)
+   else target.cap(ring,tint)
    last=ring
   }
-  yard.cap(last,tint)
+  target.cap(last,tint)
  }
  loft([[-5.36,.63,.48,.57],[-5.17,.68,.83,.79],[-4.84,.71,1.04,.97],
   [-4.4,.72,1.13,1.06],[-3.76,.68,1.21,1.11],[-3.2,.54,1.23,1.14],
   [-2.4,.37,1.27,1.21],[-1.8,.26,1.39,1.28]],0xfffbed)
  loft([[-2.52,.32,1.21,1.14],[-1.93,.22,1.46,1.28],[-1.2,.12,1.6,1.45],
   [-.32,.08,1.66,1.49],[.65,.05,1.59,1.37],[1.6,.07,1.37,1.12],
-  [2.7,.12,1.04,.73],[4,.23,.32,.28]],0x473427)
+  [2.7,.12,1.04,.73],[4,.23,.32,.28]],0x473427,breast)
  loft([[-6.17,.32,.14,.05],[-5.88,.32,.39,.19],[-5.24,.31,.54,.25],[-4.91,.32,.62,.35]],0xd18c23)
  loft([[-6.29,-.04,.017,.018],[-6.44,.19,.11,.2],[-6.46,.42,.17,.21],
   [-6.36,.6,.25,.23],[-6.13,.77,.35,.32],[-5.74,.83,.5,.41],
@@ -843,11 +843,12 @@ function seabird(eagle){
   const m=yard.mesh()
   m.material.transparent=true
   if(parent!==body)windMotion(m.material,"feather",wrist)
-  parent.add(m);materials.push(m.material)
+  parent.add(m);materials.push(m.material);return m
  }
  const torso=shipyard()
  let last
- if(eagle)eagleBody(torso)
+ const headYard=eagle?shipyard():null,tailYard=eagle?shipyard():torso
+ if(eagle)eagleBody(headYard,torso)
  else for(let [z,y,w,h,c] of [[-5.27,.56,.13,.18,white],[-5.17,.6,.55,.51,white],[-4.99,.68,.85,.81,white],
  [-4.65,.73,1.06,1.02,white],[-4.28,.74,1.155,1.14,white],[-3.95,.7,1.21,1.17,white],[-3.54,.56,1.19,1.12,white],[-2.9,.32,1.19,1.12,white],
  [-1.6,.1,1.54,1.37,coat],[.2,0,1.6,1.47,coat],[2.5,.02,1.05,.79,coat],[4,.24,.34,.24,coat]]){
@@ -901,7 +902,7 @@ function seabird(eagle){
     -2.65+6*f,.79,j%2?0x2b2421:0x342a26)
    else vane(yard,11,1,-1.4+f*2,17.4-f*3,-.24,2.45+.96*f,.67,black)
   }
-  for(let j=0;j<5;j++)vane(torso,.15,.12,1.6,j*.62,eagle?.36-.085*j:.12,7-j*j*.061,.58,j%2?white:0xeae8de)
+  for(let j=0;j<5;j++)vane(tailYard,.15,.12,1.6,j*.62,eagle?.36-.085*j:.12,7-j*j*.061,.58,j%2?white:0xeae8de)
   if(!eagle){
    // Light trailing edges and small white mirrors on dark outer primaries.
    for(let j=0;j<10;j++){
@@ -918,7 +919,24 @@ function seabird(eagle){
  if(!eagle)gullBill(torso,(u,y,z)=>[z,.74+y,-4.12-.91*u])
  mount(body,torso)
  body.scale.setScalar(eagle?1.65:.85);S.add(body)
- return {body,wings,eagle,materials,wrist}
+ const bird={body,wings,eagle,materials,wrist}
+ if(eagle){
+  const head=bird.raptorHead=mount(body,headYard),tail=mount(body,tailYard)
+  const neck=new V(0,.37,-2.35),rump=new V(0,.12,1.6),offset=new V()
+  function pivot(mesh,at){
+   mesh.position.copy(at).sub(offset.copy(at).applyQuaternion(mesh.quaternion))
+  }
+  bird.scan=(clock,i,dive)=>{
+   const a=clock*(.91+.09*cos(i))+i*3.1
+   const aim=smooth(-.54,.54,sin(a))-.5
+   head.rotation.set(-.17-.26*dive+.09*sin(a*1.7),.73*aim*(1-dive),-.56*body.rotation.z,'YXZ')
+   pivot(head,neck)
+   const trim=max(0,cos(1.67*a))**5
+   tail.rotation.set(.09*sin(a*1.4)-.17*dive,.24*aim*trim,.17*sin(a)*trim)
+   pivot(tail,rump)
+  }
+ }
+ return bird
 }
 
 // A single, continuous body with surface markings that follow the skin.
@@ -930,6 +948,7 @@ function flexSkin(body,material){
  body.userData.rakeSeed??=Math.random()
  const mirrorLine=body.userData.mirrorLine??={value:-1e5}
  body.userData.curl??=new T.Vector2()
+ const gesture=body.userData.gesture??=new T.Vector4(0,0,0,0)
  const finish=material.onBeforeCompile,key=material.customProgramCacheKey()
  material.customProgramCacheKey=()=>key+'-spine'
  material.onBeforeCompile=shader=>{
@@ -961,9 +980,10 @@ function flexSkin(body,material){
    #include <opaque_fragment>
   `)
   shader.uniforms.spine={value:flex}
+  shader.uniforms.finPose={value:gesture}
   shader.uniforms.flukeShape={value:body.userData.curl}
   shader.vertexShader=`
-   uniform vec3 spine;uniform vec2 flukeShape;
+   uniform vec3 spine;uniform vec2 flukeShape;uniform vec4 finPose;
    mat2 bend(float angle){
     float c=cos(angle),s=sin(angle);
     return mat2(c,s,-s,c);
@@ -973,11 +993,18 @@ function flexSkin(body,material){
    vec3 angles=spine*smoothstep(vec3(-5.,2.,12.),vec3(2.,10.,16.),vec3(position.z));
    float tip=smoothstep(13.3,16.,position.z)*smoothstep(.55,8.6,abs(position.x));
    float sweep=tip*(sign(position.x)*flukeShape.x+flukeShape.y);
-   objectNormal.xy=bend(sweep*1.7)*objectNormal.xy;
+   float dorsal=finPose.x*smoothstep(4.5,11.,position.y);
+   float paddle=(position.x<0.?finPose.y:finPose.z)*smoothstep(4.3,7.,abs(position.x))*(1.-smoothstep(0.,4.,position.z));
+   mat2 trim=bend(dorsal+paddle);
+   objectNormal.xy=bend(sweep*1.7)*trim*objectNormal.xy;
    objectNormal.yz=bend(angles.x+angles.y+angles.z)*objectNormal.yz;
   `).replace('#include <begin_vertex>',`
    #include <begin_vertex>
    vec2 stock=vec2(.12,14.),back=vec2(.08,6.),chest=vec2(0.,-1.);
+   vec2 hinge=vec2(sign(position.x)*4.3,-1.6);
+   if(position.y>4.5)hinge=vec2(0.,4.5);
+   transformed.xy=hinge+trim*(transformed.xy-hinge);
+   transformed.y+=finPose.w*smoothstep(.2,3.,position.y)*(1.-smoothstep(1.,8.,abs(position.z+5.)));
    transformed.xy=bend(sweep)*transformed.xy;
    transformed.yz=stock+bend(angles.z)*(transformed.yz-stock);
    transformed.yz=back+bend(angles.y)*(transformed.yz-back);

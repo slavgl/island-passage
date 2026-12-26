@@ -106,15 +106,16 @@ function buildHeron(actor){
  head.add(fish);fish.position.set(0,-.21,3.34)
  actor.animate=(clock=t)=>{
   const f=clock%13
-  const dip=smooth(3.13,3.56,f)*(1-smooth(3.59,4.23,f))
+  const coil=smooth(.4,2.94,f)*(1-smooth(3.24,3.51,f))+.56*smooth(7,9,f)*(1-smooth(10,12.9,f))
+  const dip=smooth(3.24,3.52,f)*(1-smooth(3.59,4.23,f))
   const swallow=smooth(5.4,5.74,f)*(1-smooth(5.95,6.45,f))
   chest.rotation.y=1.08+.21*sin(clock*.74)
   chest.rotation.x=.09+.31*dip
   spine.v1.set(0,3.05-3*dip,4.37)
-  spine.v2.set(0,3.68-4.15*dip,-1.73+5.33*dip)
-  spine.v3.set(0,5.07+.23*sin(1.58*clock)-7.34*dip+.61*swallow,2.18+2.57*dip)
-  head.position.copy(spine.v3);head.rotation.x=.18+.67*dip-.88*swallow
-  head.rotation.y=.22*sin(1.53*clock)*(1-dip)
+  spine.v2.set(0,3.68-4.15*dip-.32*coil,-1.73-.42*coil+5.33*dip)
+  spine.v3.set(0,5.07-.85*coil+.23*sin(1.58*clock)-7.34*dip+.61*swallow,2.18-1.13*coil+2.57*dip)
+  head.position.copy(spine.v3);head.rotation.x=.18+.32*coil+.67*dip-.88*swallow
+  head.rotation.y=.22*sin(1.53*clock)*(1-dip)*(1-.9*coil)
   fish.visible=f>3.56&&f<5.89
   fish.rotation.z=.37*sin(f*23);fish.position.z=3.34-2.3*swallow
   fish.scale.setScalar(1-smooth(5.66,5.89,f))
@@ -133,13 +134,14 @@ function buildSwimmingSeal(actor){
  const head=new T.Group()
  actor.body.add(head)
  const whiskers=shipyard()
- const eyes=[],face=figure((add,count)=>{
+ const eyes=[],nose=[],face=figure((add,count)=>{
   add(0,-2.68,-1,2.51,3.24,2.78,0x504a46)
   add(0,0,0,2.3,2.14,2.56,0x776b60)
   add(0,-1.23,2.11,1.38,.68,1.05,0xb7aba0)
   for(const s of [-1,1]){
    add(s*.65,-.61,2.22,.96,.74,1,0xc8bca8)
    add(s*.27,-.16,3,.39,.31,.38,0x302d2a,s*.26)
+   nose.push(count())
    add(s*.25,-.1,3.33,.097,.15,.07,0x111419,s*.43)
    eyes.push(count())
    add(s*1.27,.33,1.95,.52,.474,.41,0x47362a)
@@ -173,7 +175,8 @@ function buildSwimmingSeal(actor){
   `)
  }
  face.material=pelt
- head.add(face,whiskers.mesh())
+ const whisk=whiskers.mesh()
+ head.add(face,whisk)
  const original=face.instanceMatrix.array.slice(),blinkPose=new T.Matrix4()
  actor.animate=(clock=t)=>{
   const f=clock%12,peek=smooth(.3,2.4,f)*(1-smooth(8.2,10.3,f))
@@ -185,10 +188,18 @@ function buildSwimmingSeal(actor){
    blinkPose.elements[13]=.34+(blinkPose.elements[13]-.34)*blink
    face.setMatrixAt(j,blinkPose)
   }
+  const inhale=peek*max(0,sin(2.36*clock))**4
+  whisk.rotation.x=.034*peek*sin(clock*22)*max(0,cos(clock*2.36))**6
+  for(const i of nose){
+   blinkPose.fromArray(original,i*16)
+   blinkPose.elements[0]*=.7+.72*inhale
+   blinkPose.elements[5]*=.85+.25*inhale
+   face.setMatrixAt(i,blinkPose)
+  }
   face.instanceMatrix.needsUpdate=true
   head.position.y=.11+1.87*peek+.23*sin(2.51*clock)
   head.rotation.set(-.11-.16*peek+.064*cos(1.93*clock),
-   angleDiff(Math.atan2(x-p.x,z-p.z)-actor.body.rotation.y)+.28*sin(.91*clock),
+   angleDiff(Math.atan2(x-p.x,z-p.z)-actor.body.rotation.y)+.71*(smooth(-.84,.84,sin(.74*clock))-.5),
    .27*sin(1.72*clock)*peek,'YXZ')
  }
 }
