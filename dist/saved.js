@@ -542,7 +542,7 @@ const voyageShelf=(()=>{
    put(put(totals,'b',value),'small',name)
   }
  }
- const emptyLog='Your first voyage will appear here once you move the throttle.'
+ const emptyLog='Your first voyage will appear here.'
  button.onclick=async()=>{
   const token=++loading
   totals.replaceChildren();rows.replaceChildren();info.textContent='Loading voyages…';showMenu(list)

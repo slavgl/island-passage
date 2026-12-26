@@ -9627,7 +9627,7 @@ const photoGroup=a=>pod.includes(a)?'pod':a.racer>=0?'regatta':a
 function photoTag(){
  const tag=document.createElement('button')
  tag.type='button';tag.className='lookout';tag.hidden=true
- tag.innerHTML='<span class="photoBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 6.8h3.1L8.6 4h6.8l1.7 2.8h3.1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3.8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4.1"/><circle cx="18.9" cy="10" r=".85" fill="currentColor" stroke="none"/></svg><span></span></span>'
+ tag.innerHTML='<span class="photoBadge"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cameraMark"/></svg><span></span></span>'
  tag.badge=tag.firstElementChild
  tag.caption=tag.badge.lastElementChild
  orbitThrough(tag)
@@ -11261,6 +11261,10 @@ function revealHarbour(){
  }
  $('loadingHarbour').remove()
  harbourLoading=false
+ if(opening&&!lessons.has('welcome')){
+  $('welcomeGuide').showModal()
+  completeLesson('welcome')
+ }
  if(R)setTimeout(prepareViewfinder,0)
 }
 // Three uses different program keys for the canvas and offscreen passes.
@@ -13736,6 +13740,7 @@ for(let button of document.querySelectorAll('.scenes button')){
  let shade=g.createLinearGradient(0,130,0,235)
  shade.addColorStop(0,'#071f3100');shade.addColorStop(1,'#05212ffd');g.fillStyle=shade;g.fillRect(0,130,w,105)
 }
+$('welcomeLink').onclick=()=>$('welcomeGuide').showModal()
 $('newGame').onclick=()=>showMenu(routeScreen)
 // Browsers that block autoplay resume the same context on the first gesture.
 if(opening)unlockSound()

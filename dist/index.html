@@ -633,6 +633,49 @@ main:not(.harbour) :is(#welcomeActions,#byline){display:none}
 @media(max-height:520px) and (max-width:479px){
  #welcomeActions button{padding:8px 4px;margin-top:6px;font-size:18px}
 }
+#welcomeActions #welcomeLink{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;margin:3px auto 0;min-height:42px;width:auto;background:transparent;padding:0 12px;border:none;box-shadow:none;font:16px Georgia;color:#f6ebce;text-shadow:0 1px 4px #001722}
+#welcomeLink:hover{text-decoration:underline;text-underline-offset:4px}
+#welcomeActions{bottom:calc(max(7%,37px) + env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:no-preference){main.harbour>:is(header,#welcomeActions,#byline){transition:opacity .22s ease}}
+body:has(#welcomeGuide[open]) main.harbour>*{opacity:0}
+#welcomeGuide{--gutter:clamp(18px,6vw,28px);width:min(434px,94vw);border:1px solid #d1c295;border-radius:5px;background:linear-gradient(170deg,#072c39 38%,#103d46 100%);outline:1px solid #e5ce8d59;outline-offset:-6px;text-align:center;padding:0 var(--gutter) 22px}
+#welcomeGuide::backdrop{background:#02192373}
+.guideHarbour{height:clamp(116px,22dvh,201px);margin:0 calc(-1 * var(--gutter)) -10px;background:linear-gradient(transparent 58%,#072c39 99%),url("sunset-crossing.jpg") center 48%/cover}
+#closeGuide{position:absolute;right:10px;top:10px;width:36px;height:36px;padding:0;font:22px system-ui;color:#fff3d8;border-radius:50%;background:#062934cd;border:1px solid #fff2d37d}
+#welcomeGuide small{display:flex;justify-content:center;gap:12px;align-items:center;font:700 10px system-ui;letter-spacing:3px;color:#9ed7cf}
+#welcomeGuide small:before,#welcomeGuide small:after{content:"";width:38px;height:1px;background:#91c7bd80}
+#welcomeGuide h2{outline:none;font:normal clamp(28px,8vw,37px) Georgia;margin:5px 0 8px}
+#welcomeGuide p,#welcomeGuide li{font:14px/1.36 system-ui;color:#cae1de;text-wrap:pretty;margin:0}
+#welcomeGuide p{text-wrap:balance;color:#e1eee7}
+#welcomeGuide ul{display:grid;gap:clamp(10px,1.8dvh,16px);list-style:none;margin:16px 0 20px;padding:16px 0 0;border-top:1px solid #a6c8bd55}
+#welcomeGuide li{display:flex;align-items:start;gap:15px;text-align:left}
+#welcomeGuide li svg{width:30px;flex:none;margin-top:3px;color:#ffde9d}
+#welcomeGuide li:nth-child(3) svg{width:34px;margin:1px -2px 0}
+#welcomeGuide strong{display:block;color:#fff1cd;font:700 18px Georgia;margin-bottom:2px}
+#guideDone{background:#ffdf9f;color:#113e45;border:1px solid #fff0c6;border-radius:4px;width:100%;padding:12px;font:bold 20px Georgia}
+@media(max-height:760px),(max-width:355px){
+ #welcomeGuide{--gutter:18px;padding-bottom:15px}
+ .guideHarbour{height:clamp(74px,calc(100dvh - 505px),155px)}
+ #welcomeGuide li,#welcomeGuide p{font-size:13px;line-height:1.27}
+ #welcomeGuide li{gap:10px}
+ #welcomeGuide strong{font-size:16px}
+ #welcomeGuide ul{gap:10px;margin:12px 0;padding-top:12px}
+ #guideDone{padding:9px}
+}
+@media(max-height:610px){
+ #welcomeGuide small{display:none}
+ #welcomeGuide ul{gap:8px;margin:9px 0;padding-top:9px}
+}
+@media(max-height:520px) and (min-width:480px){
+ #welcomeGuide{width:min(95vw,780px)}
+ #welcomeGuide ul{grid-template-columns:1fr 1fr;gap:10px 20px}
+ #welcomeGuide h2{font-size:25px;margin:2px 0 5px}
+ .guideHarbour{display:none}
+ #welcomeGuide{padding-top:15px}
+ #closeGuide{top:5px;right:6px;background:none;border:0}
+ #guideDone{width:min(100%,280px)}
+ #welcomeActions #welcomeLink{margin:0;min-height:34px}
+}
 #departures .scenes button span{display:block;text-align:center;line-height:1.16}
 #departures .topline{position:absolute;right:12px;top:12px}
 #departures h2{padding-right:28px;font-size:clamp(20px,6.3vw,29px)}
@@ -924,6 +967,8 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 </svg>
 <span>Loading the harbour<i aria-hidden="true">.</i><i aria-hidden="true">.</i><i aria-hidden="true">.</i></span></div>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+ <g id="cameraMark" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linejoin="round"><path d="M3.8 6.8h3.1L8.6 4h6.8l1.7 2.8h3.1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3.8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4.1"/><circle cx="18.9" cy="10" r=".85" fill="currentColor" stroke="none"/></g>
+ <g id="logMark" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></g>
  <g id="discoveryDial" fill="none" stroke="currentColor" stroke-width="1.35">
   <circle cx="16" cy="16" r="12"/>
   <path d="m7.5 7.5 2 2m13 13 2 2m0-17-2 2m-13 13-2 2"/>
@@ -936,7 +981,8 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
  </g>
 </defs></svg>
 <canvas id=sea></canvas><main class=harbour><div id=welcomeActions>
-<button id=newGame>New Voyage</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></svg>Travel Log</button><button id=collectButton aria-haspopup=dialog><svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32"><use href="#discoveryDial"/><g class="dialNeedle"><use href="#discoveryRose"/></g></svg>My Discoveries</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
+<button id=newGame>New Voyage</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><use href="#logMark"/></svg>Travel Log</button><button id=collectButton aria-haspopup=dialog><svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32"><use href="#discoveryDial"/><g class="dialNeedle"><use href="#discoveryRose"/></g></svg>My Discoveries</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button>
+<button id=welcomeLink aria-haspopup=dialog aria-controls=welcomeGuide><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><path d="M12 10v7M12 6.5v2"/></svg>Welcome Aboard</button></div>
 <p id=byline>Built with <svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px" role="img" aria-label="love"><path fill="#ff454f" d="M12 22C10 20.2 1 14.4 1 8A5.9 5.9 0 0 1 12 5A5.9 5.9 0 0 1 23 8C23 14.4 14 20.2 12 22Z"/></svg> by Slavik Permyakov</p><div id=targetPointer hidden aria-hidden="true">
 <svg viewBox="0 0 44 54" width="100%" height="100%">
  <path class="markerPin" d="M22 52 14 41a20 20 0 1 1 16 0Z" fill="#092e42" stroke="#f7dc9e" stroke-width="2"/>
@@ -951,11 +997,13 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
  <path d="M4 4l7 8-7 8" stroke="#ffe5ab" stroke-width="3"/>
 </svg></div><header>
 <svg viewBox="0 0 72 72" aria-hidden="true" fill="currentColor">
+ <g id="ferryMark" fill="currentColor">
  <path d="M5 34a31 31 0 0 1 62 0" fill="none" stroke="currentColor" stroke-width="2"/>
  <path d="M35 9h2v10h-2zm2 1 11 3-11 2zM19 24l5-5h24l5 5zM22 26h28l-2 8-12-3-12 3z"/>
  <path d="M14 35h8v3l-8 2zm36 0h8v5l-8-2zM10 43l25-8v21L17 52zm52 0-25-8v21l18-4z"/>
  <path d="M26 28h4m4 0h4m4 0h4" stroke="#123747" stroke-width="2"/>
  <path d="M3 58q8-5 17-1t16 0 16 0 17-1M12 64q5-2 11 0t13 0 13 0 11 0" fill="none" stroke="#93d1cb" stroke-width="2.8" stroke-linecap="round"/>
+ </g>
 </svg>
 <div><h1>Island Passage</h1><small>Southern Gulf Islands</small></div></header>
 <div id=voyage><div><small id=destination>FULFORD HARBOUR</small><div id=phase></div><div id=schedule title="Scored time / target"></div><div hidden id=impactWarning role="status"><svg aria-hidden="true" viewBox="0 0 20 18"><path fill="currentColor" d="M8.5 1.6a1.7 1.7 0 0 1 3 0L19 15a1.6 1.6 0 0 1-1.5 2.4h-15A1.6 1.6 0 0 1 1 15Z"/><path stroke="#30251b" stroke-width="2" stroke-linecap="round" d="M10 6v4m0 3.5v.1"/></svg><span></span></div></div></div>
@@ -1093,6 +1141,22 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <div id=cardChoices><p id=chooseImage>Choose a photograph</p><div id=cardPhoto role=group aria-labelledby=chooseImage></div></div>
 <div id=cardActions><a id=saveCard download="Island-Passage.jpg">Save postcard</a><button id=shareCard hidden>Share</button></div>
 <p id=cardStatus role=status></p>
+</dialog>
+<dialog id=welcomeGuide aria-labelledby=welcomeTitle aria-describedby=welcomeIntro>
+<form method=dialog>
+<button id=closeGuide aria-label="Close welcome guide">×</button>
+<div class=guideHarbour aria-hidden=true></div>
+<small>ISLAND PASSAGE</small>
+<h2 id=welcomeTitle tabindex="-1" autofocus>Welcome Aboard</h2>
+<p id=welcomeIntro>Take the helm and explore British Columbia’s Southern Gulf Islands.</p>
+<ul>
+<li><svg viewBox="0 0 72 72" aria-hidden="true"><use href="#ferryMark"/></svg><div><strong>New Voyage</strong>Sail between terminals or choose Roam Around to explore at your own pace.</div></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cameraMark"/></svg><div><strong>Capture the moment</strong>Tap a camera icon to photograph wildlife, vessels and hidden landmarks.</div></li>
+<li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg><div><strong>My Discoveries</strong>Open the compass to see your collection and find clues for photo challenges.</div></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logMark"/></svg><div><strong>Travel Log</strong>Revisit your photos, watch voyage highlights and make postcards.</div></li>
+</ul>
+<button id=guideDone>Let’s explore</button>
+</form>
 </dialog>
 <dialog id=settingsMenu aria-labelledby=settingsTitle>
 <div class=topline><h2 id=settingsTitle>Settings</h2><button id=closeSettings aria-label="Close settings">×</button></div>

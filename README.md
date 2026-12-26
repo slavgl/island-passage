@@ -26,6 +26,8 @@ Choose your departure on the map, then select a connected terminal or **Roam Aro
 
 On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
 
+The **Welcome Aboard** guide opens when the harbour is ready on your first visit. Reopen it below Settings on the welcome screen. Clearing all data restores the guide on the next launch.
+
 Settings is available on the welcome screen and while sailing. Set **Difficulty** in welcome-screen Settings only. It defaults to Standard and is saved in this browser for future voyages and replays. **Control Tips** starts on and controls the orbit, steering and throttle prompts. First-time tips explain wildlife photography, saving discoveries and the dashed stopping line. This browser remembers your choice. Optional encounters use the balanced pace for all players.
 
 Settings shows **Local preview** in the checkout. Pages numbers releases by Vancouver calendar day. The first release on a new publishing day advances the number and starts at **a**. Further releases that day advance the letter, for example **v1.06a**, **v1.06b**. Days without releases are skipped. Packaging reserves each version with a dated Git tag so a failed deployment cannot reuse a script cache key. Report the verified live version after each production push.
