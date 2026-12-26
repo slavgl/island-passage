@@ -10,7 +10,7 @@ Open the game in Chrome and choose **Settings → Install Island Passage** when 
 
 The game checks for the latest published version on each online launch. Close and reopen the app to pick up a release without interrupting a voyage. After the first online load finishes caching, the game can also launch offline while the browser retains its data. Updates replace only the game cache. Saved voyages and photos remain in IndexedDB.
 
-Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
+Choose **Roam Around** to explore from any terminal without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
 Open **My Discoveries** on the welcome screen or use the compass icon under the minimap during a voyage to see every photo slot. Toggle **Challenge** for special moments or **To Be Discovered** for missing discoveries. Use both to find missing moments. The first qualifying photo for each discovery fills its slot across voyages in this browser, including unfinished trips. Repeat shots stay in their journals. New discoveries save automatically. **Add to My Discoveries** returns you to sailing, where a three-second announcement highlights one new discovery per photo. Secret moments take priority, followed by other moments and then regular sightings. All unlocks count. You can also open discoveries from the Captain’s Report. The collection indexes existing photos without making extra copies. Older photos of a distressed sailboat were labelled simply as a sailboat, so only new captures can unlock that event.
 
@@ -22,11 +22,11 @@ The film opens with a brief harbour title before the camera moves. It can featur
 
 Older completed voyages with enough track data offer **Voyage Highlights** using the saved track and final scene. This cannot recover the original wildlife, traffic or scene changes. Docking practice and voyages under four seconds skip the reel.
 
-Choose a port and tap the arrows between **From** and **To** to reverse a scheduled sailing. Roam Around departs from Swartz Bay.
+Choose your departure on the map, then select a connected terminal or **Roam Around**. The arrows between **From** and **To** reverse a scheduled sailing.
 
 On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
 
-Settings is available on the welcome screen and while sailing. **Control Tips** starts on and toggles the orbit and throttle prompts. This browser remembers your choice. Optional encounters use the balanced pace for all players.
+Settings is available on the welcome screen and while sailing. Set **Difficulty** in welcome-screen Settings only. It defaults to Standard and is saved in this browser for future voyages and replays. **Control Tips** starts on and toggles the orbit and throttle prompts. This browser remembers your choice. Optional encounters use the balanced pace for all players.
 
 Settings shows **Local preview** in the checkout. Pages numbers releases by Vancouver calendar day. The first release on a new publishing day advances the number and starts at **a**. Further releases that day advance the letter, for example **v1.06a**, **v1.06b**. Days without releases are skipped. Packaging reserves each version with a dated Git tag so a failed deployment cannot reuse a script cache key. Report the verified live version after each production push.
 
@@ -70,7 +70,7 @@ Use Left and Right to steer, Up and Down to adjust throttle, and Space to select
 
 ## Sailings
 
-Tap New Voyage at Swartz Bay. Select a destination, scene and difficulty on the departure board, then tap Start the Journey. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear under the minimap and choose New Voyage to reopen the sailing selector. Close it to resume the current voyage, or select Start the Journey to begin a new one.
+Tap New Voyage at Swartz Bay. Select your sailing and scene, then tap Start the Voyage. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear under the minimap and choose New Voyage to reopen the sailing selector. Close it to resume the current voyage, or select Start the Voyage to begin a new one.
 
 | Destination | Crossing | Simulated distance |
 | --- | --- | ---: |
@@ -106,7 +106,7 @@ The terminals, berth positions, steering cues, limits and docking tolerances are
 
 Open **Travel Log** on the welcome screen and select a voyage to open a journal, make a postcard or replay a route. The **Clear all data** link above the list asks for confirmation before removing local voyages, photos, discoveries and encounter preferences. The game keeps all voyages, photos and route tracks in this browser’s IndexedDB while storage permits. Saves are local to the site and device. Clearing site data, private browsing or storage eviction can remove them. Download favourite photos for a permanent copy.
 
-Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction, scene and difficulty. The journal can make a postcard from the original sailing.
+Progress saves at first power, roughly every ten seconds under way, at checkpoints, after taking photos and when the page goes into the background. **Replay** starts fresh with the original route, direction and scene at your current difficulty. The journal can make a postcard from the original sailing.
 
 The voyage card warns of predicted contact within ten seconds. It shows the first hazard and the estimated time remaining, with an urgent warning at five seconds. The estimate assumes the current rudder, throttle, speed limit and drift continue. Other boats may yield and wildlife may dive or change course.
 

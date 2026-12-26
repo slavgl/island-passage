@@ -89,9 +89,10 @@ const voyageShelf=(()=>{
    passageHistory.clear()
    recent=[]
    controlTips=true;syncTipsButton()
+   setGlobalDifficulty('standard')
    // Other projects on the same GitHub Pages origin share localStorage.
    for(const key of Object.keys(localStorage)){
-    if(key===tipsKey||key==='island-passage.sightings'||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
+    if(key===difficultyKey||key===tipsKey||key==='island-passage.sightings'||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
    }
    promptClear.close()
    info.textContent='All data cleared.'
@@ -235,7 +236,7 @@ const voyageShelf=(()=>{
   const weather=document.querySelector('#departures [data-scene="'+sceneKey+'"]').textContent.trim()
   const {elapsed,metres,practice,docking,sightings,departure}=l
   const record={id,time,state,mission,origin,destination,weather,departure,scene:sceneKey,level:activeLevel,
-   label:mission?origin+' → '+destination:destination,route:sailing.name,inbound,
+   label:mission?origin+' → '+destination:destination+' · '+origin,route:sailing.name,inbound,
    date:new Date(time).toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}),
    report:l.report,rescues:l.helped,path:[...l.path,[x,z]],elapsed,metres,practice,docking,sightings,photoCount:l.photos.length}
   // Save the final ferry portrait after the current physics step has finished.
@@ -339,7 +340,9 @@ const voyageShelf=(()=>{
    ],{duration:reduced?220:1500,easing:'cubic-bezier(.35,0,.4,1)'})
    exit.onfinish=()=>{
     popup.hidden=true
-    if(!reduced&&id===logbook.saveId&&controlsLive()){
+    if(id!==logbook.saveId||!controlsLive()||document.hidden)return
+    if(!muted&&audio?.state==='running')sound?.discoveryChime(true)
+    if(!reduced){
      // The dial stays fixed as the needle swings and settles back north.
      discoveries.querySelector('.dialNeedle').animate(
       [0,-55,14,-5,0].map(deg=>({transform:'rotate('+deg+'deg)',easing:'ease-in-out'})),
@@ -520,8 +523,7 @@ const voyageShelf=(()=>{
   const trip=choices.find(item=>item.name===book.route)
   if(!trip)return
   $('journal').close();list.close()
-  pendingInbound=book.inbound;selectDestination(trip)
-  document.querySelector('input[name=difficulty][value="'+book.level+'"]').checked=true
+  pendingInbound=book.inbound;selectDestination(trip,book.origin)
   selectSceneTile(routeScreen,book.departure)
   showTimetable();chooseTrip(trip)
   transitionAge=transitionSeconds;changeWeather(0)

@@ -3823,7 +3823,11 @@ function chooseTrip(trip){
  applyDifficulty()
  sailing=trip;mission=trip!==roam
  inbound=mission&&pendingInbound
- route=inbound?trip.points.slice().reverse():trip.points
+ if(mission)route=inbound?trip.points.slice().reverse():trip.points
+ else{
+  roamOrigin=fromIndex??0
+  route=roamOrigin?sailings[roamOrigin-1].points.slice(-2).reverse():[swartz,channel]
+ }
  goal=mission?route.length-1:Infinity
  $('finishRoam').hidden=mission
  if(mission)arrival=course(route[goal-1],route[goal])
@@ -3840,21 +3844,22 @@ function chooseTrip(trip){
 }
 function showMenu(menu){
  if(menu===routeScreen){
-  pendingInbound=inbound;selectDestination(sailing)
+  fromIndex=toIndex=null
   if(!opening){
    selectSceneTile(routeScreen,sceneKey)
-   document.querySelector('input[name=difficulty][value='+activeLevel+']').checked=true
-   showTimetable()
   }
  }
  releaseControls();menu.showModal();syncSound()
+ if(menu===routeScreen)showTimetable()
 }
 for(let menu of [routeScreen,settingsScreen,$('journal')])menu.onclose=()=>{releaseControls();syncSound()}
 $('welcomeSettings').onclick=()=>{
+ $('difficulty').hidden=$('difficulty').disabled=false
  $('voyageActions').hidden=true
  showMenu(settingsScreen)
 }
 $('settings').onclick=()=>{
+ $('difficulty').hidden=$('difficulty').disabled=true
  $('voyageActions').hidden=false
  if(shutterBusy||failed||secured||!$('panel').hidden)return
  showMenu(settingsScreen)
@@ -3871,8 +3876,10 @@ $('backTrip').onclick=()=>routeScreen.close()
 const roam={name:'Roam Around',points:[swartz],fast:true}
 const choices=[...sailings,roam]
 let selectedTrip=sailing,inbound=false,pendingInbound=false
-const originName=()=>inbound?sailing.name:'Swartz Bay'
+let roamOrigin=0
+const originName=()=>!mission?ports[roamOrigin].name:inbound?sailing.name:'Swartz Bay'
 const destinationName=()=>inbound?'Swartz Bay':sailing.name
+/* Original list selector, retained with its HTML in index.html.
 function updatePorts(){
  const free=selectedTrip===roam
  $('direction').classList.toggle('roaming',free)
@@ -3913,9 +3920,6 @@ for(let trip of choices){
  $('options').append(row)
 }
 selectDestination(sailing)
-function selectedLevel(){
- return document.querySelector('input[name=difficulty]:checked').value
-}
 function showTimetable(){
  let level=selectedLevel()
  $('options').querySelectorAll('button').forEach((button,i)=>{
@@ -3925,8 +3929,120 @@ function showTimetable(){
   stamp.textContent=stamp.hidden?'':'Target '+shortClock(crossingTarget(choices[i].schedule,level))
  })
 }
-$('difficulty').onchange=showTimetable
-showTimetable()
+*/
+function selectedLevel(){
+ return document.querySelector('input[name=difficulty]:checked').value
+}
+// The six terminals share the same projected coordinates as the sailing chart.
+// 0 is Swartz Bay, 1–5 are the other terminals and -1 is free roaming.
+const ports=[{name:'Swartz Bay',point:swartz},...sailings.map(trip=>({name:trip.name,point:trip.points.at(-1)}))]
+const labelSites=[[60,91],[14,60],[75,63],[22,46],[74,36],[48,11]]
+const portView=voyageAtlas.fit([[-17400,-27000],[25600,16000]],900,43000,1)
+let fromIndex=null,toIndex=null,portBase=null
+function selectDestination(trip,origin){
+ selectedTrip=trip
+ if(trip===roam){
+  pendingInbound=false
+  fromIndex=Math.max(0,ports.findIndex(port=>port.name===origin))
+  toIndex=-1
+ }else{
+  const index=sailings.indexOf(trip)+1
+  fromIndex=pendingInbound?index:0
+  toIndex=pendingInbound?0:index
+ }
+}
+function pickPort(i){
+ if(fromIndex===null||fromIndex===i){
+  fromIndex=fromIndex===i?null:i
+  toIndex=null
+ }else if(!fromIndex||!i||i===-1)toIndex=i
+ showTimetable()
+}
+const portButtons=ports.map(({name},i)=>{
+ const button=document.createElement('button')
+ button.style.left=labelSites[i][0]+'%';button.style.top=labelSites[i][1]+'%'
+ button.append(document.createElement('span'))
+ button.firstChild.textContent=name
+ button.onclick=()=>pickPort(i)
+ $('portMap').append(button)
+ return button
+})
+$('portChart').onclick=e=>{
+ const r=e.currentTarget.getBoundingClientRect()
+ const u=(e.clientX-r.left)*900/r.width,v=(e.clientY-r.top)*900/r.height
+ const distances=ports.map(({point})=>{const [a,b]=portView.xy(point);return Math.hypot(a-u,b-v)})
+ const nearest=Math.min(...distances),i=distances.indexOf(nearest)
+ if(nearest<48&&!portButtons[i].disabled)pickPort(i)
+}
+$('pickFrom').onclick=()=>{fromIndex=toIndex=null;showTimetable()}
+$('pickTo').onclick=()=>{toIndex=null;showTimetable()}
+$('freePort').onclick=()=>pickPort(-1)
+$('swapPorts').onclick=()=>{[fromIndex,toIndex]=[toIndex,fromIndex];showTimetable()}
+$('startJourney').onclick=()=>chooseTrip(selectedTrip)
+function drawPortChart(){
+ if(!portBase){
+  portBase=document.createElement('canvas')
+  portBase.width=portBase.height=900
+  voyageAtlas.base(portBase.getContext('2d'),portView,true)
+ }
+ const g=$('portChart').getContext('2d')
+ g.drawImage(portBase,0,0)
+ if(toIndex!==null&&toIndex!==-1)voyageAtlas.trace(g,portView,selectedTrip.points,'#ffcf70',7)
+ ports.forEach(({point},i)=>{
+  const [u,v]=portView.xy(point),[a,b]=labelSites[i]
+  const active=i===fromIndex||i===toIndex
+  g.globalAlpha=portButtons[i].disabled?.45:1
+  g.beginPath();g.moveTo(u,v);g.lineTo(a*9,b*9)
+  g.strokeStyle='#092c38';g.lineWidth=5;g.stroke()
+  g.strokeStyle=active?'#ffe2a4':'#ddf6eb';g.lineWidth=2.5;g.stroke()
+  voyageAtlas.disk(g,u,v,active?15:12,active?'#ffcf70':'#b7f3e2','#072d3b',5)
+  g.globalAlpha=1
+ })
+}
+function showTimetable(){
+ if(!routeScreen.open)return
+ const first=fromIndex===null,complete=toIndex!==null,free=toIndex===-1
+ $('fromPort').textContent=ports[fromIndex]?.name||'Choose port'
+ $('toPort').textContent=free?roam.name:ports[toIndex]?.name||'Choose port'
+ $('pickFrom').classList.toggle('current',first)
+ $('pickTo').classList.toggle('current',!first&&!complete)
+ $('pickTo').disabled=$('freePort').disabled=first
+ $('freePort').setAttribute('aria-pressed',String(free))
+ $('swapPorts').disabled=!complete||free
+ $('startJourney').disabled=!complete
+ portButtons.forEach((button,i)=>{
+  button.disabled=!!fromIndex&&i!==0&&i!==fromIndex
+  button.setAttribute('aria-pressed',String(i===fromIndex||i===toIndex))
+ })
+ const info=$('portInfo')
+ info.textContent=first?'Select your departure':'Select your arrival'
+ if(complete){
+  pendingInbound=!free&&fromIndex!==0
+  selectedTrip=free?roam:sailings[(fromIndex||toIndex)-1]
+  if(free)info.textContent='Explore freely'
+  else{
+   const {points,schedule,island}=selectedTrip
+   const length=points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)
+   info.textContent=distanceText(length)+' · '+island
+   const target=crossingTarget(schedule,selectedLevel())
+   if(target)info.append(Object.assign(document.createElement('small'),{textContent:'Target '+shortClock(target)}))
+  }
+ }
+ drawPortChart()
+}
+const difficultyKey='island-passage.difficulty'
+function setGlobalDifficulty(level){
+ const options=$('difficulty').querySelectorAll('input')
+ const choice=Array.from(options).find(input=>input.value===level)
+ if(choice)choice.checked=true
+ showTimetable()
+}
+try{setGlobalDifficulty(localStorage.getItem(difficultyKey))}catch{showTimetable()}
+$('difficulty').onchange=()=>{
+ if(!opening)return
+ try{localStorage.setItem(difficultyKey,selectedLevel())}catch{}
+ showTimetable()
+}
 function selectSceneTile(container,key){
  for(const item of container.querySelectorAll('[data-scene]'))item.setAttribute('aria-pressed',String(item.dataset.scene===key))
 }
@@ -3943,7 +4059,7 @@ function applyScene(key){
 }
 for(const btn of document.querySelectorAll('[data-scene]')){
  btn.onclick=()=>{
-  // Restart is a proposal until Start the Journey. Cancelling keeps the current scene.
+  // Restart is a proposal until Start the Voyage. Cancelling keeps the current scene.
   if(routeScreen.open&&!opening)selectSceneTile(routeScreen,btn.dataset.scene)
   else applyScene(btn.dataset.scene)
  }
@@ -4016,7 +4132,7 @@ function reset(approach=false){
  showThrottleTip(!approach)
  arrivalView=null;secured=false;holdTime=0;failed=false;leg=approach?goal:1
  ;[x,z]=route[approach?goal-1:0]
- yaw=approach?arrival:mission?course(route[0],route[1]):departure
+ yaw=approach?arrival:course(route[0],route[1])
  speed=power=turn=0;trail=[];track=[];washCount.value=0;brake=brakeHeld=false;keys={}
  $('loss').hidden=true;$('dockTip').hidden=true;$('lever').classList.remove('ready');$('success').hidden=true
 }
@@ -4387,7 +4503,7 @@ function showJournal(book=logbook){
  const list=$('records')
  list.replaceChildren()
  let n=book.sightings.size
- const label=saved?book.label:(inbound?sailing.name+' → Swartz Bay':sailing.name)
+ const label=saved?book.label:!mission?'Roam Around · '+originName():(inbound?sailing.name+' → Swartz Bay':sailing.name)
  $('logSummary').textContent=label+' · '+(n===1?'1 sighting':n+' sightings')
  $('sightings').open=false
  $('sightingCount').textContent='Sightings · '+n
@@ -10280,7 +10396,7 @@ $('finishRoam').onclick=()=>{
  const l=logbook,scores=$('scores')
  $('stamp').textContent='LOGGED'
  $('success').querySelector('h2').textContent='Roam Around'
- $('success').querySelector('p').textContent='From Swartz Bay · '+clockText(l.elapsed)
+ $('success').querySelector('p').textContent='From '+originName()+' · '+clockText(l.elapsed)
  scores.replaceChildren()
  for(const [name,value] of [['Distance sailed',distanceText(l.metres)],['Sightings',l.sightings.size],['Photos',l.photos.length]]){
   const line=document.createElement('div'),number=document.createElement('b')
@@ -10591,7 +10707,15 @@ function makeSound(ctx){
   mix(radialEngine,.092*fly,150*pitch,pan)
   mix(air,.12*fly,580*pitch,pan)
  }
- function discoveryChime(){
+ function discoveryChime(landed=false){
+  if(landed){
+   // A spring click and a pair of decaying metallic resonances as the compass settles.
+   call(0,0,[.22,.55,.37,.18,.08],.027,[[0,0,1120],[.002,1,920],[.018,.22,590],[.047,0,410]])
+   for(const [hz,volume,tail] of [[1318.5,.047,.84],[2731,.009,.33]]){
+    call(.018,0,[1,.046],volume,[[0,0,hz],[.006,1,hz],[tail*.15,.37,hz],[tail*.54,.065,hz],[tail,0,hz]])
+   }
+   return
+  }
   for(const [delay,hz,volume] of [[0,659.25,.045],[.19,987.77,.036]]){
    call(delay,0,[1,.17,.035],volume,[[0,0,hz],[.014,1,hz],[.12,.42,hz],[.46,.09,hz],[1.08,0,hz]])
   }
@@ -10900,7 +11024,7 @@ function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  voyageEvent('collision',{cause:ship?.kind||reason,seconds:Math.round(logbook.elapsed)})
  if(!swimming&&!muted)sound?.strike(!!ship||reason==='Pier collision',strength)
  $('impact').textContent=ship?({Kayak:'Kayak collision',Log:'Struck a floating log'}[ship.kind]||ship.kind+' collision'):reason
- $('lostRoute').textContent=mission?originName()+' → '+destinationName():'Roam Around · Swartz Bay'
+ $('lostRoute').textContent=mission?originName()+' → '+destinationName():'Roam Around · '+originName()
  $('lostTime').textContent=clockText(logbook.elapsed)
  $('lostSpeed').textContent=abs(speed).toFixed(1)+(swimming?' kn at entry':' kn at impact')
  $('lesson').textContent=swimming||ship?.kind==='Superyacht'?'Give anchored yachts extra room. Watch for swimmers alongside and steer around the whole group.':

@@ -436,7 +436,6 @@ body:has(#journal[open]) :is(#print,#postcard)::backdrop{background:#031c2bbd;ba
 @media(prefers-reduced-motion:reduce){.photoBadge,.photoBadge span{transition:none}}
 .lookout.noPhoto{pointer-events:none}
 
-#departures #difficulty{margin:12px 0 0}@media(max-height:620px){#departures #difficulty{margin-top:5px}}
 @media(max-height:360px) and (min-width:520px){#difficulty legend{margin-bottom:3px}#departures h2{margin-bottom:3px}#options button{padding:2px 0}#difficulty span{padding:4px 0}}
 #options em{text-align:right;white-space:nowrap}
 #options em small{font:11px/1.25 system-ui;color:#efce94;letter-spacing:0}
@@ -663,12 +662,13 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
  #departures #options small{margin-top:0}
  #departures .bottomline{margin:2px 0}
  #departures .scenes button{min-height:34px;padding-block:2px}
- #departures #difficulty{margin-top:3px}
- #departures #difficulty legend{margin-bottom:1px}
- #departures #difficulty span{padding-block:3px}
 }
 #settingsMenu{width:min(92vw,365px)}
 #settingsMenu h2{margin:0}
+#settingsMenu #difficulty{margin:12px 0}
+#settingsMenu #difficulty[hidden]{display:none}
+#settingsMenu #difficulty legend{font:500 16px system-ui;color:#f0efdf}
+#settingsMenu #difficulty span{padding:12px 0}
 #settingsMenu .topline{padding:2px 0 12px}
 #closeSettings{width:44px;height:44px}
 #settingsMenu :is(#sound,#controlTips,#finishRoam){display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:0;border-top:1px solid #bcdad233;min-height:49px;padding:10px 3px;font:500 16px system-ui;color:#f0efdf}
@@ -842,6 +842,43 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 #success #collectionAward[hidden]{display:none}
 @media(min-width:650px){#collectionTabs{grid-template-columns:repeat(6,1fr)}}
 @media(max-height:510px){#collection[open]{display:block;overflow-y:auto}#slotGrid{overflow:visible}}
+
+/* Sailing chart */
+#portPair,#portActions{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#portPair{margin:0 0 10px}
+#portPair button:not(#swapPorts){flex:1;min-width:0;padding:5px 0;color:#fff0ce;font:normal clamp(14px,4vw,18px) Georgia;background:none;border:none;border-bottom:2px solid transparent;border-radius:0}
+#portPair small{display:block;color:#9dc9c7;font:600 10px system-ui;letter-spacing:.15em;margin-bottom:4px}
+#portPair #pickFrom.current,#portPair #pickTo.current{border-bottom-color:#ffcf70;color:#ffda93}
+#portPair button:disabled{opacity:.55;cursor:default}
+#portMap{position:relative;isolation:isolate;aspect-ratio:1;width:100%;border:1px solid #87b5ae80;overflow:hidden;background:#0e4052;container-type:inline-size}
+#portChart{display:block;width:100%;height:100%;position:absolute;inset:0}
+#portMap button{display:flex;align-items:center;position:absolute;transform:translate(-50%,-50%);padding:0;background:none;border:none;min-height:39px;white-space:nowrap;color:#fff1cd;font:600 clamp(11px,3.65cqw,15px) Georgia}
+#portMap button span{padding:6px 8px;background:#062838ee;border:1px solid #c5ddd2ad;border-radius:3px;box-shadow:0 2px 6px #00182966}
+#portMap button:nth-of-type(2) span{width:25cqw;white-space:normal;padding:5px 2px}
+#portMap button[aria-pressed=true] span{color:#082e39;background:#ffda91;border-color:#ffeac1}
+#portMap button:disabled:not([aria-pressed=true]){opacity:.52;cursor:default}
+#portMap button:focus-visible span{outline:2px solid #fff}
+@media(hover:hover){#portMap button:enabled:hover span{border-color:#ffda91}}
+#portActions{margin-top:7px;min-height:40px}
+#portInfo{color:#c0ded9;font:500 13px/1.35 system-ui;text-align:left}
+#portInfo small{display:block;color:#ffe0a4;font:12px system-ui;letter-spacing:0}
+#freePort{border:1px solid #85b8ae;border-radius:3px;color:#bceadd;background:#113d49;font:600 14px Georgia;padding:9px;white-space:nowrap}
+#freePort[aria-pressed=true]{color:#072b37;background:#ffda91}
+#freePort:disabled{opacity:.5}
+#startJourney:disabled{opacity:.48;cursor:default}
+@media(min-width:610px) and (max-height:800px){
+ #departures[open]{display:grid;width:min(95vw,850px);grid-template-columns:1fr 1fr;gap:6px 18px;align-items:center;padding:16px}
+ #departures #portMap{grid-area:1/1/7/2;max-width:calc(94dvh - 35px);justify-self:center}
+ #departures :is(h2,#portPair,#portActions,.bottomline,.scenes,#startJourney){grid-column:2;margin:0}
+ #departures .scenes{grid-template-columns:repeat(4,1fr)}
+ #departures .scenes button{min-height:64px;font-size:12px;padding-inline:2px}
+}
+@media(max-width:609px) and (max-height:760px){
+ #departures{width:min(95vw,calc(100dvh - 255px));min-width:min(95vw,310px);padding:10px 14px}
+ #departures #portPair{margin-bottom:5px}
+ #departures .bottomline{margin:5px 0}
+ #departures .scenes button{min-height:52px}
+}
 </style>
 <div id=loadingHarbour role=status>
 <svg viewBox="0 0 440 228" aria-hidden="true" fill="none">
@@ -1052,6 +1089,11 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <div class=topline><h2 id=settingsTitle>Settings</h2><button id=closeSettings aria-label="Close settings">×</button></div>
 <button id=sound aria-pressed=true aria-label="Sound"><span>Sound</span><span id=soundState class=switchState>On</span></button>
 <button id=controlTips aria-pressed=true aria-label="Control Tips"><span>Control Tips</span><span class=switchState>On</span></button>
+<fieldset id="difficulty"><legend>Difficulty</legend>
+<label><input type="radio" name="difficulty" value="relaxed"><span>Relaxed</span></label>
+<label><input type="radio" name="difficulty" value="standard" checked><span>Standard</span></label>
+<label><input type="radio" name="difficulty" value="challenging"><span>Challenging</span></label>
+</fieldset>
 <div id=voyageActions>
 <button id=finishRoam hidden>Finish voyage</button>
 <button id=restartVoyage aria-haspopup="dialog">New Voyage</button>
@@ -1111,20 +1153,24 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <dialog id="departures" autofocus aria-labelledby="boardTitle">
 <div class="topline"><button id="backTrip" aria-label="Close routes">×</button></div>
 <h2 id="boardTitle">Choose your sailing</h2>
+<!-- Original list selector. Retained with the matching handlers in game.js.
 <div id="direction" role="group" aria-label="Sailing direction" aria-live="polite" aria-atomic="true">
 <div><small>FROM</small><span id="fromPort"></span></div>
 <button id="swapPorts" aria-label="Swap departure and arrival" title="Swap departure and arrival"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18l-5-5M21 16H3l5 5"/></svg></button>
 <div id="arrivalPort"><small>TO</small><span id="toPort"></span></div>
 </div>
 <div id="options"></div>
+-->
+<div id=portPair>
+<button id=pickFrom><small>FROM</small><span id=fromPort>Choose port</span></button>
+<button id="swapPorts" aria-label="Swap departure and arrival" title="Swap departure and arrival"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18l-5-5M21 16H3l5 5"/></svg></button>
+<button id=pickTo><small>TO</small><span id=toPort>Choose port</span></button>
+</div>
+<div id=portMap role=group aria-label="Ferry terminals"><canvas id=portChart width=900 height=900 aria-hidden=true></canvas></div>
+<div id=portActions><span id=portInfo role=status></span><button id=freePort aria-pressed=false>∞  Roam Around</button></div>
 <div class="bottomline"><small>SCENE</small></div>
 <div class="scenes"><button data-scene="morning" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 15h23M8 20h19M3 25h17M4 10h22a6 6 0 0 0-8-4A7 7 0 0 0 5 10"/></svg><span>Foggy <br>Morning</span></button><button data-scene="storm" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 15a5 5 0 0 1 3-9 7 7 0 0 1 13 2 4 4 0 0 1 3 8H5M9 19l-3 6m10-6-3 6m10-6-3 6"/></svg><span>Stormy <br>Day</span></button><button data-scene="sunset" aria-pressed="true"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 18h26M6 22h18M10 26h10M7 18a8 8 0 0 1 16 0M15 2v4M4 7l3 3m19-3-3 3"/></svg><span>Serene <br>Sunset</span></button><button data-scene="night" aria-pressed="false"><span>Starry <br>Night</span></button></div>
-<fieldset id="difficulty"><legend><small>DIFFICULTY</small></legend>
-<label><input type="radio" name="difficulty" value="relaxed"><span>Relaxed</span></label>
-<label><input type="radio" name="difficulty" value="standard" checked><span>Standard</span></label>
-<label><input type="radio" name="difficulty" value="challenging"><span>Challenging</span></label>
-</fieldset>
-<button id="startJourney">Start the Journey</button>
+<button id="startJourney" disabled>Start the Voyage</button>
 </dialog>
 <!-- In-voyage control disabled for now.
 <dialog id="weatherMenu" aria-labelledby="weatherTitle"><div class="topline"><h2 id="weatherTitle">Choose a scene</h2><button id="backWeather" aria-label="Close scene selector">×</button></div><div class="scenes"><button data-scene="morning" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 15h23M8 20h19M3 25h17M4 10h22a6 6 0 0 0-8-4A7 7 0 0 0 5 10"/></svg>Foggy Morning</button><button data-scene="storm" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 15a5 5 0 0 1 3-9 7 7 0 0 1 13 2 4 4 0 0 1 3 8H5M9 19l-3 6m10-6-3 6m10-6-3 6"/></svg>Stormy Day</button><button data-scene="sunset" aria-pressed="true"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 18h26M6 22h18M10 26h10M7 18a8 8 0 0 1 16 0M15 2v4M4 7l3 3m19-3-3 3"/></svg>Serene Sunset</button><button data-scene="night" aria-pressed="false">Starry Night</button></div></dialog>
