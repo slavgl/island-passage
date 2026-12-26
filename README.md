@@ -12,7 +12,7 @@ The game checks for the latest published version on each online launch. Close an
 
 Choose **Roam Around** to explore from Swartz Bay without checkpoints or a deadline. Tap the map to see your track. Select **Settings → Finish voyage** to view your distance, sightings and journal. Traffic, wind and collisions still apply.
 
-Open **My Discoveries** on the welcome screen or use the grid icon under the minimap during a voyage to see every photo slot. Toggle **#moments** for special moments or **#locked** for missing discoveries. Use both to find missing moments. The first saved photo of each subject fills its slot across voyages in this browser, including unfinished trips. Repeat shots stay in their journals. New discoveries appear on the photo and link from the Captain’s Report. The collection indexes existing photos without making extra copies. Older photos of a distressed sailboat were labelled simply as a sailboat, so only new captures can unlock that event.
+Open **My Discoveries** on the welcome screen or use the grid icon under the minimap during a voyage to see every photo slot. Toggle **#moments** for special moments or **#locked** for missing discoveries. Use both to find missing moments. The first saved photo of each subject fills its slot across voyages in this browser, including unfinished trips. Repeat shots stay in their journals. New discoveries save automatically. **Add to My Discoveries** returns you to sailing, where a three-second announcement highlights one new discovery per photo. Secret moments take priority, followed by other moments and then regular sightings. All unlocks count. You can also open discoveries from the Captain’s Report. The collection indexes existing photos without making extra copies. Older photos of a distressed sailboat were labelled simply as a sailboat, so only new captures can unlock that event.
 
 The **#moment** tag marks 31 photo challenges among 58 subjects. A single shot can fill several cards. The game checks animation, scene and framing at shutter time using the camera’s depth buffer. Older photos count towards regular sightings only because they lack that information.
 
@@ -26,7 +26,7 @@ Choose a port and tap the arrows between **From** and **To** to reverse a schedu
 
 On scheduled routes, **Relaxed** scores safety and docking without a time target. Standard and Challenging also score punctuality.
 
-Settings is available on the welcome screen and while sailing. Sightings controls the spacing of optional encounters and the mix of small boats. Quiet, Balanced (default) and Lively are saved in this browser. Rescue odds and collision warnings are independent.
+Settings is available on the welcome screen and while sailing. Optional encounters use the balanced pace for all players.
 
 Settings shows **Local preview** in the checkout. Pages numbers releases by Vancouver calendar day. The first release on a new publishing day advances the number and starts at **a**. Further releases that day advance the letter, for example **v1.06a**, **v1.06b**. Days without releases are skipped. Packaging reserves each version with a dated Git tag so a failed deployment cannot reuse a script cache key. Report the verified live version after each production push.
 
@@ -70,7 +70,7 @@ Use Left and Right to steer, Up and Down to adjust throttle, and Space to select
 
 ## Sailings
 
-Tap New Voyage at Swartz Bay. Select a destination, scene and difficulty on the departure board, then tap Start the Journey. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear under the minimap and choose Restart to reopen the sailing selector. Close it to resume the current voyage, or select Start the Journey to begin a new one.
+Tap New Voyage at Swartz Bay. Select a destination, scene and difficulty on the departure board, then tap Start the Journey. The terminal stays in view until you move the throttle out of neutral. The camera then swings into chase view and the crossing clock starts. Tap the gear under the minimap and choose New Voyage to reopen the sailing selector. Close it to resume the current voyage, or select Start the Journey to begin a new one.
 
 | Destination | Crossing | Simulated distance |
 | --- | --- | ---: |

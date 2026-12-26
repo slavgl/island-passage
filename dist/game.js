@@ -7360,23 +7360,7 @@ if(patrolShip)patrolShip.body.visible=patrolShip.wake.visible=false
 // Roaming craft keep the same straight-course prediction as scheduled boats.
 // Only recycle a hull when it is well outside photo and collision range.
 const spareCraft=[]
-let sightingMode='balanced'
-const paceKey='island-passage.sightings'
-try{sightingMode=localStorage.getItem(paceKey)||'balanced'}catch{}
-const paceButtons=document.querySelectorAll('#paceOptions input')
-if(!Array.from(paceButtons).some(b=>b.value===sightingMode))sightingMode='balanced'
-for(const button of paceButtons){
- button.checked=button.value===sightingMode
- button.onchange=()=>{
-  const old=sightingGap()
-  sightingMode=button.value
-  try{localStorage.setItem(paceKey,sightingMode)}catch{}
-  // Reschedule only future optional appearances. Never remove a visible boat.
-  for(const key of ['due','flightAfter','breather']){
-   if(pacing[key]>t)pacing[key]=t+(pacing[key]-t)*sightingGap()/old
-  }
- }
-}
+const sightingMode='balanced'
 let nextLocalBoat=0
 function resetLocalBoats(){
  for(const ship of traffic.splice(lanes.length)){
@@ -10586,7 +10570,12 @@ function makeSound(ctx){
   mix(radialEngine,.092*fly,150*pitch,pan)
   mix(air,.12*fly,580*pitch,pan)
  }
- return {master,monitor,reelBed,blast,update,strike,clips,harbourSound,coast,distress}
+ function discoveryChime(){
+  for(const [delay,hz,volume] of [[0,659.25,.045],[.19,987.77,.036]]){
+   call(delay,0,[1,.17,.035],volume,[[0,0,hz],[.014,1,hz],[.12,.42,hz],[.46,.09,hz],[1.08,0,hz]])
+  }
+ }
+ return {master,monitor,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime}
 }
 let dockingTail=0
 function mooringSound(){
@@ -10690,7 +10679,7 @@ function controlsLive(){return !flareCamera?.active&&!graphicsLost&&!shutterBusy
 const wheelTravel=150
 let hubStart=0
 function updateControlHints(dt){
- voyageShelf.pulseDiscoveries()
+ voyageShelf.showUnlocks()
 //  if(sceneHintTime){
 //   const ready=logbook.elapsed>=120&&!helmHintTime&&!orbitHintTime&&canOrbit()&&
 //    !highlight?.danger&&$('msg').hidden&&$('dockTip').hidden&&!secured&&!failed
@@ -11673,8 +11662,7 @@ function showPrint(item,live,album=logbook.photos){
   savedPlayback.toggle()
  }
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
- if(live)voyageShelf.watchCapture(item)
- else voyageShelf.clearAnnouncement()
+ $('resume').classList.remove('earned')
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
  $('printName').textContent=item.name
  const date=new Date(item.id),caption=$('caption')
@@ -11718,7 +11706,6 @@ $('anotherShot').onclick=()=>{
  $('print').close()
 }
 $('print').onclose=()=>{
- voyageShelf.clearAnnouncement()
  stopMotion()
  for(const id of ['prevShot','nextShot','playMotion','downloadShot'])$(id).onclick=null
  const shot=photoOrbit

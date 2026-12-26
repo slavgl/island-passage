@@ -89,11 +89,9 @@ const voyageShelf=(()=>{
    grid.replaceChildren()
    passageHistory.clear()
    recent=[]
-   sightingMode='balanced'
-   for(const input of paceButtons)input.checked=input.value===sightingMode
    // Other projects on the same GitHub Pages origin share localStorage.
    for(const key of Object.keys(localStorage)){
-    if(key===paceKey||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
+    if(key==='island-passage.sightings'||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
    }
    promptClear.close()
    info.textContent='All data cleared.'
@@ -275,10 +273,15 @@ const voyageShelf=(()=>{
    for(const [name] of earned)l.unlocks.push(name)
    if(l===logbook&&earned.length){
     updateAward()
-    pendingUnlock=id
-    if(announcement){
-     announcement.names.push(...earned.filter(([,item])=>item===announcement.item).map(([name])=>name))
-     announce()
+    // Save immediately even if the player closes Field Notes or takes another shot.
+    for(const [name,item] of earned){
+     let entry=notices.find(entry=>entry.id===id&&entry.photo===item.id)
+     if(!entry)notices.push(entry={id,photo:item.id,names:[]})
+     entry.names.push(name)
+     if($('print').open&&printed===item&&$('print').classList.contains('newCapture')){
+      $('resume').classList.add('earned')
+      fitPrint()
+     }
     }
    }
    status(l,'Saved in this browser')
@@ -300,45 +303,6 @@ const voyageShelf=(()=>{
    }
   }
  }
- // The image and the storage transaction can finish in either order.
- const popup=$('discoveryPopup')
- let announcement=null
- function clearAnnouncement(){
-  clearTimeout(announcement?.timer)
-  announcement=null
-  if(popup.open)popup.close()
- }
- function watchCapture(item){
-  clearAnnouncement()
-  const pending=announcement={item,names:[],ready:false}
-  $('exposure').decode().then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-   if(announcement!==pending)return
-   pending.timer=setTimeout(()=>{
-    pending.ready=true
-    announce()
-   },2000)
-  }))).catch(()=>{if(announcement===pending)clearAnnouncement()})
- }
- function positionAnnouncement(){
-  if(!popup.open)return
-  const frame=$('exposure').getBoundingClientRect(),half=popup.offsetHeight/2+8
-  popup.style.top=Math.max(half,Math.min(innerHeight-half,frame.top+frame.height/2))+'px'
- }
- function announce(){
-  if(!announcement?.ready||!announcement.names.length||$('exportPhoto').open||document.hidden)return
-  const {item,names}=announcement
-  announcement=null
-  if(printed!==item||!$('print').open||!$('print').classList.contains('newCapture'))return
-  $('discoveryTitle').textContent=names.length===1?'Discovery unlocked':'Discoveries unlocked'
-  $('discoveryNames').replaceChildren()
-  for(const name of names)put($('discoveryNames'),'div',name)
-  popup.showModal()
-  positionAnnouncement()
- }
- $('closeDiscovery').onclick=$('acceptDiscovery').onclick=()=>popup.close()
- window.addEventListener('resize',positionAnnouncement)
- $('exportPhoto').addEventListener('close',announce)
- document.addEventListener('visibilitychange',announce)
  const collection=$('collection'),grid=$('slotGrid'),award=$('collectionAward')
  function updateAward(){
   const names=logbook.unlocks||[]
@@ -347,41 +311,85 @@ const voyageShelf=(()=>{
   if(names.length)award.textContent='★  '+(special.length?special[0]+(names.length>1?' + '+(names.length-1)+' more':' unlocked'):names.length===1?names[0]+' unlocked':names.length+' discoveries unlocked')+'  ›'
  }
  const discoveries=$('discoveries')
- let pendingUnlock=null
- function pulseDiscoveries(){
-  if(pendingUnlock===null||!controlsLive()||document.hidden)return
-  const id=pendingUnlock
-  pendingUnlock=null
+ const notices=[],popup=$('discoveryPopup')
+ function showUnlocks(){
+  if(!notices.length||!popup.hidden||!controlsLive()||document.hidden)return
+  const {id,names}=notices.shift()
   if(id!==logbook.saveId)return
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  // Spotlight one new unlock per shot. Secret moments take priority.
+  $('discoveryNames').textContent=names.find(name=>momentLookup.get(name)?.[4])
+   ??names.find(name=>momentLookup.has(name))??names[0]
+  popup.hidden=false
+  if(!muted&&audio?.state==='running')sound?.discoveryChime()
+  const reduced=reduceMotion.matches
+  const hold=popup.animate([{opacity:0},{opacity:1,offset:.08},{opacity:1}],3000)
+  hold.onfinish=()=>{
+   const rect=discoveries.getBoundingClientRect()
+   const dx=rect.left+rect.width/2-innerWidth/2,dy=rect.top+rect.height/2-innerHeight/2
+   const exit=popup.animate(reduced?[{opacity:1},{opacity:0}]:[
+    {transform:'none'},
+    {transform:'scale(.72,.52)',offset:.24},
+    {transform:'translate('+dx+'px,'+dy+'px) scale(.08)',opacity:0}
+   ],{duration:reduced?220:680,easing:'cubic-bezier(.42,0,.24,1)'})
+   exit.onfinish=()=>{
+    popup.hidden=true
+    if(id===logbook.saveId&&controlsLive())glowDiscoveries(reduced)
+   }
+  }
+ }
+ function glowDiscoveries(reduced){
   const glow={color:'#ffe5a2',backgroundColor:'#57451f',boxShadow:'inset 0 0 0 1px #ffdc86, 0 0 12px #ffce6777'}
   const soft={color:'#ffda82',backgroundColor:'#243b39',boxShadow:'inset 0 0 0 1px #ffdc8644, 0 0 4px #ffce6722'}
   discoveries.animate(reduced?[glow,{...glow,offset:.75},{}]:
-   [{},glow,soft,glow,{}],{duration:2400,easing:'ease-in-out'})
+   [{},glow,soft,glow,{}],{duration:4200,easing:'ease-in-out'})
  }
  const groups=Object.fromEntries(Object.entries(photoGroups).map(([category,subjects])=>{
   const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])
   return [category,[...subjects.flatMap(name=>[name,...related(name)]),...related(category)]]
  }))
- let page=0,activeGroup
+ let page=0
  const filters=$('discoveryFilters').children
  for(const filter of filters)filter.onclick=()=>{
   filter.ariaPressed=filter.ariaPressed==='true'?'false':'true'
-  chooseGroup(activeGroup)
+  filterCards(true)
+ }
+ function filterCards(animate=false){
+  const empty=grid.querySelector('.noMatches')
+  if(!empty)return
+  const momentsOnly=$('momentsOnly').ariaPressed==='true'
+  const lockedOnly=$('lockedOnly').ariaPressed==='true'
+  const cards=[...grid.querySelectorAll('.slot')]
+  const motion=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+  const before=new Map()
+  if(motion)for(const card of cards)if(!card.hidden)before.set(card,card.getBoundingClientRect())
+  for(const card of cards){
+   for(const animation of card.getAnimations())animation.cancel()
+   card.hidden=(momentsOnly&&!card.classList.contains('special'))||(lockedOnly&&!card.hasAttribute('data-locked'))
+  }
+  empty.hidden=cards.some(card=>!card.hidden)
+  grid.scrollTop=0
+  if(!motion)return
+  const visible=cards.filter(card=>!card.hidden)
+  const rects=visible.map(card=>card.getBoundingClientRect())
+  visible.forEach((card,i)=>{
+   const old=before.get(card),now=rects[i]
+   if(old&&old.left===now.left&&old.top===now.top)return
+   // Keep long jumps in a scrolled grid from sweeping across other photos.
+   const nearby=old&&Math.abs(old.top-now.top)<now.height*1.5
+   const from=nearby?{transform:'translate('+(old.left-now.left)+'px,'+(old.top-now.top)+'px)'}:{opacity:0}
+   card.animate([from,{transform:'none',opacity:1}],{duration:240,easing:'cubic-bezier(.2,.75,.25,1)'})
+  })
  }
  async function browse(group,recent){
-  activeGroup=group
   const token=++page
   grid.replaceChildren()
   grid.scrollTop=0
   for(const button of $('collectionTabs').children)button.setAttribute('aria-pressed',String(button.dataset.group===group))
-  const momentsOnly=$('momentsOnly').ariaPressed==='true'
-  const lockedOnly=$('lockedOnly').ariaPressed==='true'
   const store=await connect()
   if(token!==page)return
   const tx=store.transaction(['collection','photos'])
   const slots=tx.objectStore('collection'),photos=tx.objectStore('photos')
-  const keys=new Map(),album=[]
+  const keys=new Map(),album=[],moments=[]
   const q=slots.openCursor()
   q.onsuccess=()=>{
    if(token!==page)return
@@ -393,14 +401,8 @@ const voyageShelf=(()=>{
     const entries=groups[tab.dataset.group]
     tab.lastChild.textContent=entries.filter(n=>keys.has(n)).length+'/'+entries.length
    }
-   const names=groups[group].filter(name=>
-    (!momentsOnly||momentLookup.has(name))&&(!lockedOnly||!keys.has(name)))
-   if(!names.length){
-    put(grid,'p','No matches in '+group+'. Try another category or turn off a filter.','noMatches').setAttribute('role','status')
-    return
-   }
    const placeholder=collectionArt(group)
-   for(const name of names){
+   for(const name of groups[group]){
     const card=put(grid,'button','','slot')
     card.disabled=true
     const mount=put(card,'span','','mount')
@@ -413,6 +415,7 @@ const voyageShelf=(()=>{
      put(mount,'b','#moment')
     }
     if(locked){
+     card.dataset.locked=''
      mount.insertAdjacentHTML('afterbegin',placeholder)
      card.setAttribute('aria-label',title+', locked'+(moment?', moment. '+moment[1]:''))
      continue
@@ -423,14 +426,17 @@ const voyageShelf=(()=>{
      const item=get.result
      const original=album.find(p=>p.id===item.id)
      if(!original)album.push(item)
+     if(moment&&!moments.includes(original||item))moments.push(original||item)
      const img=put(mount,'img','')
      img.alt='';img.loading='lazy';img.src=item.src
      card.disabled=false
-     card.onclick=()=>showPrint(original||item,false,album)
+     card.onclick=()=>showPrint(original||item,false,$('momentsOnly').ariaPressed==='true'?moments:album)
      if(logbook.unlocks?.includes(name))put(mount,'small','New')
-     if(name===recent)card.scrollIntoView({block:'nearest'})
+     if(name===recent&&!card.hidden)card.scrollIntoView({block:'nearest'})
     }
    }
+   put(grid,'p','No matches in '+group+'. Try another category or turn off a filter.','noMatches').setAttribute('role','status')
+   filterCards()
   }
  }
  function chooseGroup(group,recent){
@@ -544,5 +550,5 @@ const voyageShelf=(()=>{
    exists.onsuccess=()=>{if(exists.result)photos.put(item,key)}
   }catch{status(l,unavailable)}
  }
- return {save,sample,updateMotion,updateAward,watchCapture,clearAnnouncement,pulseDiscoveries}
+ return {save,sample,updateMotion,updateAward,showUnlocks}
 })()
