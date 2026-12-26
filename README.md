@@ -118,7 +118,7 @@ After a collision, **Rewind 10s** restores the earlier position, clock and navig
 
 After docking, the camera orbits the ferry and looks back down the approach channel. Tap anywhere to skip this five-second view. Reduced motion and docking practice go straight to the report. The report highlights at most one milestone per crossing. A brief close-call notice waits for immediate danger to clear. Rewinding restores both the incident list and the score.
 
-Open a photo and use Previous or Next to browse the journal. Play runs the live viewfinder animation at the captured framing. Browsers with canvas video recording save a silent loop for the journal while the print is open (six seconds for most subjects, ten for orcas and thirteen for whales). Closing early shortens the recording, and closing immediately can leave just the still. Earlier journal entries retain their original quality. Downloads, shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
+Open a photo and use Previous or Next to browse the journal. Play runs the live viewfinder animation at the captured framing. Shares and postcards use the full-resolution still. Sightings expand separately below the photo grid.
 
 Tap a passenger on the open deck and they turn to wave at you. Passengers gather at the bow, stern and both side rails. They chat, watch or photograph wildlife and brace during close calls. When it rains, some passengers open umbrellas while others wear rain gear. A golden retriever trots across the aft sundeck, sniffs the planks and slows down on wet days. People on passing ferries wave back.
 
@@ -128,7 +128,9 @@ The arrival ticket weights safety (50%), docking (35%) and punctuality (15%). Th
 
 Tap a visible animal, boat, seaplane or wildlife or traffic label to take a photograph from the ferry. The 1500 × 1000 photo flashes once after the preview opens. Reopening it from the journal skips the flash. Reduced motion skips the flash. The voyage pauses during capture and preview. Download photos as JPEGs before restarting or reloading.
 
-Motion photos record while the print stays open on browsers that support video capture. Closing it in under two seconds saves just the still. Leave it open for a full cycle to capture a complete movement, about 10.5 seconds for a breaching orca or 13.5 seconds for a humpback. Playback blends the end into the start, including for older clips, without changing stored files. Browsers limited to one video decoder can fall back to ordinary looping.
+Motion photos start at the shutter pose. If you continue sailing or take another shot before the animation finishes, the game renders the rest of the cycle in the background. Keep the game open until the motion is saved. An orca breach takes about 10 seconds of playback and a humpback takes 13 seconds, plus a brief overlap for looping. Capture and encoding time varies by device. Existing shorter recordings retain their original length.
+
+Tap the download icon on a photo to save the JPEG, a looping GIF or the video (MP4 where supported, otherwise WebM). Stills without motion offer JPEG only. Animated GIFs are made locally at up to 540 pixels wide and 15 frames per second. A long GIF can be larger than its video. The first photo to unlock a discovery stays in its slot.
 
 Choose Journal on the voyage report after docking or finishing Roam Around. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Starting another sailing opens a fresh journal. Play again opens the sailing selector. Each new voyage, including Roam Around, has a 10% chance of a single Bigfoot encounter. The ledge must be at least 3.2 km from every terminal, and the ferry must be at least 2 km from all terminals.
 
@@ -200,6 +202,7 @@ The generated data is included. Only rebuild if changing the map. Use a separate
 ## Credits and redistribution
 
 - Lunar imagery by NASA/GSFC/Arizona State University. The embedded 1K LROC color map comes from the [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) by Ernie Wright.
+- On-device export uses gifenc 1.0.3, mp4-muxer 5.2.2 and webm-muxer 5.1.4, distributed with their [MIT notices](dist/media-codecs.js).
 - The browser game includes Three.js r160 under the [MIT license](dist/three-license.txt).
 - The geographic source is [GSHHG 2.3.6](https://www.soest.hawaii.edu/pwessel/gshhg/) by Paul Wessel and Walter H. F. Smith, via [basemap-data-hires 2.0.0](https://pypi.org/project/basemap-data-hires/2.0.0/). Island Passage clipped, transformed, simplified and triangulated the shorelines and added synthetic heights. The modified [coastline](dist/coast.js) and [terrain](dist/land.js) remain available under [LGPL 3.0 or later](dist/COPYING.LESSER) with the [GPL text](dist/COPYING). See the [rebuild script](tools/rebuild.py) and [dependency list](tools/requirements.txt). This game is unsuitable for navigation.
 - The sea otter feeding sound is a filtered excerpt of recording 8 from the [National Park Service, Glacier Bay National Park and Preserve](https://www.nps.gov/glba/learn/nature/name-that-tune.htm).

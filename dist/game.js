@@ -11385,6 +11385,8 @@ function animateLens(shot,time){
 function motionPeriod(actor){
  const turns=(n,rate)=>n*2*Math.PI/rate
  if(actor.kind==='whale'||actor.kind==='Great blue heron')return 13
+ if(actor.kind==='Fishing bear')return 8
+ if(actor.kind==='Feeding frenzy')return 14
  if(actor.circling)return turns(1,.52)
  if(actor.running&&actor.kind==='orca')return turns(2,2.18)
  if(actor.kind==='orca')return 10
@@ -11403,8 +11405,8 @@ function beginMotion(shot,item){
  canvas.width=rect.w;canvas.height=rect.h
  const ctx=canvas.getContext('2d',{alpha:false})
  const shutterTime=shot.motion
- let recording=null,longest=0,started=false,accumulated=0,phase=0
- const clip=shot.clip={item,step,finish,playing:false,paused:false,toggle}
+ let recorded=false,recording=null,longest=0,started=false,accumulated=0,phase=0
+ const clip=shot.clip={item,step,finish,playing:false,paused:false,toggle,complete}
  function toggle(){
   if(!started){
    // Recording runs behind the still. Rebuild the shutter pose on first
@@ -11443,9 +11445,16 @@ function beginMotion(shot,item){
   if(recorder&&recorder.state!=='inactive')recorder.stop()
   for(const track of stream.getTracks())track.stop()
  }
+ function complete(){
+  stopRecording()
+  if(!recorded&&!item.video&&!item.frames&&shot.ready&&!graphicsLost){
+   try{motionLab.finish(shot,item,shutterTime,period,book)}
+   catch(error){console.warn('Could not finish motion',error)}
+  }
+ }
  function finish(){
   window.document?.removeEventListener('visibilitychange',syncRecorder)
-  stopRecording()
+  complete()
   shot.clip=null
  }
  function step(dt){
@@ -11457,19 +11466,19 @@ function beginMotion(shot,item){
   phase-=Math.floor((phase+1e-8)*30)/30
   advancePhotoOrbit(accumulated)
   draw()
-  if(recording&&(recording.elapsed+=accumulated)>=seconds)stopRecording()
+  if(recording&&(recording.elapsed+=accumulated)>=seconds){recorded=true;stopRecording()}
   accumulated=0
  }
  function startRecording(){
   try{
    if(!canvas.captureStream||!window.MediaRecorder)return
-   const mimeType=['video/webm;codecs=vp8','video/webm;codecs=vp9','video/mp4'].find(type=>MediaRecorder.isTypeSupported(type))
+   const mimeType=['video/mp4','video/webm;codecs=vp8','video/webm;codecs=vp9'].find(type=>MediaRecorder.isTypeSupported(type))
    if(!mimeType)return
    const take=recording={stream:canvas.captureStream(30),elapsed:0},chunks=[]
    const recorder=take.recorder=new MediaRecorder(take.stream,{mimeType,videoBitsPerSecond:Math.max(8000000,rect.w*rect.h*9)})
    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
    recorder.onstop=()=>{
-    if(!chunks.length||take.elapsed<2||take.elapsed<=longest)return
+    if(!chunks.length||take.elapsed<seconds||take.elapsed<=longest)return
     const video=new Blob(chunks,{type:recorder.mimeType||mimeType})
     if(video.size<256)return
     longest=take.elapsed
@@ -11675,6 +11684,10 @@ function showPrint(item,live,album=logbook.photos){
  $('resume').hidden=!live
  $('downloadShot').href=item.src
  nameDownload($('downloadShot'),'Photo',item.name,'jpg')
+ $('downloadShot').onclick=e=>{e.preventDefault();photoExports.open(item,clip)}
+ motionLab.pending(item)?.then(ready=>{
+  if(ready&&printed===item){Object.assign(item,ready);play.hidden=false}
+ })
  $('print').classList.toggle('newCapture',live)
  if(!$('print').open)showMenu($('print'))
  fitPrint()
@@ -11705,7 +11718,7 @@ $('anotherShot').onclick=()=>{
 }
 $('print').onclose=()=>{
  stopMotion()
- for(const id of ['prevShot','nextShot','playMotion'])$(id).onclick=null
+ for(const id of ['prevShot','nextShot','playMotion','downloadShot'])$(id).onclick=null
  const shot=photoOrbit
  if(shot?.reviewing){
   shot.clip?.finish()
@@ -12275,7 +12288,7 @@ function subjectMotion(shot){
   const spray=breachSpray(impact||actor.kind)
   spray.rotation.y=object.parent===actor.body?actor.body.rotation.y:object.rotation.y
   spray.scale.set(width,height,width)
-  shot.sprays.push({size:spray.material.uniforms.spraySize,factor:height<.1?.46:height<.5?.74:1})
+  shot.sprays.push({object:spray,size:spray.material.uniforms.spraySize,factor:height<.1?.46:height<.5?.74:1})
   spray.visible=false
   shot.restore.push(()=>disposeSpray(spray))
   poses.push(seconds=>{

@@ -347,7 +347,7 @@ test('Danger at departure still postpones the first sighting',()=>{
 })
 
 test('Motion capture follows complete subject cycles and avoids saving tiny clips',()=>{
- const frames=[],saved=[],shot={item:{actor:{kind:'dolphin'}},motion:0}
+ const frames=[],saved=[],queued=[],shot={ready:true,item:{actor:{kind:'dolphin'}},motion:0}
  const canvas={getContext:()=>({drawImage:()=>frames.push(shot.motion)}),captureStream:()=>({getTracks:()=>[]})}
  class Recorder{
   static isTypeSupported(){return true}
@@ -359,23 +359,40 @@ test('Motion capture follows complete subject cycles and avoids saving tiny clip
   }
  }
  const ctx={logbook:{},$:()=>canvas,R:{domElement:{width:720,height:480}},Blob,printed:null,
+  graphicsLost:false,motionLab:{finish:(...args)=>queued.push(args)},
   crop:{getBoundingClientRect:()=>({width:360,height:240})},innerWidth:360,innerHeight:240,
   window:{MediaRecorder:Recorder},MediaRecorder:Recorder,voyageShelf:{updateMotion:item=>saved.push(item)},
   advancePhotoOrbit(dt){shot.motion+=dt}}
  vm.runInNewContext(source.slice(source.indexOf('function motionCrop('),source.indexOf('let savedPlayback,')),ctx)
  assert.equal(ctx.motionPeriod({kind:'orca'}),10)
  assert.equal(ctx.motionPeriod({kind:'whale'}),13)
+ assert.equal(ctx.motionPeriod({kind:'Fishing bear'}),8)
+ assert.equal(ctx.motionPeriod({kind:'Feeding frenzy'}),14)
  ctx.beginMotion(shot,{})
  for(let n=0;n<120;n++)shot.clip.step(1/120)
  assert.equal(frames.length,31)
  shot.clip.finish()
  assert.equal(saved.length,0)
+ assert.equal(queued.length,1)
+ assert.equal(queued[0][2],0)
+ assert.equal(queued[0][3],ctx.motionPeriod(shot.item.actor))
+ const second={id:2}
+ const shutter=shot.motion
+ ctx.beginMotion(shot,second)
+ for(let n=0;n<90;n++)shot.clip.step(1/30)
+ shot.clip.finish()
+ assert.equal(saved.length,0)
+ assert.equal(queued.length,2)
+ assert.equal(queued[1][1],second)
+ assert.equal(queued[1][2],shutter)
+ assert.equal(queued[1][4],ctx.logbook)
  ctx.beginMotion(shot,{})
  for(let n=0;n<900;n++)shot.clip.step(1/90)
  assert.equal(saved.length,1)
  assert.equal(saved[0].motionPeriod,6*Math.PI/2.8)
  assert.ok(Math.abs(saved[0].motionSeconds-saved[0].motionPeriod-.45)<1/30)
  shot.clip.finish()
+ assert.equal(queued.length,2)
 })
 test('Motion starts at shutter time even after background capture, and resumes in place',()=>{
  for(const delay of [0,2,11]){

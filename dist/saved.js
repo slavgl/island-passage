@@ -500,7 +500,9 @@ const voyageShelf=(()=>{
    const store=await connect()
    const tx=store.transaction('photos','readwrite')
    tx.onabort=()=>status(l,unavailable)
-   tx.objectStore('photos').put(item,key)
+   // A background render may finish after the player cleared the log.
+   const photos=tx.objectStore('photos'),exists=photos.getKey(key)
+   exists.onsuccess=()=>{if(exists.result)photos.put(item,key)}
   }catch{status(l,unavailable)}
  }
  return {save,sample,updateMotion,updateAward}
