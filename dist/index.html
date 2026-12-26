@@ -671,14 +671,14 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 #settingsMenu h2{margin:0}
 #settingsMenu .topline{padding:2px 0 12px}
 #closeSettings{width:44px;height:44px}
-#settingsMenu :is(#sound,#finishRoam){display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:0;border-top:1px solid #bcdad233;min-height:49px;padding:10px 3px;font:500 16px system-ui;color:#f0efdf}
-#settingsMenu :is(#sound,#finishRoam):is(:hover,:focus-visible){background:#174659}
+#settingsMenu :is(#sound,#controlTips,#finishRoam){display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:0;border-top:1px solid #bcdad233;min-height:49px;padding:10px 3px;font:500 16px system-ui;color:#f0efdf}
+#settingsMenu :is(#sound,#controlTips,#finishRoam):is(:hover,:focus-visible){background:#174659}
 #settingsMenu #finishRoam[hidden]{display:none}
 #installGame:not([hidden]){display:block;width:100%;margin:8px 0;border:1px solid #93d1cb;border-radius:4px;background:#143e48;color:#ffdf9f;font:600 16px system-ui}
 #restartVoyage{display:block;margin:14px auto 8px;max-width:100%}
-#soundState{display:flex;align-items:center;gap:9px;font:500 14px system-ui;color:#bfe2dc}
-#soundState:after{content:'';width:37px;height:21px;border-radius:12px;background:radial-gradient(circle at 10px center,#e7efeb 7px,transparent 8px),#45626a}
-#sound[aria-pressed=true] #soundState:after{background:radial-gradient(circle at 27px center,#fff1ce 7px,transparent 8px),#24847a}
+.switchState{display:flex;align-items:center;gap:9px;font:500 14px system-ui;color:#bfe2dc}
+.switchState:after{content:'';width:37px;height:21px;border-radius:12px;background:radial-gradient(circle at 10px center,#e7efeb 7px,transparent 8px),#45626a}
+#settingsMenu [aria-pressed=true] .switchState:after{background:radial-gradient(circle at 27px center,#fff1ce 7px,transparent 8px),#24847a}
 @media(max-width:700px),(max-height:540px){
  aside{justify-items:end}
  #voyage{max-width:calc(100vw - 172px)}
@@ -770,9 +770,17 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #collectionCount{font:600 15px monospace;color:#a7dfcf}
 #collection p{margin:6px 0 14px;color:#bad5d3;font:14px/1.35 system-ui;text-align:left}
 #collectionTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-#discoveryFilters{display:flex;gap:8px;padding:10px 0;border-bottom:1px solid #98bdb956}
-#discoveryFilters button{min-height:36px;padding:5px 14px;border:1px solid #719a9c;border-radius:18px;background:transparent;color:#c6e0dd;font:600 14px system-ui}
-#discoveryFilters [aria-pressed=true]{background:#a6ded0;border-color:#a6ded0;color:#082d39}
+#discoveryFilters{display:flex;align-items:center;gap:18px;margin-top:4px;border-bottom:1px solid #98bdb956}
+#discoveryFilters button{position:relative;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border:0;border-radius:0;background:transparent;color:#9ec7c3;font:600 14px system-ui}
+#discoveryFilters svg{width:17px;height:17px}
+#discoveryFilters button:after{content:"";position:absolute;inset:auto 3px -1px;height:2px;background:currentColor;transform:scaleX(0)}
+#discoveryFilters button[aria-pressed=true]{color:#ffda92}
+#discoveryFilters button[aria-pressed=true]:after{transform:scaleX(1)}
+#discoveryFilters button:focus-visible{outline:1px solid #b5e6df;outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+ #discoveryFilters button{transition:color .18s ease}
+ #discoveryFilters button:after{transition:transform .22s ease-out}
+}
 #slotGrid .slot[hidden],#slotGrid .noMatches[hidden]{display:none}
 #slotGrid .noMatches{grid-column:1/-1;text-align:center;margin:15px 0}
 #collectionTabs button{padding:7px 1px;min-height:40px;border:0;background:#103c48;color:#d1e6e1;font:600 13px system-ui;border-radius:2px}
@@ -780,7 +788,9 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #collectionTabs [aria-pressed=true]{color:#062d38;background:#ffdfa3}
 #slotGrid{display:grid;align-content:start;grid-template-columns:repeat(auto-fill,minmax(min(135px,46%),1fr));overflow-y:auto;min-height:0;gap:15px 11px;padding:14px 1px 25px;scrollbar-width:thin;overscroll-behavior:contain}
 #slotGrid,#slotGrid *{touch-action:pan-y}
-#slotGrid .slot{display:block;align-self:start;min-width:0;padding:0;color:#ffebc2;border:0;background:none;font:normal 16px/1.15 Georgia;text-align:left}
+#slotGrid .slot{display:block;container-type:inline-size;align-self:start;min-width:0;padding:0;color:#ffebc2;border:0;background:none;font:normal 14px/17px Georgia,serif;text-align:left}
+#slotGrid .slotTitle{display:block;white-space:nowrap;font-size:min(14px,var(--fit));overflow:hidden}
+@media(max-width:570px){#slotGrid .slotTitle{font-size:min(13px,var(--fit))}}
 #slotGrid .mount{position:relative;display:grid;place-items:center;aspect-ratio:1.5;margin-bottom:7px;background:#efe5ca;padding:4px;box-shadow:0 2px 4px #00192199}
 .mount img{width:100%;height:100%;object-fit:cover;min-height:0}
 #slotGrid .slot:disabled{color:#98babb;opacity:1;cursor:default}
@@ -1036,7 +1046,8 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 </dialog>
 <dialog id=settingsMenu aria-labelledby=settingsTitle>
 <div class=topline><h2 id=settingsTitle>Settings</h2><button id=closeSettings aria-label="Close settings">×</button></div>
-<button id=sound aria-pressed=true aria-label="Sound"><span>Sound</span><span id=soundState>On</span></button>
+<button id=sound aria-pressed=true aria-label="Sound"><span>Sound</span><span id=soundState class=switchState>On</span></button>
+<button id=controlTips aria-pressed=true aria-label="Control Tips"><span>Control Tips</span><span class=switchState>On</span></button>
 <div id=voyageActions>
 <button id=finishRoam hidden>Finish voyage</button>
 <button id=restartVoyage aria-haspopup="dialog">New Voyage</button>
@@ -1071,11 +1082,11 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 </dialog>
 <dialog id=collection aria-labelledby=collectionTitle>
 <div class=topline><h2 id=collectionTitle>My Discoveries</h2><span id=collectionCount aria-live=polite></span><button id=closeCollection aria-label="Close My Discoveries">×</button></div>
-<p id=collectionHelp>Your first photo fills each spot. Follow the clues to capture special moments.</p>
+<p id=collectionHelp>Your first matching photo fills each spot. Follow the clues for special moments.</p>
 <div id=collectionTabs role=group aria-label="Discovery categories"></div>
 <div id=discoveryFilters role=group aria-label="Filter discoveries">
-<button id=momentsOnly aria-pressed=false aria-controls=slotGrid>#moments</button>
-<button id=lockedOnly aria-pressed=false aria-controls=slotGrid>#locked</button>
+<button id=momentsOnly aria-pressed=false aria-controls=slotGrid><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0 14.6 9.4 24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6Z"/></svg>#moments</button>
+<button id=lockedOnly aria-pressed=false aria-controls=slotGrid><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2.3"/></svg>#locked</button>
 </div>
 <div id=slotGrid></div>
 </dialog>

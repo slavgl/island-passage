@@ -38,8 +38,8 @@ function recognition(record,prior,count){
  return reached>Math.floor(before.metres/100000)?reached*100+' km sailed':''
 }
 const voyageShelf=(()=>{
- // One entry per photographable subject. Vessel paint and individual names
- // vary between trips, but never change the size of the collection.
+ // Keep the subject order, replacing each challenged subject with its moments.
+ // Existing subject keys stay in storage but no longer count or earn awards.
  const photoGroups={
   Wildlife:['Pod of orcas','Feeding frenzy','Whale','Whale & calf','Bubble-net feeding','Dolphins','Harbour porpoises','Sea otter','Harbour seals','Curious harbour seal','Sea lions','Black bears','Fishing bear','Bigfoot'],
   Birds:['Bald eagle','Perched gulls','Great blue heron','Belted kingfisher','Canada geese'],
@@ -48,13 +48,12 @@ const voyageShelf=(()=>{
   Landmarks:[...waterfronts,...headlands].map(site=>site[2]),
   Sky:['Seaplane','Coast Guard']
  }
- const photoSlots=Object.values(photoGroups).flat()
- const ferryNames=new Set([...Object.values(ferryTypes).map(f=>f.name),'Spirit of Sechelt','Spirit of Saanich','Queen of Piers','Salish Mist'])
+ const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])
+ const photoSlots=new Set(Object.values(photoGroups).flat().filter(name=>!related(name).length))
  function photoSlot(item){
   const name=item.collectible||item.name?.split(' · ')[0]
-  if(ferryNames.has(name))return 'Ferry'
-  if(name==='Kayak')return 'Kayakers'
-  return photoSlots.includes(name)?name:null
+  const slot=name==='Kayak'?'Kayakers':name
+  return photoSlots.has(slot)?slot:null
  }
  const list=$('savedList'),rows=$('savedRows'),info=$('savedInfo'),button=$('savedButton')
  function put(parent,tag,text,style){
@@ -89,9 +88,10 @@ const voyageShelf=(()=>{
    grid.replaceChildren()
    passageHistory.clear()
    recent=[]
+   controlTips=true;syncTipsButton()
    // Other projects on the same GitHub Pages origin share localStorage.
    for(const key of Object.keys(localStorage)){
-    if(key==='island-passage.sightings'||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
+    if(key===tipsKey||key==='island-passage.sightings'||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)
    }
    promptClear.close()
    info.textContent='All data cleared.'
@@ -354,10 +354,11 @@ const voyageShelf=(()=>{
   discoveries.animate(frames.map(frame=>({...frame,easing:'ease-in-out'})),7000)
  }
  const groups=Object.fromEntries(Object.entries(photoGroups).map(([category,subjects])=>{
-  const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])
-  return [category,[...subjects.flatMap(name=>[name,...related(name)]),...related(category)]]
+  return [category,[...subjects.flatMap(name=>photoSlots.has(name)?[name]:related(name)),...related(category)]]
  }))
  let page=0
+ const labelMeasure=document.createElement('canvas').getContext('2d')
+ labelMeasure.font='100px Georgia,serif'
  const filters=$('discoveryFilters').children
  for(const filter of filters)filter.onclick=()=>{
   filter.ariaPressed=filter.ariaPressed==='true'?'false':'true'
@@ -412,13 +413,21 @@ const voyageShelf=(()=>{
     tab.lastChild.textContent=entries.filter(n=>keys.has(n)).length+'/'+entries.length
    }
    const placeholder=collectionArt(group)
-   for(const name of groups[group]){
+   // Photo keys sort by voyage start, then capture order. Equal keys and
+   // locked cards retain their catalogue order without changing the tabs.
+   const ordered=[...groups[group]].sort((a,b)=>{
+    if(!keys.has(a)||!keys.has(b))return Number(keys.has(b))-Number(keys.has(a))
+    return indexedDB.cmp(keys.get(a),keys.get(b))
+   })
+   for(const name of ordered){
     const card=put(grid,'button','','slot')
     card.disabled=true
     const mount=put(card,'span','','mount')
     const moment=momentLookup.get(name),locked=!keys.has(name)
     const title=locked&&moment?.[4]?'Secret moment':name
-    put(card,'span',title)
+    // Fit the actual lettering to this card, including after rotation.
+    const label=put(card,'span',title,'slotTitle')
+    label.style.setProperty('--fit',9800/labelMeasure.measureText(title).width+'cqi')
     if(moment){
      card.classList.add('special')
      if(locked)put(mount,'span',moment[1],'clue')

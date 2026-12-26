@@ -3977,6 +3977,29 @@ function arrivalOrbit(start){
  C.fov=start.fov+(fov-start.fov)*settle
  C.updateProjectionMatrix()
 }
+const tipsKey='island-passage.controlTips',tipsButton=$('controlTips')
+let controlTips=true
+try{controlTips=localStorage.getItem(tipsKey)!=='off'}catch{}
+function syncTipsButton(){
+ tipsButton.setAttribute('aria-pressed',String(controlTips))
+ tipsButton.querySelector('.switchState').textContent=controlTips?'On':'Off'
+}
+function showThrottleTip(waiting){
+ const visible=controlTips&&waiting
+ $('startHint').hidden=!visible
+ if(visible)$('lever').setAttribute('aria-describedby','startHint')
+ else $('lever').removeAttribute('aria-describedby')
+}
+syncTipsButton()
+tipsButton.onclick=()=>{
+ controlTips=!controlTips
+ syncTipsButton()
+ try{localStorage.setItem(tipsKey,controlTips?'on':'off')}catch{}
+ if(!opening){
+  showThrottleTip(intro===1||logbook.waitingForPower)
+  if(!controlTips)$('orbitHint').hidden=true
+ }
+}
 let brakeHeld=false,mission=true,leg=1,secured=false,holdTime=0,failed=false
 function reset(approach=false){
  stormMotion=heel=0
@@ -3990,9 +4013,7 @@ function reset(approach=false){
  $('orbitHint').hidden=true
  $('helmHint').hidden=true
  $('helm').removeAttribute('aria-describedby')
- $('startHint').hidden=approach
- if(!approach)$('lever').setAttribute('aria-describedby','startHint')
- else $('lever').removeAttribute('aria-describedby')
+ showThrottleTip(!approach)
  arrivalView=null;secured=false;holdTime=0;failed=false;leg=approach?goal:1
  ;[x,z]=route[approach?goal-1:0]
  yaw=approach?arrival:mission?course(route[0],route[1]):departure
@@ -10689,7 +10710,7 @@ function updateControlHints(dt){
  if(orbitHintTime){
   const hint=$('orbitHint')
   if(customView()||intro!==1||throttle||secured||failed||!R)orbitHintTime=0
-  const ready=canOrbit()&&$('msg').hidden
+  const ready=controlTips&&canOrbit()&&$('msg').hidden
   if(ready)orbitHintTime=max(0,orbitHintTime-dt)
   hint.hidden=!ready||!orbitHintTime
  }
@@ -10773,7 +10794,7 @@ function setThrottle(value){
  throttle=max(-.45,min(1,value))
  if(throttle&&logbook.waitingForPower){
   logbook.waitingForPower=false
-  $('startHint').hidden=true;$('lever').removeAttribute('aria-describedby')
+  showThrottleTip(false)
   if(logbook.voyage.active){voyageEvent('voyage-resumed');voyageShelf.save()}
  }
  // The scoring clock can also start from motion. Count only a player's
@@ -11217,8 +11238,7 @@ function frame(now){
    const from={angle:angleView,pitch:pitchView,zoom:zoomView}
    centreView(true)
    departureView=from
-   $('startHint').hidden=true
-   $('lever').removeAttribute('aria-describedby')
+   showThrottleTip(false)
   }
   intro=max(0,intro-dt*.65)
   if(!intro)departureView=null
