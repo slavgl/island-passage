@@ -803,12 +803,20 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #slotGrid .mount svg{position:absolute;inset:0;width:100%;height:100%}
 #slotGrid .clue{position:absolute;inset:auto 0 0;padding:12px 7px 7px;background:linear-gradient(transparent,#041f2bdd 25%,#041f2bf5);color:#e0eeeb;font:12px/1.25 system-ui;text-wrap:pretty}
 #slotGrid .mount b{position:absolute;top:6px;left:6px;background:#072937e6;color:#f2cd89;font:600 11px/1.3 system-ui;padding:2px 6px;border-radius:3px}
-#momentNotice{color:#855616;margin:7px 0 0;font:italic 18px Georgia}
+#discoveryPopup{margin:0 auto;bottom:auto;top:50%;transform:translateY(-50%);width:min(66vw,310px);max-height:92dvh;padding:11px 14px 14px;text-align:center;background:#082f3bf7;color:#ffda92;border:1px solid #f6d694;border-radius:4px;box-shadow:inset 0 0 0 5px #082f3b,inset 0 0 0 6px #deb87659,0 9px 30px #00161ca6}
+#discoveryPopup::backdrop{background:#001d294d}
+#discoveryPopup svg{width:84px;display:block;margin:auto}
+#discoveryPopup h2{font:700 11px/1.35 system-ui;text-transform:uppercase;letter-spacing:1.4px;color:#ffda92;margin:4px auto}
+#discoveryNames{font:normal clamp(20px,5.7vw,25px)/1.18 Georgia;color:#fff5d9;text-wrap:balance}
+#discoveryNames div+div{margin-top:5px}
+#discoveryNames div+div:before{content:"";display:block;margin:4px auto;width:32px;border-top:1px solid #9bd0c48c}
+#closeDiscovery{position:absolute;top:3px;right:3px;width:44px;height:44px;padding:0;color:#c1ded8;font:24px system-ui}
+#acceptDiscovery:focus-visible{outline:none;box-shadow:inset 0 0 0 3px #ffdfa3,inset 0 0 0 5px #217275}
+#acceptDiscovery{margin-top:10px;color:#0a333c;background:#ffdfa3;border-radius:3px;min-width:100px;min-height:42px;font:700 16px system-ui}
 @media(max-width:365px){#collection{padding:11px}#collectionTabs button{font-size:11px}#slotGrid .clue{font-size:11px;padding:9px 5px 5px}}
 #slotGrid .mount small{position:absolute;bottom:5px;left:5px;background:#ffe1a4;color:#093240;font:700 12px system-ui;padding:2px 6px}
 #success #collectionAward{display:block;width:100%;margin:7px 0;padding:9px 5px;color:#ffe2a1;border:1px solid #b09b6b70;background:#17424b;font:600 15px Georgia}
 #success #collectionAward[hidden]{display:none}
-#print #printMark.earned{color:#176559;letter-spacing:.08em}
 @media(min-width:650px){#collectionTabs{grid-template-columns:repeat(6,1fr)}}
 @media(max-height:510px){#collection[open]{display:block;overflow-y:auto}#slotGrid{overflow:visible}}
 </style>
@@ -1005,9 +1013,20 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
  <a download id="downloadShot" aria-label="Download photo" title="Download photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></a>
  <button id="shareShot" aria-label="Share photo" title="Share photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M7 11H4v10h16V11h-3"/></svg></button>
 </div></div>
-<div id=momentNotice hidden role=status></div><div id="shareNotice" role="status"></div>
+<div id="shareNotice" role="status"></div>
 <h2 id="printName"></h2><p id="caption"></p>
 <div class="bottomline"><button id="prevShot" aria-label="Previous photo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Previous</button><button id="nextShot" aria-label="Next photo">Next<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5 7 7-7 7M21 12H3"/></svg></button><button id="anotherShot" hidden>Take another shot</button><button id="resume">Continue sailing</button></div>
+</dialog>
+<dialog id=discoveryPopup aria-labelledby=discoveryTitle aria-describedby=discoveryNames>
+<button id=closeDiscovery aria-label="Close discovery announcement">×</button>
+<svg aria-hidden=true viewBox="0 0 112 34" fill="none" stroke="currentColor">
+ <path d="M3 17h27m52 0h27M34 17h3m38 0h3"/><circle cx="56" cy="17" r="13"/>
+ <path fill="currentColor" stroke="none" d="m56 0 3 13 14 4-14 3-3 14-3-14-14-3 14-4Z"/>
+ <circle cx="56" cy="17" r="2.5" fill="#0b3942"/>
+</svg>
+<h2 id=discoveryTitle></h2>
+<div id=discoveryNames></div>
+<button id=acceptDiscovery autofocus>OK</button>
 </dialog>
 <dialog id=exportPhoto aria-labelledby=exportTitle>
 <div class=topline><h2 id=exportTitle>Download</h2><button id=closeExport aria-label="Close downloads">×</button></div>

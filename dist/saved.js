@@ -309,19 +309,13 @@ const voyageShelf=(()=>{
   }
   tx.oncomplete=()=>{
    l.written=photoCount
-   for(const [name,item] of earned){
-    l.unlocks.push(name)
-    if(l!==logbook)continue
-    if(printed===item&&$('print').open&&$('print').classList.contains('newCapture')){
-     const specials=earned.filter(([n,p])=>p===item&&momentLookup.has(n))
-     $('printMark').textContent=specials.length?'★  Special moment unlocked':'★  Discovery unlocked'
-     if(specials.length){
-      $('momentNotice').textContent=specials.map(([n])=>n).join(' · ')
-      $('momentNotice').hidden=false
-     }
-     $('printMark').classList.add('earned')
-    }
+   for(const [name] of earned)l.unlocks.push(name)
+   if(l===logbook&&earned.length){
     updateAward()
+    if(announcement){
+     announcement.names.push(...earned.filter(([,item])=>item===announcement.item).map(([name])=>name))
+     announce()
+    }
    }
    status(l,'Saved in this browser')
    button.hidden=false
@@ -342,6 +336,45 @@ const voyageShelf=(()=>{
    }
   }
  }
+ // The image and the storage transaction can finish in either order.
+ const popup=$('discoveryPopup')
+ let announcement=null
+ function clearAnnouncement(){
+  clearTimeout(announcement?.timer)
+  announcement=null
+  if(popup.open)popup.close()
+ }
+ function watchCapture(item){
+  clearAnnouncement()
+  const pending=announcement={item,names:[],ready:false}
+  $('exposure').decode().then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(announcement!==pending)return
+   pending.timer=setTimeout(()=>{
+    pending.ready=true
+    announce()
+   },2000)
+  }))).catch(()=>{if(announcement===pending)clearAnnouncement()})
+ }
+ function positionAnnouncement(){
+  if(!popup.open)return
+  const frame=$('exposure').getBoundingClientRect(),half=popup.offsetHeight/2+8
+  popup.style.top=Math.max(half,Math.min(innerHeight-half,frame.top+frame.height/2))+'px'
+ }
+ function announce(){
+  if(!announcement?.ready||!announcement.names.length||$('exportPhoto').open||document.hidden)return
+  const {item,names}=announcement
+  announcement=null
+  if(printed!==item||!$('print').open||!$('print').classList.contains('newCapture'))return
+  $('discoveryTitle').textContent=names.length===1?'Discovery unlocked':'Discoveries unlocked'
+  $('discoveryNames').replaceChildren()
+  for(const name of names)put($('discoveryNames'),'div',name)
+  popup.showModal()
+  positionAnnouncement()
+ }
+ $('closeDiscovery').onclick=$('acceptDiscovery').onclick=()=>popup.close()
+ window.addEventListener('resize',positionAnnouncement)
+ $('exportPhoto').addEventListener('close',announce)
+ document.addEventListener('visibilitychange',announce)
  const collection=$('collection'),grid=$('slotGrid'),award=$('collectionAward')
  function updateAward(){
   const names=logbook.unlocks||[]
@@ -505,5 +538,5 @@ const voyageShelf=(()=>{
    exists.onsuccess=()=>{if(exists.result)photos.put(item,key)}
   }catch{status(l,unavailable)}
  }
- return {save,sample,updateMotion,updateAward}
+ return {save,sample,updateMotion,updateAward,watchCapture,clearAnnouncement}
 })()

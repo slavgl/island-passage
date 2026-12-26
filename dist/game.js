@@ -11672,8 +11672,8 @@ function showPrint(item,live,album=logbook.photos){
   savedPlayback.toggle()
  }
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
- $('printMark').classList.remove('earned')
- $('momentNotice').hidden=true
+ if(live)voyageShelf.watchCapture(item)
+ else voyageShelf.clearAnnouncement()
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
  $('printName').textContent=item.name
  const date=new Date(item.id),caption=$('caption')
@@ -11717,6 +11717,7 @@ $('anotherShot').onclick=()=>{
  $('print').close()
 }
 $('print').onclose=()=>{
+ voyageShelf.clearAnnouncement()
  stopMotion()
  for(const id of ['prevShot','nextShot','playMotion','downloadShot'])$(id).onclick=null
  const shot=photoOrbit
