@@ -9,10 +9,10 @@ const ctx={species:['Whale','Dolphins'],mission:true,goal:0,route:[[0,0]],arriva
 vm.runInNewContext('const {sin,cos,max,min,abs}=Math;const angleDiff=a=>Math.atan2(sin(a),cos(a));'+
  section('const smooth=','\n')+'\n'+saved.slice(0,saved.indexOf('const voyageShelf='))+
  section('function scorePass(','function checkTraffic(')+section('function berthFrame(','// Each pier')+
- section('function engineStep(','// Forecast hull')+section('function neutralStop(','const berthGuide='),ctx)
+ section('function dockingPrecision(','function captainReport(')+section('function engineStep(','// Forecast hull')+section('function neutralStop(','const berthGuide='),ctx)
 const trip={id:1,route:'Otter Bay',inbound:true,level:'standard',mission:true,state:'Docked',metres:14000,elapsed:270,docking:'10 / 10',photoCount:3,sightings:new Map([['Whale',22],['Lighthouse',28]])}
 test('skipping buoys permits a controlled docking without awarding checkpoints',()=>{
- const noop=()=>{},ui={classList:{remove:noop,toggle:noop}}
+ const noop=()=>{},ui={dataset:{},classList:{remove:noop,toggle:noop}}
  const c={...ctx,leg:1,goal:2,route:[[0,3000],[0,1500],[0,0]],x:0,z:5,yaw:0,
   berth:{},berthGuide:{},difficulty:{radius:150},speed:2,throttle:0,brake:true,R:false,
   secured:false,holdTime:0,logbook:{voyage:{cleared:0}},$:()=>ui,rescuing:()=>false,
@@ -21,6 +21,7 @@ test('skipping buoys permits a controlled docking without awarding checkpoints',
  vm.runInNewContext('const {abs,cos,sin}=Math;const angleDiff=a=>a;'+
   section('function berthFrame(','// Each pier')+section('function guidance(','let bounds='),c)
  c.guidance(2)
+ assert.equal(ui.dataset.quality,"Excellent")
  assert.equal(c.leg,c.goal)
  assert.equal(c.secured,false)
  c.speed=0
@@ -128,4 +129,14 @@ test('special moments depend on the shutter pose and scene and can stack',()=>{
  assert.deepEqual(unlock({sunset:true,breach:true,family:true}),['Golden Breach','Family Portrait'])
  assert.deepEqual(unlock({ferries:1,racers:2}),[])
  assert.deepEqual(unlock({ferries:2,racers:3}),['Passing Giants','Race Day'])
+})
+
+test('live berth feedback uses the same rounded precision as the report',()=>{
+ for(const [offset,heading,entry,label] of [
+  [0,0,3,'Excellent'],[0,0,4,'Good'],[24,12,3,'Acceptable'],[25,0,0,'Align'],[0,-13,2,'Align']
+ ])assert.equal(ctx.dockingQuality(offset,heading,entry),label)
+ for(let d=-24;d<=24;d+=2)for(let h=-12;h<=12;h+=2)for(const v of [1,3,5,8]){
+  const mark=Math.round(ctx.dockingPrecision(d,h,v))
+  assert.equal(ctx.dockingQuality(d,h,v),mark===10?'Excellent':mark>=8?'Good':'Acceptable')
+ }
 })

@@ -535,7 +535,14 @@ main.framing>*{pointer-events:none!important;visibility:hidden}
  @keyframes photoFlash{0%,100%{opacity:0}20%{opacity:.8}}
 }
 @media(max-height:620px){#weatherMenu .scenes{grid-template-columns:1fr 1fr}#weatherMenu .scenes button{font-size:15px;padding:7px}}
-#trim{font:600 11px/1.45 system-ui;color:#b1f6e2}
+#trim{font:600 12px/1.45 system-ui;color:#b1f6e2;transition:color .25s}
+#trim[data-quality=Align]{color:#ffbd90}
+#trim[data-quality=Acceptable]{color:#f9f0d7}
+#trim[data-quality=Excellent]{color:#ffda84}
+#stopHint{margin:5px auto 0;max-width:245px;font:13px/1.4 system-ui;color:#fff2d2}
+#photoHint{position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);width:max-content;max-width:80vw;text-align:center;background:#0b3f4ac9}
+#photoHint:after{display:none}
+#discoveryHint:not([hidden]){display:block;color:#c2e7e2;font:13px/1.35 system-ui;max-width:235px;margin:9px auto 0}
 #loss{width:min(92vw,448px);padding:0;background:#f7eed9;color:#123e43;border:0;border-radius:3px;text-align:left;box-shadow:0 0 0 100vmax #011923a8,0 16px 60px #001821aa;z-index:40;max-height:94dvh;overflow:auto;touch-action:pan-y}
 main:has(#loss:not([hidden]))>:not(#loss){visibility:hidden}
 #loss *{touch-action:pan-y}
@@ -983,9 +990,11 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <span class=glints aria-hidden=true><i></i><i></i><i></i><i></i><i></i><i></i></span>
 <span class=rewardTitle>Discovery unlocked</span>
 <span id=discoveryNames></span>
+<span id=discoveryHint hidden>Saved in My Discoveries across voyages on this device.</span>
 </button>
 <div id=msg>Slide to FWD · Turn the wheel to steer</div>
 <footer>
+<div id="photoHint" role=status class="controlHint" hidden>Tap the camera icon to take a photo</div>
 <div id="orbitHint" class="controlHint" hidden><span>Swipe to orbit · Pinch to zoom</span><span>Drag the scene to orbit · Scroll to zoom</span></div>
 <div id="helmHint" class="controlHint" hidden>Drag the rim to steer<span class="shortcuts"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> to turn</span></div>
 <div id="helm" role="slider" tabindex="0" aria-label="Helm" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
@@ -1036,7 +1045,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <div id="lever" role="slider" tabindex="0" aria-label="Throttle" aria-orientation="vertical" aria-valuemin="-45" aria-valuemax="100" aria-valuenow="0">
 <div id="rail"><span>FWD</span><span id="neutral">N</span><span>REV</span><i id="powerTrack"></i><i id=ceilingMark hidden></i><i id="handle"><span id=th>0%</span></i></div></div>
 </footer>
-<div id=dockTip hidden><div id=dockAction></div><div id=trim hidden></div></div>
+<div id=dockTip hidden><div id=dockAction></div><div id=trim hidden></div><div id=stopHint hidden>The short dashed line ahead shows where the bow will stop if you select N now.</div></div>
 <section hidden id=loss role="alertdialog" aria-labelledby="impact" aria-describedby="lesson">
  <figure><canvas id=incidentFrame width=1050 height=600 aria-label="Collision photographed from above the water"></canvas>
  <figcaption><strong id=lostRoute></strong><time id=lostTime></time></figcaption></figure>

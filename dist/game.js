@@ -4096,6 +4096,16 @@ function arrivalOrbit(start){
 const tipsKey='island-passage.controlTips',tipsButton=$('controlTips')
 let controlTips=true
 try{controlTips=localStorage.getItem(tipsKey)!=='off'}catch{}
+const lessonKey='island-passage.lessons'
+const lessons=new Set()
+try{
+ for(const name of JSON.parse(localStorage.getItem(lessonKey)||'[]'))lessons.add(name)
+}catch{}
+function completeLesson(name){
+ if(lessons.has(name))return
+ lessons.add(name)
+ try{localStorage.setItem(lessonKey,JSON.stringify([...lessons]))}catch{}
+}
 function syncTipsButton(){
  tipsButton.setAttribute('aria-pressed',String(controlTips))
  tipsButton.querySelector('.switchState').textContent=controlTips?'On':'Off'
@@ -4113,9 +4123,12 @@ tipsButton.onclick=()=>{
  try{localStorage.setItem(tipsKey,controlTips?'on':'off')}catch{}
  if(!opening){
   showThrottleTip(intro===1||logbook.waitingForPower)
-  if(!controlTips)$('orbitHint').hidden=true
+  if(!controlTips){
+   for(const id of ['orbitHint','helmHint','photoHint','stopHint'])$(id).hidden=true
+  }
  }
 }
+let photoLessonAge=0,stopLessonAge=0
 let brakeHeld=false,mission=true,leg=1,secured=false,holdTime=0,failed=false
 function reset(approach=false){
  stormMotion=heel=0
@@ -4126,6 +4139,8 @@ function reset(approach=false){
 //  $('sceneHint').hidden=true
  helmHintTime=approach?0:6
  orbitHintTime=approach?0:6
+ $('photoHint').hidden=$('stopHint').hidden=true
+ photoLessonAge=stopLessonAge=0
  $('orbitHint').hidden=true
  $('helmHint').hidden=true
  $('helm').removeAttribute('aria-describedby')
@@ -4231,10 +4246,18 @@ function reportRow(name,value,caption){
  title.append(name,text);line.append(title,score)
  $('scores').append(line)
 }
+function dockingPrecision(offset,error,entry){
+ return Math.max(0,10-Math.max(0,Math.abs(offset)-1)*.145-Math.max(0,Math.abs(error)-1)*.2-Math.max(0,entry-3)*.7)
+}
+function dockingQuality(offset,error,entry){
+ if(Math.abs(offset)>24||Math.abs(error)>12)return 'Align'
+ const score=Math.round(dockingPrecision(offset,error,entry))
+ return score===10?'Excellent':score>=8?'Good':'Acceptable'
+}
 function captainReport(offset,error){
  let l=logbook,scores=$('scores'),late=l.budget?max(0,scoredSeconds(l)-l.budget):0
  let safety=max(0,10-contacts*3.5-l.closeCalls*.5)
- let precision=max(0,10-max(0,abs(offset)-1)*.145-max(0,abs(error)-1)*.2-max(0,(l.entry||0)-3)*.7)
+ let precision=dockingPrecision(offset,error,l.entry||0)
  let onTime=l.budget?max(0,10-15*late/l.budget):0
  let sailingScore=safety*.5+precision*.35
  let grade=l.practice?precision:l.budget?sailingScore+onTime*.15:sailingScore/.85
@@ -5113,7 +5136,7 @@ function guidance(dt){
    prompt='Slide toward FWD · Steer as you move'
   }else{
    if(abs(error)>12&&gap<125&&abs(offset)<=24)delta=error
-   prompt=speed>6.2||gap<150&&speed>3.2?'Reduce power':
+   prompt=gap<150&&speed>3?'Slow to 3 kn':speed>6.2?'Reduce power':
     lined?'Hold course':abs(delta)<3?'Align with berth':delta<0?'Steer left':'Steer right'
   }
  }else holdTime=0
@@ -5124,8 +5147,16 @@ function guidance(dt){
  if(leg===goal&&distance<420&&!secured){
   let side=berthPosition(offset)
   let heading=abs(error)<1?'Aligned':Math.round(abs(error))+'° '+(error<0?'left':'right')
-  let trim=side+' · '+heading
-  if($('trim').textContent!==trim)$('trim').textContent=trim
+  // Forecast with current speed until the bow crosses the entry line.
+  const entry=gap<=38&&logbook.entry!=null?logbook.entry:abs(speed)
+  const quality=dockingQuality(offset,error,entry)
+  const details=side+' · '+heading
+  const trim=quality==='Align'?details:quality+' · '+details
+  const row=$('trim')
+  if(row.textContent!==trim){
+   row.textContent=trim
+   row.dataset.quality=quality
+  }
  }
  $('trim').hidden=leg!==goal||distance>=420||secured
  if(secured){$('schedule').hidden=true;$('incident').hidden=true;speed=power=turn=0}
@@ -10835,6 +10866,23 @@ function releaseControls(){
 function controlsLive(){return !flareCamera?.active&&!graphicsLost&&!shutterBusy&&!menuOpen()&&!pause&&!failed&&!secured&&$('panel').hidden}
 const wheelTravel=150
 let hubStart=0
+function contextualTips(dt){
+ const photo=$('photoHint'),dock=$('stopHint')
+ const ready=controlTips&&controlsLive()&&!intro&&!highlight?.danger&&$('discoveryPopup').hidden
+ let wildlife=false
+ if(ready&&$('impactWarning').hidden&&!lessons.has('photo')&&$('msg').hidden&&$('dockTip').hidden&&$('helmHint').hidden){
+  for(const pin of photoPins.values()){
+   if(!pin.hidden&&!pin.disabled&&pin.subject&&
+     (pod.includes(pin.subject)||pin.subject===frenzy||/bear|otter|eagle|seal|sea lion|gull|heron|kingfisher|geese|porpoise|bigfoot/i.test(pin.subject.kind))){
+    wildlife=true;break
+   }
+  }
+ }
+ photo.hidden=!wildlife
+ if(wildlife&&(photoLessonAge+=dt)>=6)completeLesson('photo')
+ dock.hidden=!(ready&&!lessons.has('stop')&&berthGuide.visible&&!$('dockTip').hidden&&throttle>0)
+ if(!dock.hidden&&(stopLessonAge+=dt)>=6)completeLesson('stop')
+}
 function updateControlHints(dt){
  voyageShelf.showUnlocks()
 //  if(sceneHintTime){
@@ -10851,7 +10899,7 @@ function updateControlHints(dt){
   hint.hidden=!ready||!orbitHintTime
  }
  if(!helmHintTime)return
- if(abs(steering)>.02||secured||failed)helmHintTime=0
+ if(!controlTips||abs(steering)>.02||secured||failed)helmHintTime=0
  else if(intro)return
  else helmHintTime=max(0,helmHintTime-dt)
  const hint=$('helmHint')
@@ -10927,6 +10975,9 @@ function updateInstruments(applied,distance){
  $('speedReadout').classList.toggle('fast',distance<700&&abs(speed)>threshold)
 }
 function setThrottle(value){
+ if(value===0&&throttle>0&&!$('stopHint').hidden){
+  completeLesson('stop');$('stopHint').hidden=true
+ }
  throttle=max(-.45,min(1,value))
  if(throttle&&logbook.waitingForPower){
   logbook.waitingForPower=false
@@ -11402,6 +11453,7 @@ function frame(now){
  trackTrip(dt)
  guidance(dt)
  impactWarning(cruise,limit)
+ contextualTips(dt)
  handlingFeedback(limit,cruise,rangeToDock)
  if(!secured&&logbook.usedThrottle)voyageShelf.sample()
  // Keep visual motion separate from navigation and collision geometry.
@@ -12376,6 +12428,8 @@ let shutterBusy=false,photoOrbit=null
 const finder=$('finder'),crop=$('crop'),lensPointers=new Map()
 function expose(item){
  if(!item||!R||!controlsLive()||intro>.01)return
+ if(controlTips)completeLesson('photo')
+ $('photoHint').hidden=true
  shutterBusy=true
  releaseControls()
  const travel=mode!==1&&mode!==3&&leg!==goal&&!reduceMotion.matches

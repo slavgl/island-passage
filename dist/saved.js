@@ -88,6 +88,7 @@ const voyageShelf=(()=>{
    grid.replaceChildren()
    passageHistory.clear()
    recent=[]
+   lessons.clear();localStorage.removeItem(lessonKey)
    controlTips=true;syncTipsButton()
    setGlobalDifficulty('standard')
    // Other projects on the same GitHub Pages origin share localStorage.
@@ -323,6 +324,9 @@ const voyageShelf=(()=>{
   if(id!==logbook.saveId)return
   // Spotlight one new unlock per shot. Secret moments take priority.
   $('discoveryNames').textContent=spotlight(names)
+  const explain=controlTips&&!lessons.has('discovery')
+  $('discoveryHint').hidden=!explain
+  if(explain)completeLesson('discovery')
   popup.hidden=false
   if(!muted&&audio?.state==='running')sound?.discoveryChime()
   const reduced=reduceMotion.matches
