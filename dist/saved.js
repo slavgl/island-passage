@@ -312,13 +312,16 @@ const voyageShelf=(()=>{
  }
  const discoveries=$('discoveries')
  const notices=[],popup=$('discoveryPopup')
+ function spotlight(names){
+  return names.find(name=>momentLookup.get(name)?.[4])
+   ??names.find(name=>momentLookup.has(name))??names[0]
+ }
  function showUnlocks(){
   if(!notices.length||!popup.hidden||!controlsLive()||document.hidden)return
   const {id,names}=notices.shift()
   if(id!==logbook.saveId)return
   // Spotlight one new unlock per shot. Secret moments take priority.
-  $('discoveryNames').textContent=names.find(name=>momentLookup.get(name)?.[4])
-   ??names.find(name=>momentLookup.has(name))??names[0]
+  $('discoveryNames').textContent=spotlight(names)
   popup.hidden=false
   if(!muted&&audio?.state==='running')sound?.discoveryChime()
   const reduced=reduceMotion.matches
@@ -407,8 +410,16 @@ const voyageShelf=(()=>{
    const cursor=q.result
    if(cursor){keys.set(cursor.key,cursor.value);cursor.continue();return}
    const all=Object.values(groups).flat()
-   $('collectionCount').textContent=all.filter(n=>keys.has(n)).length+' / '+all.length
+   const unlocked=all.filter(name=>keys.has(name))
+   // The in-game compass follows the latest qualifying photo, even on a new voyage.
+   if(!group){
+    const latest=unlocked.sort((a,b)=>indexedDB.cmp(keys.get(b),keys.get(a)))[0]
+    if(latest)recent=spotlight(unlocked.filter(name=>!indexedDB.cmp(keys.get(name),keys.get(latest))))
+    group=Object.keys(groups).find(key=>groups[key].includes(recent))||'Wildlife'
+   }
+   $('collectionCount').textContent=unlocked.length+' / '+all.length
    for(const tab of $('collectionTabs').children){
+    tab.setAttribute('aria-pressed',String(tab.dataset.group===group))
     const entries=groups[tab.dataset.group]
     tab.lastChild.textContent=entries.filter(n=>keys.has(n)).length+'/'+entries.length
    }
@@ -431,7 +442,7 @@ const voyageShelf=(()=>{
     if(moment){
      card.classList.add('special')
      if(locked)put(mount,'span',moment[1],'clue')
-     put(mount,'b','#moment')
+     put(mount,'b','Challenge')
     }
     if(locked){
      card.dataset.locked=''
@@ -474,7 +485,8 @@ const voyageShelf=(()=>{
    tab.dataset.group=group
    tab.onclick=()=>chooseGroup(group)
   }
-  chooseGroup(Object.keys(groups).find(k=>groups[k].includes(recent))||'Wildlife',recent)
+  if(e.currentTarget===discoveries)chooseGroup(null)
+  else chooseGroup(Object.keys(groups).find(k=>groups[k].includes(recent))||'Wildlife',recent)
  }
  $('collectButton').onclick=discoveries.onclick=award.onclick=openCollection
  $('closeCollection').onclick=()=>collection.close()
