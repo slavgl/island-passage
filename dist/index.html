@@ -154,6 +154,8 @@ aside{justify-items:center}
 .tools button{position:relative;display:grid;place-items:center;width:100%;min-width:0;aspect-ratio:1;padding:0;border:0;border-radius:4px;pointer-events:auto;background:transparent;color:#cef5ec;box-shadow:none}
 .tools button+button:after{content:"";position:absolute;left:0;top:24%;height:52%;width:1px;background:#a1d9d459;pointer-events:none}
 .tools svg{width:55%;height:55%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#discoveries svg{width:62%;height:62%}
+#discoveries .dialNeedle{transform-origin:50% 50%;transform-box:view-box}
 @media(hover:hover){.tools button:hover{background:#195464;color:white}}
 .tools button:focus-visible{outline:2px solid #bcfff0;outline-offset:-2px}
 #sceneHint{right:calc(-100% - 4px);top:calc(100% + 10px);white-space:nowrap}
@@ -787,7 +789,7 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #slotGrid .mount svg{position:absolute;inset:0;width:100%;height:100%}
 #slotGrid .clue{position:absolute;inset:auto 0 0;padding:12px 7px 7px;background:linear-gradient(transparent,#041f2bdd 25%,#041f2bf5);color:#e0eeeb;font:12px/1.25 system-ui;text-wrap:pretty}
 #slotGrid .mount b{position:absolute;top:6px;left:6px;background:#072937e6;color:#f2cd89;font:600 11px/1.3 system-ui;padding:2px 6px;border-radius:3px}
-#discoveryPopup{position:fixed;z-index:12;pointer-events:none;left:50%;top:50%;translate:-50% -50%;width:min(66vw,310px);max-height:92dvh;padding:11px 14px 14px;text-align:center;background:radial-gradient(ellipse at 50% 17%,#26515aa6,transparent 65%),#052837e8;color:#ffda92;border:1px solid #dcb67052;border-radius:4px;box-shadow:inset 0 0 0 5px #082f3b,inset 0 0 0 6px #deb87659,0 9px 30px #00161ca6}
+#discoveryPopup{position:fixed;z-index:12;pointer-events:auto;cursor:pointer;touch-action:manipulation;left:50%;top:50%;translate:-50% -50%;width:min(66vw,310px);max-height:92dvh;padding:11px 14px 14px;text-align:center;background:radial-gradient(ellipse at 50% 17%,#26515aa6,transparent 65%),#052837e8;color:#ffda92;border:1px solid #dcb67052;border-radius:4px;box-shadow:inset 0 0 0 5px #082f3b,inset 0 0 0 6px #deb87659,0 9px 30px #00161ca6}
 main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 #print #resume:not(.earned)>span+span,#print #resume.earned>span:first-child{display:none}
 #print #resume.earned{background:#ffdf9f;color:#103940;border:1px solid #c79e58;font-weight:700}
@@ -817,8 +819,9 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 @keyframes setNorth{from{transform:rotate(-108deg)}75%{transform:rotate(6deg)}to{transform:rotate(0)}}
 @keyframes nameLight{0%,12%{opacity:0}42%{opacity:1;text-shadow:0 0 10px #ffd27aab}100%{text-shadow:0 0 0 transparent}}
 @keyframes glint{0%{transform:scale(0);opacity:0}36%{opacity:1;transform:translate(calc(var(--drift)*.4),-5px) scale(1)}100%{opacity:0;transform:translate(var(--drift),-19px) scale(.25)}}
-#discoveryPopup h2{font:700 11px/1.35 system-ui;text-transform:uppercase;letter-spacing:1.4px;color:#ffda92;margin:4px auto}
-#discoveryNames{font:normal clamp(20px,5.7vw,25px)/1.18 Georgia;color:#fff5d9;text-wrap:balance}
+#discoveryPopup>*{pointer-events:none}
+#discoveryPopup .rewardTitle{display:block;font:700 11px/1.35 system-ui;text-transform:uppercase;letter-spacing:1.4px;color:#ffda92;margin:4px auto}
+#discoveryNames{display:block;font:normal clamp(20px,5.7vw,25px)/1.18 Georgia;color:#fff5d9;text-wrap:balance}
 @media(max-width:365px){#collection{padding:11px}#collectionTabs button{font-size:11px}#slotGrid .clue{font-size:11px;padding:9px 5px 5px}}
 #slotGrid .mount small{position:absolute;bottom:5px;left:5px;background:#ffe1a4;color:#093240;font:700 12px system-ui;padding:2px 6px}
 #success #collectionAward{display:block;width:100%;margin:7px 0;padding:9px 5px;color:#ffe2a1;border:1px solid #b09b6b70;background:#17424b;font:600 15px Georgia}
@@ -862,8 +865,20 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
  </g>
 </svg>
 <span>Loading the harbour<i aria-hidden="true">.</i><i aria-hidden="true">.</i><i aria-hidden="true">.</i></span></div>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+ <g id="discoveryDial" fill="none" stroke="currentColor" stroke-width="1.35">
+  <circle cx="16" cy="16" r="12"/>
+  <path d="m7.5 7.5 2 2m13 13 2 2m0-17-2 2m-13 13-2 2"/>
+ </g>
+ <g id="discoveryRose" fill="currentColor" stroke="none">
+  <path opacity=".62" d="M8 8l8 5 8-5-5 8 5 8-8-5-8 5 5-8Z"/>
+  <path fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" d="M16 1l3 12 12 3-12 3-3 12-3-12-12-3 12-3Z"/>
+  <path d="M16 16V1l-3 12ZM16 16h15l-12-3ZM16 16v15l3-12ZM16 16H1l12 3Z"/>
+  <circle cx="16" cy="16" r="1.8"/>
+ </g>
+</defs></svg>
 <canvas id=sea></canvas><main class=harbour><div id=welcomeActions>
-<button id=newGame>New Voyage</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></svg>Travel Log</button><button id=collectButton aria-haspopup=dialog><svg aria-hidden=true width=22 height=22 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v18M16.5 4.5v6m-3-3h6"/></svg>My Discoveries</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
+<button id=newGame>New Voyage</button><button id=savedButton aria-haspopup="dialog"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14M5 9l4 .4M5 12l4 .4M15 9.4l4-.4M15 12.4l4-.4"/></svg>Travel Log</button><button id=collectButton aria-haspopup=dialog><svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32"><use href="#discoveryDial"/><g class="dialNeedle"><use href="#discoveryRose"/></g></svg>My Discoveries</button><button id=welcomeSettings aria-haspopup="dialog"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button></div>
 <p id=byline>Built with <svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px" role="img" aria-label="love"><path fill="#ff454f" d="M12 22C10 20.2 1 14.4 1 8A5.9 5.9 0 0 1 12 5A5.9 5.9 0 0 1 23 8C23 14.4 14 20.2 12 22Z"/></svg> by Slavik Permyakov</p><div id=targetPointer hidden aria-hidden="true">
 <svg viewBox="0 0 44 54" width="100%" height="100%">
  <path class="markerPin" d="M22 52 14 41a20 20 0 1 1 16 0Z" fill="#092e42" stroke="#f7dc9e" stroke-width="2"/>
@@ -892,7 +907,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <!-- In-voyage control disabled for now.
 <button id=photoJournal aria-label="Photo Journal" title="Photo Journal" aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg></button>
 -->
-<button id=discoveries aria-label="My Discoveries" title="My Discoveries" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><g id="discoveryGrid"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v18M16.5 4.5v6m-3-3h6"/></g></svg></button>
+<button id=discoveries aria-label="My Discoveries" title="My Discoveries" aria-haspopup="dialog"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32"><use href="#discoveryDial"/><g class="dialNeedle"><use href="#discoveryRose"/></g></svg></button>
 <!-- In-voyage control disabled for now.
 <button id=forecast aria-label="Choose a scene">
 <span id="sceneHint" class="controlHint" hidden>Try a different scene</span>
@@ -901,7 +916,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 -->
 <button id=settings aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
 </div></aside>
-<div id=discoveryPopup role=status aria-live=polite aria-atomic=true hidden>
+<button type=button id=discoveryPopup aria-live=polite aria-atomic=true title="Dismiss discovery" hidden>
 <svg class=goldFrame aria-hidden=true fill="none" stroke="currentColor"><rect width="100%" height="100%" rx="3" pathLength="1"/></svg>
 <svg class=compassRose aria-hidden=true viewBox="0 0 160 54" fill="none" stroke="currentColor">
  <path d="M4 27h44m64 0h44" opacity=".6"/>
@@ -914,10 +929,10 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
   <circle r="3.6" fill="#0a3541"/>
  </g></g>
 </svg>
-<div class=glints aria-hidden=true><i></i><i></i><i></i><i></i><i></i><i></i></div>
-<h2>Discovery unlocked</h2>
-<div id=discoveryNames></div>
-</div>
+<span class=glints aria-hidden=true><i></i><i></i><i></i><i></i><i></i><i></i></span>
+<span class=rewardTitle>Discovery unlocked</span>
+<span id=discoveryNames></span>
+</button>
 <div id=msg>Slide to FWD · Turn the wheel to steer</div>
 <footer>
 <div id="orbitHint" class="controlHint" hidden><span>Swipe to orbit · Pinch to zoom</span><span>Drag the scene to orbit · Scroll to zoom</span></div>
@@ -1038,7 +1053,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 </div></div>
 <div id="shareNotice" role="status"></div>
 <h2 id="printName"></h2><p id="caption"></p>
-<div class="bottomline"><button id="prevShot" aria-label="Previous photo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Previous</button><button id="nextShot" aria-label="Next photo">Next<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5 7 7-7 7M21 12H3"/></svg></button><button id="anotherShot" hidden>Take another shot</button><button id="resume"><span>Continue sailing</span><span>Add to <span class=destinationIcon><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#discoveryGrid"/></svg> My Discoveries</span></span></button></div>
+<div class="bottomline"><button id="prevShot" aria-label="Previous photo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Previous</button><button id="nextShot" aria-label="Next photo">Next<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5 7 7-7 7M21 12H3"/></svg></button><button id="anotherShot" hidden>Take another shot</button><button id="resume"><span>Continue sailing</span><span>Add to <span class=destinationIcon><svg aria-hidden="true" width="19" height="19" viewBox="0 0 32 32"><use href="#discoveryDial"/><g class="dialNeedle"><use href="#discoveryRose"/></g></svg> My Discoveries</span></span></button></div>
 </dialog>
 
 <dialog id=exportPhoto aria-labelledby=exportTitle>

@@ -324,7 +324,9 @@ const voyageShelf=(()=>{
   const reduced=reduceMotion.matches
   glowDiscoveries(reduced)
   const hold=popup.animate([{opacity:0},{opacity:1,offset:.08},{opacity:1}],3000)
+  popup.onclick=()=>hold.finish()
   hold.onfinish=()=>{
+   popup.onclick=null
    const rect=discoveries.getBoundingClientRect()
    const dx=rect.left+rect.width/2-innerWidth/2,dy=rect.top+rect.height/2-innerHeight/2
    const exit=popup.animate(reduced?[{opacity:1},{opacity:0}]:[
@@ -332,7 +334,15 @@ const voyageShelf=(()=>{
     {transform:'translate(0,0) scale(.76,.6)',opacity:1,offset:.18},
     {transform:'translate('+dx+'px,'+dy+'px) scale(.08)',opacity:0}
    ],{duration:reduced?220:1500,easing:'cubic-bezier(.35,0,.4,1)'})
-   exit.onfinish=()=>{popup.hidden=true}
+   exit.onfinish=()=>{
+    popup.hidden=true
+    if(!reduced&&id===logbook.saveId&&controlsLive()){
+     // The dial stays fixed as the needle swings and settles back north.
+     discoveries.querySelector('.dialNeedle').animate(
+      [0,-55,14,-5,0].map(deg=>({transform:'rotate('+deg+'deg)',easing:'ease-in-out'})),
+      1950)
+    }
+   }
   }
  }
  function glowDiscoveries(reduced){

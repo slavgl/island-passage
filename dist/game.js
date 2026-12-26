@@ -10664,7 +10664,7 @@ onkeydown=e=>{
   if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)captureExposure()}
   return
  }
- if(e.repeat||menuOpen())return;keys[key(e)]=1;if(e.code=='Space'){if(e.target===$('horn'))return;e.preventDefault();stop()}if(e.key=='c')camera();if(e.key=='m'||e.key=='Escape'&&!$('panel').hidden)toggle();if(e.key=='h')horn();if(e.key=='p')freeze()}
+ if(e.repeat||menuOpen())return;keys[key(e)]=1;if(e.code=='Space'){if(e.target===$('horn')||e.target===$('discoveryPopup'))return;e.preventDefault();stop()}if(e.key=='c')camera();if(e.key=='m'||e.key=='Escape'&&!$('panel').hidden)toggle();if(e.key=='h')horn();if(e.key=='p')freeze()}
 onkeyup=e=>keys[key(e)]=0
 const helm=$('helm'),lever=$('lever'),rim=$('rim'),throttleRail=$('rail')
 let wheelId=null,leverId=null,steering=0,prevAngle=0,centreDrag=false
