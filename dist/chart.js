@@ -301,5 +301,23 @@ const voyageAtlas=(()=>{
   ownShip(g,v)
   label(g,'N',n/2,27,'bold 27px Georgia')
  }
- return {mini,full,fit,base,trace,disk}
+ // Fixed chart extent. Keep lettering clear of every route and terminal leader.
+ function departureIslands(g,v){
+  for(const [name,x,z,angle] of [
+   ['Galiano',-7900,-14300,.54],
+   ['Salt Spring',-9400,6500,0],
+   ['Mayne',5600,-4110,.27],
+   ['N. Pender',5750,3070,.39],
+   ['S. Pender',10700,7180,.24],
+   ['Saturna',16100,2300,.06],
+   ['Vancouver Is.',-9130,14200,0]
+  ]){
+   g.save()
+   g.translate(...v.xy([x,z]))
+   g.rotate(angle)
+   label(g,name,0,0,'italic bold 33px Georgia, serif','#e0efcd')
+   g.restore()
+  }
+ }
+ return {mini,full,fit,base,trace,disk,departureIslands}
 })()

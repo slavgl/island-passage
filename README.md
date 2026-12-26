@@ -130,7 +130,7 @@ Tap a visible animal, boat, seaplane or wildlife or traffic label to take a phot
 
 Motion photos start at the shutter pose. If you continue sailing or take another shot before the animation finishes, the game renders the rest of the cycle in the background. Keep the game open until the motion is saved. An orca breach takes about 10 seconds of playback and a humpback takes 13 seconds, plus a brief overlap for looping. Capture and encoding time varies by device. Existing shorter recordings retain their original length.
 
-Tap the download icon on a photo to save the JPEG, a looping GIF or the video (MP4 where supported, otherwise WebM). Stills without motion offer JPEG only. Animated GIFs are made locally at up to 540 pixels wide and 15 frames per second. A long GIF can be larger than its video. The first photo to unlock a discovery stays in its slot.
+Tap the download icon to save the still photo directly as a JPEG. Motion playback remains available in the gallery. The first photo to unlock a discovery stays in its slot.
 
 Choose Journal on the voyage report after docking or finishing Roam Around. The journal shows only the current crossing’s photos and first sighting times. Retry approach keeps the journal and resets the docking score. Starting another sailing opens a fresh journal. Play again opens the sailing selector. Each new voyage, including Roam Around, has a 10% chance of a single Bigfoot encounter. The ledge must be at least 3.2 km from every terminal, and the ferry must be at least 2 km from all terminals.
 

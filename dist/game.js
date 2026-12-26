@@ -3936,7 +3936,7 @@ function selectedLevel(){
 // The six terminals share the same projected coordinates as the sailing chart.
 // 0 is Swartz Bay, 1–5 are the other terminals and -1 is free roaming.
 const ports=[{name:'Swartz Bay',point:swartz},...sailings.map(trip=>({name:trip.name,point:trip.points.at(-1)}))]
-const labelSites=[[60,91],[14,60],[75,63],[22,46],[74,36],[48,11]]
+const labelSites=[[60,91],[14,60],[80,55],[22,46],[74,36],[48,11]]
 const portView=voyageAtlas.fit([[-17400,-27000],[25600,16000]],900,43000,1)
 let fromIndex=null,toIndex=null,portBase=null
 function selectDestination(trip,origin){
@@ -3983,7 +3983,9 @@ function drawPortChart(){
  if(!portBase){
   portBase=document.createElement('canvas')
   portBase.width=portBase.height=900
-  voyageAtlas.base(portBase.getContext('2d'),portView,true)
+  const base=portBase.getContext('2d')
+  voyageAtlas.base(base,portView,true)
+  voyageAtlas.departureIslands(base,portView)
  }
  const g=$('portChart').getContext('2d')
  g.drawImage(portBase,0,0)
@@ -11881,7 +11883,7 @@ function showPrint(item,live,album=logbook.photos){
  $('resume').hidden=!live
  $('downloadShot').href=item.src
  nameDownload($('downloadShot'),'Photo',item.name,'jpg')
- $('downloadShot').onclick=e=>{e.preventDefault();photoExports.open(item,clip)}
+ // Use the native JPEG download even when motion playback is available.
  motionLab.pending(item)?.then(ready=>{
   if(ready&&printed===item){Object.assign(item,ready);play.hidden=false}
  })
