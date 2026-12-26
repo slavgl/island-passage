@@ -758,19 +758,20 @@ function beachParty(scene,index){
  }
  for(const side of [-1,1]){
   // The blankets follow the sand. Resting campers look up from rolled pillows.
-  const mat=shipyard(),u=side*24
+  const mat=shipyard(),u=side*12
   for(let j=0;j<11;j++){
-   const a=u-4.4+j*.8
+   const a=u-6.05+j*1.1
    const pt=(x,z)=>[x,scene.sandHeight(x,z)+.19,z]
    const tone=[1,2,8,9].includes(j)?0xcc9348:0x356976
-   for(let d=4;d<9;d++){
-    const A=pt(a,d),B=pt(a+.81,d),C=pt(a+.81,d+1),D=pt(a,d+1)
+   for(let d=5.5;d<10.5;d++){
+    const A=pt(a,d),B=pt(a+1.1,d),C=pt(a+1.1,d+1),D=pt(a,d+1)
     mat.triangle(A,B,C,tone);mat.triangle(A,C,D,tone)
    }
   }
   const camper=new T.Group(),shirt=side>0?0xd48332:0x6484ae
-  camper.position.set(u,scene.sandHeight(u,6)+.68,6)
-  camper.rotation.y=side<0?PI:0
+  camper.position.set(u,scene.sandHeight(u,8)+.49,8)
+  camper.scale.setScalar(1.47)
+  camper.rotation.y=side>0?PI:0
   camper.add(figure(add=>{
    add(-2.7,.3,0,1.14,.48,1.26,0xbeaf88)
    add(-2.4,1,0,.84,.84,.85,0xc08d68)
@@ -790,21 +791,27 @@ function beachParty(scene,index){
    add(.018,2.21,0,.088,.34,.1,0xc08d68)
   })
   arm.position.set(-1.2,.68,.88);arms.push(arm);camper.add(arm)
-  nightGroup.add(mat.mesh(),camper)
+  mat.tube([u-6,2.87,10.5],[u+6,2.87,10.5],.125,0xe7ad60,6)
+  const blanket=mat.mesh()
+  firelight(blanket)
+  // These meshes use camper-local coordinates. Keep their warm fill local too.
+  const fill=new T.MeshLambertMaterial({emissive:0x27150d})
+  camper.children[0].material=arm.material=fill
+  nightGroup.add(blanket,camper)
  }
  kids.add(sand.mesh())
  scene.blankets=nightGroup;scene.castle={kids,cx,h}
  body.add(kids,kayaks,nightGroup)
  scene.stargaze=time=>{
   nightGroup.visible=weather.night.value>.55
-  kids.visible=scene.familyCamp&&!nightGroup.visible
-  kayaks.visible=scene.paddling&&!nightGroup.visible
+  kids.visible=!nightGroup.visible&&!!scene.familyCamp
+  kayaks.visible=!nightGroup.visible&&!!scene.paddling
   if(kids.visible)play.forEach((arm,i)=>{
    arm.rotation.x=-.27-.29*sin(time*(i?2.38:3.1)+i*2)
    arm.rotation.y=(i?1:-1)*.18*cos(time*1.7+i)
   })
   if(nightGroup.visible)arms.forEach((arm,i)=>{
-   arm.rotation.z=-1.48+1.36*smooth(-.7,.3,sin(time*.63+i*2.8))
+   arm.rotation.z=-1.48+1.36*smooth(-.86,-.08,sin(time*.63+i*PI))
    arm.rotation.x=.13*cos(time*.95+i)
   })
  }

@@ -427,11 +427,11 @@ const voyageShelf=(()=>{
     tab.lastChild.textContent=entries.filter(n=>keys.has(n)).length+'/'+entries.length
    }
    const placeholder=collectionArt(group)
-   // Photo keys sort by voyage start, then capture order. Equal keys and
+   // Newest voyage first, then newest capture within each voyage. Equal keys and
    // locked cards retain their catalogue order without changing the tabs.
    const ordered=[...groups[group]].sort((a,b)=>{
     if(!keys.has(a)||!keys.has(b))return Number(keys.has(b))-Number(keys.has(a))
-    return indexedDB.cmp(keys.get(a),keys.get(b))
+    return indexedDB.cmp(keys.get(b),keys.get(a))
    })
    for(const name of ordered){
     const card=put(grid,'button','','slot')

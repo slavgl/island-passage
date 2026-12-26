@@ -9121,7 +9121,10 @@ function campBeach(scene,index){
   let apron=2.64+.32*cos(x*.16)+rough*(.35+.65*smooth(6,14,crest))
   let back=smooth(12,29,-z)*(3+sin(x*.4)*1.4)
   let edge=smooth(30,51,abs(x)+3*sin(z*.24+index))
-  return apron+back-(level+5)*(smooth(8,23,crest)+edge+smooth(30,42,-z))
+  // A level patch of dry sand beside the fire, clear of the sloping tideline.
+  const pad=(1-smooth(6.3,9,abs(abs(x)-12)))*(1-smooth(2.7,4.7,abs(z-8)))
+  const natural=apron+back-(level+5)*(smooth(8,23,crest)+edge+smooth(30,42,-z))
+  return natural+(2.65-natural)*pad
  }
  scene.sandHeight=height
  const edge=Array.from({length:103},(_,i)=>{
@@ -9167,7 +9170,7 @@ function campBeach(scene,index){
 function beachCamp(site,index){
  const scene=shoreScene(site,'Beach campers',30,6,-7,1100)
  if(index===0)scene.body.position.y+=3.6
- const kit=shipyard(),{tier,tube,triangle,mesh}=kit,body=scene.body
+ const kit=shipyard(),{tube,mesh}=kit,body=scene.body
  scene.origin.copy(body.position)
  campKit(kit)
  campBeach(scene,index)
@@ -9186,14 +9189,18 @@ function beachCamp(site,index){
   const ridge=mesh();scene.ridges.push(ridge);body.add(ridge)
  }
  beachParty(scene,index)
- let people=figure(add=>{
+ const stones=figure(add=>{
   for(let i=0;i<14;i++){
    let a=i*PI/7
    add(4*cos(a),3,6+4*sin(a),1.16,1.2,1.1,i%2?0x605953:0x8f8478)
   }
+ })
+ const daytime=shipyard()
+ dayCampKit(daytime)
+ const people=figure(add=>{
   for(let s of [-1,1]){
    let x=s*8,c=s>0?0xc84029:0x28487a,skin=s>0?0xedbb82:0xaa6947
-   tube([x,3.5,2],[x,3.5,11],1.45,0x72462e)
+   daytime.tube([x,3.5,2],[x,3.5,11],1.45,0x72462e)
    add(x,6.7,6,1.48,2.5,1.7,c,s*.17)
    add(x-s*.52,9.7,6,1.22,1.41,1.25,skin)
    add(x-s*.53,10.31,6,1.44,.4,1.5,s>0?0x315b5f:0xebad42)
@@ -9214,23 +9221,28 @@ function beachCamp(site,index){
     add(x-s*1.3,6.8,6+j*1.34,.55,1.75,.59,c,-s*.92)
     add(x-s*2.7,6.1,6+j*1.34,.6,.56,.61,skin)
    }
-   tube([x-s*2,6,6],[s*1.3,5.5,6],.1,0x482716)
+   daytime.tube([x-s*2,6,6],[s*1.3,5.5,6],.1,0x482716)
    add(s*1.3,5.5,6,.42,.46,.4,white)
   }
  })
- tier(2,3,2.5,5,9,0x166678,0,13.5);tier(5,.6,2.7,5,9,white,0,13.5)
+ daytime.tier(2,3,2.5,5,9,0x166678,0,13.5);daytime.tier(5,.6,2.7,5,9,white,0,13.5)
  for(let i=-1;i<=1;i++)tube([-2,3.5,6+i],[2,3.5,6-i],.66,0x472515)
  let fire=new T.Group();fire.position.set(0,3.7,6)
  fire.add(campFlames(index))
  let glow=new T.Sprite(new T.SpriteMaterial({map:beaconGlow,color:0xff7b1a,opacity:.67,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
  glow.scale.set(17,16,1);glow.position.y=2;fire.add(glow)
  const gear=mesh()
- people.material=new T.MeshLambertMaterial()
- firelight(people);firelight(gear)
- body.add(people,gear,fire)
+ const seats=daytime.mesh()
+ for(const part of [people,stones]){
+  part.material=new T.MeshLambertMaterial()
+  firelight(part)
+ }
+ firelight(seats);firelight(gear)
+ body.add(people,seats,stones,gear,fire)
  airDrift(body,0,5,6,.93,true)
  scene.animate=(time=t)=>{
   scene.stargaze(time)
+  people.visible=seats.visible=!scene.blankets.visible
   glow.material.opacity=.62+.1*cos(time*13)+.07*sin(time*19)
  }
 }

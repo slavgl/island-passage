@@ -844,7 +844,7 @@ function firelight(mesh){
   `)
  }
 }
-function campKit({tube,tier,triangle}){
+function campKit({tube,triangle}){
  for(const s of [-1,1]){
   const x=s*17
   for(const j of [-1,1]){
@@ -859,6 +859,8 @@ function campKit({tube,tier,triangle}){
   tube([x-9.92,2.09,5.1],[x+9.92,2.09,5.1],.26,0x3e342c)
   triangle([x-4.23,2.49,5.21],[x,10.6,5.22],[x-1.36,3.2,5.94],0xb16c32)
  }
+}
+function dayCampKit({tube,tier}){
  for(let i=0;i<7;i++){
   let a=-17+1.48*(i%4)+(i>=4?.77:0),h=i<4?2.9:4.1
   tube([a,h,6],[a,h,10+.62*sin(i)],.81,0x705036,7)
