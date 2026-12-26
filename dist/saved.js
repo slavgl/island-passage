@@ -322,26 +322,26 @@ const voyageShelf=(()=>{
   popup.hidden=false
   if(!muted&&audio?.state==='running')sound?.discoveryChime()
   const reduced=reduceMotion.matches
+  glowDiscoveries(reduced)
   const hold=popup.animate([{opacity:0},{opacity:1,offset:.08},{opacity:1}],3000)
   hold.onfinish=()=>{
    const rect=discoveries.getBoundingClientRect()
    const dx=rect.left+rect.width/2-innerWidth/2,dy=rect.top+rect.height/2-innerHeight/2
    const exit=popup.animate(reduced?[{opacity:1},{opacity:0}]:[
-    {transform:'none'},
-    {transform:'scale(.72,.52)',offset:.24},
+    {transform:'translate(0,0) scale(1)',opacity:1},
+    {transform:'translate(0,0) scale(.76,.6)',opacity:1,offset:.18},
     {transform:'translate('+dx+'px,'+dy+'px) scale(.08)',opacity:0}
-   ],{duration:reduced?220:680,easing:'cubic-bezier(.42,0,.24,1)'})
-   exit.onfinish=()=>{
-    popup.hidden=true
-    if(id===logbook.saveId&&controlsLive())glowDiscoveries(reduced)
-   }
+   ],{duration:reduced?220:1500,easing:'cubic-bezier(.35,0,.4,1)'})
+   exit.onfinish=()=>{popup.hidden=true}
   }
  }
  function glowDiscoveries(reduced){
   const glow={color:'#ffe5a2',backgroundColor:'#57451f',boxShadow:'inset 0 0 0 1px #ffdc86, 0 0 12px #ffce6777'}
   const soft={color:'#ffda82',backgroundColor:'#243b39',boxShadow:'inset 0 0 0 1px #ffdc8644, 0 0 4px #ffce6722'}
-  discoveries.animate(reduced?[glow,{...glow,offset:.75},{}]:
-   [{},glow,soft,glow,{}],{duration:4200,easing:'ease-in-out'})
+  // The second crest coincides with the card reaching the icon at 4.5 seconds.
+  const frames=reduced?[glow,{...glow,offset:.75},{}]:
+   [{},{...glow,offset:.2},{...soft,offset:.42},{...glow,offset:4.5/7},{}]
+  discoveries.animate(frames.map(frame=>({...frame,easing:'ease-in-out'})),7000)
  }
  const groups=Object.fromEntries(Object.entries(photoGroups).map(([category,subjects])=>{
   const related=key=>momentEntries.filter(row=>row[2]===key).map(row=>row[0])

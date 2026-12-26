@@ -771,7 +771,7 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #discoveryFilters{display:flex;gap:8px;padding:10px 0;border-bottom:1px solid #98bdb956}
 #discoveryFilters button{min-height:36px;padding:5px 14px;border:1px solid #719a9c;border-radius:18px;background:transparent;color:#c6e0dd;font:600 14px system-ui}
 #discoveryFilters [aria-pressed=true]{background:#a6ded0;border-color:#a6ded0;color:#082d39}
-#slotGrid [hidden]{display:none}
+#slotGrid .slot[hidden],#slotGrid .noMatches[hidden]{display:none}
 #slotGrid .noMatches{grid-column:1/-1;text-align:center;margin:15px 0}
 #collectionTabs button{padding:7px 1px;min-height:40px;border:0;background:#103c48;color:#d1e6e1;font:600 13px system-ui;border-radius:2px}
 #collectionTabs small{display:block;letter-spacing:0;color:inherit;font:12px monospace;margin-top:2px}
