@@ -86,6 +86,7 @@ const voyageShelf=(()=>{
    selected=null
    rows.replaceChildren()
    grid.replaceChildren()
+   setTargets([])
    passageHistory.clear()
    recent=[]
    lessons.clear();localStorage.removeItem(lessonKey)
@@ -273,6 +274,9 @@ const voyageShelf=(()=>{
   tx.oncomplete=()=>{
    l.written=photoCount
    for(const [name] of earned)l.unlocks.push(name)
+   if(earned.some(([name])=>targets.includes(name))){
+    setTargets(targets.filter(name=>!earned.some(([key])=>key===name)))
+   }
    if(l===logbook&&earned.length){
     updateAward()
     // Save immediately even if the player closes Field Notes or takes another shot.
@@ -367,6 +371,73 @@ const voyageShelf=(()=>{
   return [category,[...subjects.flatMap(name=>photoSlots.has(name)?[name]:related(name)),...related(category)]]
  }))
  let page=0
+ const targetKey='island-passage.discovery-targets'
+ const catalog=new Set(Object.values(groups).flat())
+ const maxTargets=3
+ const compactTracking=matchMedia('(max-width:600px),(max-height:510px)')
+ const toggle=$('trackingToggle')
+ let targets=[],limitTimer,expanded=false
+ toggle.onclick=()=>{expanded=!expanded;paintTargets()}
+ compactTracking.addEventListener('change',paintTargets)
+ try{
+  const stored=JSON.parse(localStorage.getItem(targetKey))
+  if(Array.isArray(stored))targets=[...new Set(stored.filter(n=>catalog.has(n)))].slice(0,maxTargets)
+ }catch{}
+ function targetTitle(name){
+  // Keep hidden titles a surprise even in the selection strip.
+  if(!momentLookup.get(name)?.[4])return name
+  return Object.keys(groups).find(k=>groups[k].includes(name))+' secret'
+ }
+ function setTargets(names){
+  targets=names
+  try{
+   if(names.length)localStorage.setItem(targetKey,JSON.stringify(names))
+   else localStorage.removeItem(targetKey)
+  }catch{}
+  if(collection.open)paintTargets()
+ }
+ function toggleTarget(name){
+  if(targets.includes(name))setTargets(targets.filter(n=>n!==name))
+  else if(targets.length<maxTargets)setTargets([...targets,name])
+  else{
+   clearTimeout(limitTimer)
+   $('trackingHelp').textContent=compactTracking.matches?'Remove one first':'Three selected. Remove one to track another.'
+   $('trackingHelp').classList.add('full')
+   limitTimer=setTimeout(paintTargets,3200)
+  }
+ }
+ function paintTargets(){
+  clearTimeout(limitTimer)
+  $('trackingCount').textContent=targets.length+' / '+maxTargets
+  $('trackingHelp').classList.remove('full')
+  const compact=compactTracking.matches
+  if(!targets.length||!compact)expanded=false
+  toggle.hidden=!compact||!targets.length
+  toggle.setAttribute('aria-expanded',String(expanded))
+  toggle.firstElementChild.textContent=expanded?'Hide':'View targets'
+  $('trackingHelp').textContent=compact?(targets.length?'':'Tap a card to track'):
+   targets.length===maxTargets?'Tap a name to stop tracking.':'Tap an undiscovered card to track it.'
+  const row=$('trackingNames')
+  row.hidden=compact&&!expanded
+  row.replaceChildren()
+  for(const name of targets){
+   const chip=put(row,'button',targetTitle(name))
+   chip.setAttribute('aria-label','Stop tracking '+targetTitle(name))
+   chip.onclick=()=>toggleTarget(name)
+  }
+  for(const card of grid.querySelectorAll('[data-locked]')){
+   const on=targets.includes(card.dataset.locked)
+   card.setAttribute('aria-pressed',String(on))
+  }
+ }
+ function tracking(actor){
+  if(!targets.length)return null
+  const subject=actor===trouble?'Vessel in distress':actor===patrolShip?'Frigate':
+   actor===timber?'Floating log':actor.circling?'Feeding frenzy':actor.net?'Bubble-net feeding':
+   actor.pair?'Whale & calf':actor.big?'Bigfoot':actor.eagle?'Bald eagle':
+   ({dolphin:'Dolphins',orca:'Pod of orcas',whale:'Whale',Kayak:'Kayakers',Swimmers:'Superyacht'})[actor.kind]||actor.kind
+  return targets.find(name=>name===subject||canTrackMoment(name,subject,actor))||null
+ }
  const labelMeasure=document.createElement('canvas').getContext('2d')
  labelMeasure.font='100px Georgia,serif'
  const filters=$('discoveryFilters').children
@@ -418,6 +489,7 @@ const voyageShelf=(()=>{
    if(cursor){keys.set(cursor.key,cursor.value);cursor.continue();return}
    const all=Object.values(groups).flat()
    const unlocked=all.filter(name=>keys.has(name))
+   if(targets.some(name=>keys.has(name)))setTargets(targets.filter(name=>!keys.has(name)))
    // The in-game compass follows the latest qualifying photo, even on a new voyage.
    if(!group){
     const latest=unlocked.sort((a,b)=>indexedDB.cmp(keys.get(b),keys.get(a)))[0]
@@ -452,9 +524,13 @@ const voyageShelf=(()=>{
      put(mount,'b','Challenge')
     }
     if(locked){
-     card.dataset.locked=''
+     card.disabled=false
+     card.dataset.locked=name
+     card.onclick=()=>toggleTarget(name)
+     card.setAttribute('aria-pressed',String(targets.includes(name)))
+     mount.insertAdjacentHTML('beforeend','<svg class="trackDial" viewBox="0 0 32 32" aria-hidden="true"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg>')
      mount.insertAdjacentHTML('afterbegin',placeholder)
-     card.setAttribute('aria-label',title+', locked'+(moment?', moment. '+moment[1]:''))
+     card.setAttribute('aria-label','Track '+title+(moment?'. '+moment[1]:''))
      continue
     }
     const get=photos.get(keys.get(name))
@@ -484,6 +560,8 @@ const voyageShelf=(()=>{
   const earned=e.currentTarget===award?logbook.unlocks:[]
   const recent=earned.find(n=>momentLookup.has(n))||earned.at(-1)
   for(const filter of filters)filter.ariaPressed='false'
+  expanded=false
+  paintTargets()
   showMenu(collection)
   $('collectionTabs').replaceChildren()
   for(const group in groups){
@@ -587,5 +665,5 @@ const voyageShelf=(()=>{
    exists.onsuccess=()=>{if(exists.result)photos.put(item,key)}
   }catch{status(l,unavailable)}
  }
- return {save,sample,updateMotion,updateAward,showUnlocks}
+ return {save,sample,updateMotion,updateAward,showUnlocks,tracking}
 })()

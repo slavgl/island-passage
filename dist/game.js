@@ -3815,6 +3815,7 @@ function restoreWeatherOptions(){
 restoreWeatherOptions()
 function menuOpen(){return opening||$('collection').open||$('postcard').open||settingsScreen.open||$('print').open||routeScreen.open||$('journal').open}
 function chooseTrip(trip){
+ targetSounds.clear()
  if(!opening)leaveVoyage()
  const chosen=routeScreen.querySelector('[data-scene][aria-pressed=true]').dataset.scene
  if(chosen!==sceneKey)applyScene(chosen)
@@ -9652,6 +9653,20 @@ function photoTag(){
 function captionHeld(tag,now){
  return tag?.compact===false&&!tag.hidden&&now<tag.holdUntil
 }
+const targetSounds=new Map()
+function flagTarget(tag,actor,eligible){
+ const target=eligible&&voyageShelf.tracking(actor)||null
+ if(tag.targetName===target)return
+ tag.targetName=target
+ tag.classList.toggle('tracked',!!target)
+ const icon=tag.badge.firstElementChild
+ icon.setAttribute('viewBox',target?'0 0 32 32':'0 0 24 24')
+ icon.innerHTML=target?'<use href="#discoveryDial"/><use href="#discoveryRose"/>':'<use href="#cameraMark"/>'
+ // Reusing a pin or briefly looking away must not retrigger the sound.
+ if(!target||t<(targetSounds.get(target)??-Infinity)+45)return
+ targetSounds.set(target,t)
+ if(!muted&&audio?.state==='running')sound?.targetChime()
+}
 function sightingTag(actor,compact){
  const key=photoGroup(actor)
  let tag=photoPins.get(key)
@@ -9797,9 +9812,11 @@ function smallPhotoTags(bounds){
   if(top<20||target-top>44||clearTagTop(bounds,left,top,19,1)<top)continue
   const pin=sightingTag(actor,true)
   shown.add(key)
+  flagTarget(pin,actor,true)
   pin.disabled=false
   pin.classList.remove('noPhoto','danger')
-  if(pin.title!==name){pin.title=name;pin.setAttribute('aria-label','Photograph '+name)}
+  const label=pin.targetName?'Tracked discovery · '+name:name
+  if(pin.title!==label){pin.title=label;pin.setAttribute('aria-label','Photograph '+label)}
   moveTag(pin,left,top)
   bounds.push({left:left-19,right:left+19,top:top-19,bottom:top+19})
  }
@@ -9897,6 +9914,7 @@ function showLookout(){
   if(cue.screen.behind||abs(cue.screen.y)>1||(cue.retained&&abs(cue.screen.x)>1))return false
   if(!inSight(ship))return false
   cue.held=captionHeld(photoPins.get(photoGroup(ship)),now)
+  cue.tracked=voyageShelf.tracking(ship)
   if(ship.racer>=0){
    if(raceShown)return false
    raceShown=true
@@ -9905,9 +9923,10 @@ function showLookout(){
  })
  // Leave the departure instructions readable. Direct taps still use subjects().
  // Give fleeting subjects an invitation before persistent background landmarks.
- const priority=({ship,danger,held})=>{
+ const priority=({ship,danger,held,tracked})=>{
   if(danger)return 0
   if(held)return .5
+  if(tracked)return .75
   if(ship.big)return 1
   if(ship===cedarScene||ship.kind==='Black bears')return 2
   if(ship.kind==='Harbour porpoises'||ship.kind==='Catamaran')return 3
@@ -9976,7 +9995,9 @@ function placeLookout({ship,danger=false,d,screen:p,held},occupied,bounds){
  if(lookout.caption.textContent!==text)lookout.caption.textContent=text
  lookout.style.width=width+'px'
  lookout.removeAttribute('title')
- lookout.removeAttribute('aria-label')
+ flagTarget(lookout,ship,!danger&&!unshootable)
+ if(lookout.targetName)lookout.setAttribute('aria-label','Tracked discovery · '+text)
+ else lookout.removeAttribute('aria-label')
  lookout.classList.toggle('danger',danger)
  lookout.classList.toggle('noPhoto',unshootable)
  lookout.disabled=unshootable
@@ -10762,6 +10783,9 @@ function makeSound(ctx){
   mix(radialEngine,.092*fly,150*pitch,pan)
   mix(air,.12*fly,580*pitch,pan)
  }
+ function targetChime(){
+  call(0,0,[1,.09],.026,[[0,0,880],[.018,1,880],[.15,.29,880],[.68,0,880]])
+ }
  function discoveryChime(landed=false){
   if(landed){
    // A spring click and a pair of decaying metallic resonances as the compass settles.
@@ -10775,7 +10799,7 @@ function makeSound(ctx){
    call(delay,0,[1,.17,.035],volume,[[0,0,hz],[.014,1,hz],[.12,.42,hz],[.46,.09,hz],[1.08,0,hz]])
   }
  }
- return {master,monitor,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime}
+ return {master,monitor,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime,targetChime}
 }
 let dockingTail=0
 function mooringSound(){
@@ -12467,7 +12491,10 @@ function expose(item){
  harbour.inert=true
  for(const tag of photoPins.values())tag.hidden=true
  pointer.hidden=true
- $('subjectTitle').textContent=item.name
+ $('subjectName').textContent=item.name
+ const target=voyageShelf.tracking(item.actor)
+ $('targetClue').textContent=momentLookup.get(target)?.[1]||''
+ $('targetClue').hidden=!$('targetClue').textContent
  $('lensZoom').textContent='1×'
  finder.classList.add('approaching')
  finder.hidden=false

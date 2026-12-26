@@ -207,13 +207,15 @@ test('expanded captions keep their slot for three seconds without extending it e
  const ctx={photoPins,photoGroup:a=>a,freePins:[],reduceMotion:{matches:true},performance:{now:()=>now},
   photoTag:()=>({classList:{toggle(){}},style:{}}),cedarScene:{}}
  vm.runInNewContext(section('function captionHeld(', 'function moveTag(')+
-  section('const priority=({ship,danger,held})', '// Keep existing captions')+';this.rank=priority',ctx)
+  section('const priority=({ship,danger,held,tracked})', '// Keep existing captions')+';this.rank=priority',ctx)
  const tag=ctx.sightingTag(actor,true)
  assert.equal(ctx.captionHeld(tag,now),false)
  ctx.sightingTag(actor,false)
  now+=2999
  ctx.sightingTag(actor,false)
  const rank=()=>ctx.rank({ship:actor,held:ctx.captionHeld(tag,now)})
+ assert.ok(rank()<ctx.rank({ship:rival,tracked:true}))
+ assert.ok(ctx.rank({ship:rival,tracked:true})<ctx.rank({ship:rival}))
  assert.ok(rank()<ctx.rank({ship:rival}))
  assert.ok(rank()>ctx.rank({ship:rival,danger:true}))
  now++

@@ -79,6 +79,39 @@ function photoDepth(texture){
   return false
  }
 }
+// A marker invites the player to wait for a pose or compose a shot.
+ // Only photographMoments can award it, after checking the actual pixels.
+function momentWeather(){
+ return {night:weather.night.value>.7,sunset:weather.dusk.value>.7,
+  storm:weather.rainfall.value>.7,morning:weather.mistLevel.value>.45}
+}
+function canTrackMoment(name,subject,actor){
+ const row=momentLookup.get(name)
+ if(!row)return false
+ const base=row[2]==='Sky'?(name==='Perfect Alignment'?'Lighthouse':'Ferry'):row[2]
+ if(subject!==base&&!(name==='Golden Breach'&&subject==='Whale & calf'))return false
+ const {night,sunset,storm,morning}=momentWeather()
+ switch(name){
+  case 'Golden Breach':return sunset
+  case 'Into the Mist':case 'Heavy Traffic':case 'Forgotten Passage':return morning
+  case 'Beacon in the Storm':case 'Against the Odds':return storm
+  case 'Written in the Stars':return night&&!!actor.blankets?.visible
+  case 'Summer Memories':return !!actor.castle?.kids.visible
+  case 'Dinner with a View':return sunset&&actor.hasDinner
+  case 'After Hours':return night&&!!actor.swimmers
+  case 'The Deep End':return !!actor.swimmers?.body.visible||actor.kind==='Swimmers'
+  case 'Northern Exposure':return night&&weather.aurora.value>.35
+  case 'City at Sea':case 'Love Lights Up':case 'Guiding Light':return night
+  case 'Midnight Glow':return night&&bloom.value>.45
+  case 'Perfect Alignment':case 'Under Full Sail':case 'Above It All':case 'Canadian Postcard':return sunset
+  case 'Mother’s Embrace':return !!actor.pup?.visible
+  case 'Catch of the Day':return !!actor.fish?.visible||!!actor.hunt&&!actor.inland
+  case 'On the Hunt':return pod.some(e=>e.circling&&!e.dove)
+  case 'Passing Giants':return [...traffic,...dockedSubjects].some(s=>s!==actor&&s.kind==='Ferry'&&s.body.visible&&
+   (s.anchor||s.body).position.distanceToSquared((actor.anchor||actor.body).position)<1200**2)
+  default:return true
+ }
+}
 function photographMoments(item){
  const visible=photoDepth(photoPass().target.depthTexture)
  const point=(obj,x=0,y=0,z=0)=>new V(x,y,z).applyMatrix4(obj.matrixWorld)
@@ -87,8 +120,7 @@ function photographMoments(item){
   return !!obj&&visible(point(obj,x,y,z),r)
  }
  const a=item.actor,kind=a.kind,body=a.body
- const night=weather.night.value>.7,sunset=weather.dusk.value>.7
- const f={night,sunset,storm:weather.rainfall.value>.7,morning:weather.mistLevel.value>.45}
+ const f=momentWeather(),{night}=f
  const swimmers=pod.filter(e=>!e.dove&&e.body.position.y> -5&&seen(e.body,e.length||24))
  const whales=swimmers.filter(e=>e.kind==='whale'),orcas=swimmers.filter(e=>e.kind==='orca')
  const dolphins=swimmers.filter(e=>e.kind==='dolphin')
@@ -165,5 +197,5 @@ function collectionArt(group){
  <path stroke="${light}" stroke-width="1.3" opacity=".53" d="${marks}"/>
  <path fill="${night?light:ink}" fill-rule="evenodd" d="${platePaths[group]}"/>
  <path stroke="${light}" stroke-width="1.5" fill="none" d="M44 89q9 -3 18 0t18 0t18 0t18 0t18 0"/>
- <g transform="translate(0 -88)"><circle fill="#092c39" cx="163" cy="104" r="12"/><path stroke="#d6dfce" fill="none" stroke-width="1.8" d="M160 103v-3a3 3 0 0 1 6 0v3M159 103h8v6h-8z"/></g></svg>`
+ </svg>`
 }

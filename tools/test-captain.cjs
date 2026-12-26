@@ -140,3 +140,32 @@ test('live berth feedback uses the same rounded precision as the report',()=>{
   assert.equal(ctx.dockingQuality(d,h,v),mark===10?'Excellent':mark>=8?'Good':'Acceptable')
  }
 })
+
+test('tracking matches the encounter and scene without awarding a pose',()=>{
+ const weather={night:{value:0},rainfall:{value:0},mistLevel:{value:0},dusk:{value:1}}
+ const ctx={weather,pod:[],bloom:{value:0},traffic:[],dockedSubjects:[]}
+ const moments=fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')
+ const {track,earned,entries}=vm.runInNewContext(moments+';({track:canTrackMoment,earned:earnedMoments,entries:momentEntries})',ctx)
+ assert.equal(track('Golden Breach','Whale',{}),true)
+ assert.equal(track('Golden Breach','Whale & calf',{}),true)
+ assert.equal(track('Golden Breach','Bubble-net feeding',{}),false)
+ assert.equal(earned({sunset:true}).length,0)
+ weather.dusk.value=0
+ assert.equal(track('Golden Breach','Whale',{}),false)
+ assert.equal(track('Against the Odds','Sailboat',{}),false)
+ weather.rainfall.value=1
+ assert.equal(track('Against the Odds','Sailboat',{}),true)
+ assert.equal(track('On the Hunt','Feeding frenzy',{}),false)
+ ctx.pod.push({circling:true})
+ assert.equal(track('On the Hunt','Feeding frenzy',{}),true)
+ assert.equal(track('After Hours','Superyacht',{swimmers:{}}),false)
+ weather.night.value=1
+ assert.equal(track('After Hours','Superyacht',{swimmers:{}}),true)
+ assert.equal(track('Midnight Glow','Dolphins',{}),false)
+ ctx.bloom.value=1
+ assert.equal(track('Midnight Glow','Dolphins',{}),true)
+ assert.equal(track('Perfect Alignment','Lighthouse',{}),false)
+ assert.equal(track('Guiding Light','Lighthouse',{}),true)
+ assert.equal(track('Summer Memories','Beach campers',{castle:{kids:{visible:false}}}),false)
+ for(const [name] of entries)assert.equal(track(name,'Unrelated',{}),false,name)
+})

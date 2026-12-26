@@ -433,6 +433,12 @@ body:has(#journal[open]) :is(#print,#postcard)::backdrop{background:#031c2bbd;ba
 .lookout:focus-visible .photoBadge{outline:2px solid #ffdf9f;outline-offset:1px}
 .lookout.danger .photoBadge{background:#832616ed;color:white;border-color:#ffa887}
 .noPhoto .photoBadge svg{visibility:hidden}
+.lookout.tracked:not(.danger) .photoBadge{color:#fff1cb;background:#122f38f5;border-color:#ffce68;box-shadow:0 0 8px #ffca5455}
+.lookout.tracked .photoBadge svg{width:26px;height:26px;margin:0 2px;color:#062d38;background:#ffda88;border-radius:50%;stroke:none}
+@media(prefers-reduced-motion:no-preference){
+ .lookout.tracked:not(.danger) .photoBadge svg{animation:targetPulse 3s ease-in-out infinite}
+ @keyframes targetPulse{0%,100%{box-shadow:0 0 1px #ffdb8922}50%{box-shadow:0 0 9px #ffd375cc}}
+}
 @media(prefers-reduced-motion:reduce){.photoBadge,.photoBadge span{transition:none}}
 .lookout.noPhoto{pointer-events:none}
 
@@ -489,6 +495,8 @@ main.framing{visibility:hidden}
 /* #finder.wide #crop{aspect-ratio:5/2} */
 #crop:before{content:"";position:absolute;inset:33.333% 0;border-block:1px solid #fff5}
 #crop:after{content:"";position:absolute;inset:0 33.333%;border-inline:1px solid #fff5}
+#targetClue{margin:4px auto 0;width:100%;font:500 13px/1.3 system-ui;color:#ffdf9e;text-align:center;text-shadow:0 1px 3px #011c28}
+@media(max-height:550px){#targetClue{position:absolute;top:calc(100% + 12px);font-size:12px}}
 #subjectTitle{position:absolute;bottom:calc(100% + 14px);width:100%;text-align:center;font:22px Georgia;color:#fff1cd;text-shadow:0 1px 4px #00191f}
 #lensTools{display:flex;align-items:center;gap:6px}
 #finderControls #lensTools button{width:clamp(44px,calc(15.66vw - 18px),56px);height:48px;padding:0}
@@ -819,6 +827,33 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 #collection h2{margin:0 auto 0 0;font:normal clamp(24px,6vw,31px) Georgia;color:#ffdea0}
 #collectionCount{font:600 15px monospace;color:#a7dfcf}
 #collection p{margin:6px 0 14px;color:#bad5d3;font:14px/1.35 system-ui;text-align:left}
+#trackingBar{margin:9px 0 12px;padding:8px 0;border-block:1px solid #92beb741;font:13px/1.3 system-ui;color:#bfdbd9}
+.trackingLine,#trackingNames{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.trackingLine strong{display:flex;align-items:center;color:#ffdc97;gap:5px;font-weight:600}
+.trackingLine svg{width:22px;height:22px}
+#trackingCount{font:13px monospace;white-space:nowrap}
+#trackingHelp.full{color:#ffda89}
+#trackingNames{gap:5px}
+#trackingNames[hidden],#trackingToggle[hidden]{display:none}
+#trackingToggle{display:flex;align-items:center;justify-content:flex-end;position:absolute;inset:0;width:100%;padding:0 2px;color:#bfdbd9;background:none;border:none;font:inherit;gap:6px}
+#trackingToggle svg{width:15px;height:15px}
+#trackingToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+@media(max-width:600px),(max-height:510px){
+ #trackingBar{margin:6px 0 9px;padding:0;font-size:12px}
+ .trackingLine{position:relative;min-height:40px;justify-content:space-between;gap:4px;flex-wrap:nowrap}
+ .trackingLine strong{white-space:nowrap;gap:4px}
+ #trackingCount{font-size:12px}
+ #trackingNames:not(:empty){margin:0 0 8px}
+ #trackingHelp{text-align:right}
+ #trackingHelp.full{padding-right:23px}
+ #trackingHelp.full+#trackingToggle span{display:none}
+ #trackingNames button{min-height:36px}
+}
+@media(max-width:355px){.trackingLine strong,#trackingHelp{font-size:11px}}
+
+#trackingNames:not(:empty){margin-top:6px}
+#trackingNames button{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#423f2d88;color:#ffe0a2;border:1px solid #f4cf826e;border-radius:3px;font:600 12px/1.25 system-ui;padding:5px 8px;min-height:32px}
+#trackingNames button:after{content:"\00d7";font:18px/1 system-ui}
 #collectionTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 #discoveryFilters{display:flex;align-items:center;gap:18px;margin-top:4px;border-bottom:1px solid #98bdb956}
 #discoveryFilters button{position:relative;white-space:nowrap;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border:0;border-radius:0;background:transparent;color:#9ec7c3;font:600 14px system-ui}
@@ -847,10 +882,14 @@ main:has(> #landfall:not([hidden])) > :not(#landfall){display:none!important}
 @media(max-width:570px){#slotGrid .slotTitle{font-size:min(13px,var(--fit))}}
 #slotGrid .mount{position:relative;display:grid;place-items:center;aspect-ratio:1.5;margin-bottom:7px;background:#efe5ca;padding:4px;box-shadow:0 2px 4px #00192199}
 .mount img{width:100%;height:100%;object-fit:cover;min-height:0}
-#slotGrid .slot:disabled{color:#98babb;opacity:1;cursor:default}
-#slotGrid .slot:disabled .mount svg{opacity:.38}
-#slotGrid .slot:disabled .mount{border:1px solid #72949166;overflow:hidden;padding:0;background:#103440;box-shadow:none}
+#slotGrid .slot[data-locked]{color:#bad3d2;cursor:pointer}
+#slotGrid [data-locked] .mount>svg:first-child{opacity:.38}
+#slotGrid .slot[data-locked] .mount{border:1px solid #72949166;overflow:hidden;padding:0;background:#103440;box-shadow:none}
 #slotGrid .mount svg{position:absolute;inset:0;width:100%;height:100%}
+#slotGrid .mount .trackDial{inset:4px 4px auto auto;width:25px;height:25px;color:#d1dfdb;background:#062634df;border-radius:50%}
+#slotGrid [data-locked][aria-pressed=true]{color:#ffdc94}
+#slotGrid .slot[data-locked][aria-pressed=true] .mount{border-color:#ffda8a;outline:1px solid #ffda8a;outline-offset:-2px}
+#slotGrid [aria-pressed=true] .mount .trackDial{background:#ffda8a;color:#082d39}
 #slotGrid .clue{position:absolute;inset:auto 0 0;padding:12px 7px 7px;background:linear-gradient(transparent,#041f2bdd 25%,#041f2bf5);color:#e0eeeb;font:12px/1.25 system-ui;text-wrap:pretty}
 #slotGrid .mount b{position:absolute;top:6px;left:6px;background:#072937e6;color:#f2cd89;font:600 11px/1.3 system-ui;padding:2px 6px;border-radius:3px}
 #discoveryPopup{position:fixed;z-index:12;pointer-events:auto;cursor:pointer;touch-action:manipulation;left:50%;top:50%;translate:-50% -50%;width:min(66vw,310px);max-height:92dvh;padding:11px 14px 14px;text-align:center;background:radial-gradient(ellipse at 50% 17%,#26515aa6,transparent 65%),#052837e8;color:#ffda92;border:1px solid #dcb67052;border-radius:4px;box-shadow:inset 0 0 0 5px #082f3b,inset 0 0 0 6px #deb87659,0 9px 30px #00161ca6}
@@ -1111,7 +1150,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <div>Southern Gulf Islands<button id=closemap aria-label="Close map">×</button></div>
 <div class="seaChart"><canvas id=map width=1000 height=1000 aria-label="Voyage chart"></canvas></div></section></main>
 <div id=finder hidden role=dialog aria-modal=true aria-labelledby=subjectTitle>
-<div id=crop><div id=subjectTitle></div></div>
+<div id=crop><div id=subjectTitle><span id=subjectName></span><div id=targetClue hidden></div></div></div>
 <div id=finderControls>
 <button id=cancelShot>Cancel</button>
 <button id=shutter aria-label="Take photograph" title="Take photograph"></button>
@@ -1152,7 +1191,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 <ul>
 <li><svg viewBox="0 0 72 72" aria-hidden="true"><use href="#ferryMark"/></svg><div><strong>New Voyage</strong>Sail between terminals or choose Roam Around to explore at your own pace.</div></li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cameraMark"/></svg><div><strong>Capture the moment</strong>Tap a camera icon to photograph wildlife, vessels and hidden landmarks.</div></li>
-<li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg><div><strong>My Discoveries</strong>Open the compass to see your collection and find clues for photo challenges.</div></li>
+<li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg><div><strong>My Discoveries</strong>Tap up to three undiscovered cards to track them. A gold compass marks matching photo opportunities.</div></li>
 <li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logMark"/></svg><div><strong>Travel Log</strong>Revisit your photos, watch voyage highlights and make postcards.</div></li>
 </ul>
 <button id=guideDone>Let’s explore</button>
@@ -1201,7 +1240,12 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 </dialog>
 <dialog id=collection aria-labelledby=collectionTitle>
 <div class=topline><h2 id=collectionTitle>My Discoveries</h2><span id=collectionCount aria-live=polite></span><button id=closeCollection aria-label="Close My Discoveries">×</button></div>
-<p id=collectionHelp>Your first matching photo fills each spot. Follow the clues for special moments.</p>
+<div id=trackingBar>
+ <div class=trackingLine><strong><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg>Tracking <span id=trackingCount aria-live=polite></span></strong>
+ <span id=trackingHelp role=status></span>
+ <button id=trackingToggle aria-expanded=false aria-controls=trackingNames hidden><span>View</span><svg aria-hidden=true viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 6 5 5 5-5"/></svg></button></div>
+ <div id=trackingNames></div>
+</div>
 <div id=collectionTabs role=group aria-label="Discovery categories"></div>
 <div id=discoveryFilters role=group aria-label="Filter discoveries">
 <button id=momentsOnly aria-pressed=false aria-controls=slotGrid><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0 14.6 9.4 24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6Z"/></svg>Challenge</button>
