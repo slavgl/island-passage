@@ -2,14 +2,15 @@
 <meta name="description" content="Captain a ferry through BC’s Gulf Islands. Spot orcas, chase sunsets, and bring her safely into port.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Island Passage">
-<meta property="og:title" content="Island Passage · Take the helm">
-<meta property="og:description" content="Captain a ferry through BC’s Gulf Islands. Spot orcas, chase sunsets, and bring her safely into port.">
+<meta property="og:title" content="Island Passage">
+<meta property="og:description" content="Take the helm. Explore the Southern Gulf Islands.">
+<meta name="twitter:image" content="https://slavgl.github.io/island-passage/take-the-helm.jpg">
 <meta property="og:url" content="https://slavgl.github.io/island-passage/">
-<meta property="og:image" content="https://slavgl.github.io/island-passage/sunset-crossing.jpg">
+<meta property="og:image" content="https://slavgl.github.io/island-passage/take-the-helm.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A ferry leaving Swartz Bay at sunset in Island Passage">
+<meta property="og:image:alt" content="A breaching orca beside an Island Passage ferry at sunset">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#082d3c">
 <meta name="apple-mobile-web-app-title" content="Island Passage">
@@ -461,6 +462,7 @@ body:has(#journal[open]) :is(#print,#postcard)::backdrop{background:#031c2bbd;ba
  dialog,dialog::backdrop,#panel,#success,#loss,#msg,.lookout,#dockTip,#incident,#targetPointer{
   transition:opacity .19s ease,translate .23s cubic-bezier(.2,.72,.2,1),display .23s allow-discrete,overlay .23s allow-discrete;
  }
+ #success:not([hidden]){transition-duration:.48s,.42s,.23s,.23s}
  #options button,.scenes button,#difficulty span,.tools button{
   transition:background-color .17s,color .17s,border-color .17s,box-shadow .17s
  }
@@ -661,6 +663,10 @@ body:has(#welcomeGuide[open]) main.harbour>*{opacity:0}
 #welcomeGuide li svg{width:30px;flex:none;margin-top:3px;color:#ffde9d}
 #welcomeGuide li:nth-child(3) svg{width:34px;margin:1px -2px 0}
 #welcomeGuide strong{display:block;color:#fff1cd;font:700 18px Georgia;margin-bottom:2px}
+#intermission{padding:16px;background:#092e3c;border:1px solid #96c7c4}
+#intermission::backdrop{background:#011b29aa}
+#resumeVoyage{padding:14px 28px;border:0;background:#ffdf9f;color:#113e45;font:bold 21px Georgia}
+body:has(#coach[data-step=photo]:not([hidden])) .lookout:not(.lessonSubject){visibility:hidden}
 #guideDone{background:#ffdf9f;color:#113e45;border:1px solid #fff0c6;border-radius:4px;width:100%;padding:12px;font:bold 20px Georgia}
 @media(max-height:760px),(max-width:355px){
  #welcomeGuide{--gutter:18px;padding-bottom:15px}
@@ -1184,7 +1190,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
  </article>
 </section>
 <div hidden id=handling role=status></div>
-<button hidden id=landfall aria-label="Skip arrival and open Captain’s Report"><span><small>ARRIVED AT</small><strong></strong><em></em><b></b></span></button>
+<button hidden id=landfall aria-label="Skip arrival and open Captain’s Report"><span><small>WELCOME TO</small><strong></strong><em></em><b></b></span></button>
 <section hidden id=success tabindex=-1 aria-label="Captain’s Report"><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><button id=watchReel hidden aria-haspopup="dialog"><img id=reelCover alt="" hidden><span><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5" fill="#082e3ba8" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="M14 10.5 26 18 14 25.5Z"/></svg>Voyage Highlights</span><small>0:35</small></button><button id=collectionAward hidden aria-haspopup=dialog></button><div id=scores></div><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
 <section hidden id=panel aria-label="Southern Gulf Islands map">
 <div>Southern Gulf Islands<button id=closemap aria-label="Close map">×</button></div>
@@ -1240,6 +1246,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <div id=cardActions><a id=saveCard download="Island-Passage.jpg">Save postcard</a><button id=shareCard hidden>Share</button></div>
 <p id=cardStatus role=status></p>
 </dialog>
+<dialog id=intermission aria-label="Voyage paused"><button id=resumeVoyage>Resume voyage</button></dialog>
 <dialog id=welcomeGuide aria-labelledby=welcomeTitle aria-describedby=welcomeIntro>
 <form method=dialog>
 <button id=closeGuide aria-label="Close welcome guide">×</button>
@@ -1260,10 +1267,10 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <div class=topline><h2 id=settingsTitle>Settings</h2><button id=closeSettings aria-label="Close settings">×</button></div>
 <button id=sound aria-pressed=true aria-label="Sound"><span>Sound</span><span id=soundState class=switchState>On</span></button>
 <button id=discoveryHints aria-pressed=true aria-label="Discovery Hints"><span>Discovery Hints</span><span class=switchState>On</span></button>
-<button id=controlTips aria-pressed=true aria-label="Control Tips"><span>Control Tips</span><span class=switchState>On</span></button>
+<button id=controlTips aria-pressed=true aria-label="Guided Tutorial"><span>Guided Tutorial</span><span class=switchState>On</span></button>
 <fieldset id="difficulty"><legend>Difficulty</legend>
-<label><input type="radio" name="difficulty" value="relaxed"><span>Relaxed</span></label>
-<label><input type="radio" name="difficulty" value="standard" checked><span>Standard</span></label>
+<label><input type="radio" name="difficulty" value="relaxed" checked><span>Relaxed</span></label>
+<label><input type="radio" name="difficulty" value="standard"><span>Standard</span></label>
 <label><input type="radio" name="difficulty" value="challenging"><span>Challenging</span></label>
 </fieldset>
 <div id=voyageActions>
