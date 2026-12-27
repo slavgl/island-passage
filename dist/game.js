@@ -643,7 +643,9 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float distanceSun=length(dir-lightDir);
    // Wind-sheared scattering breaks up the colour above a backlit ridge.
    float amber=exp(-6.6*length((dir-lightDir)*vec3(.84,1.28,.84)));
-   float aureole=exp(-31.*distanceSun);
+   // Distort the scatter with the same moving cloud field as the sky.
+   float scatter=clamp(.55*bank+.31*curls+.14*billows,0.,1.);
+   float aureole=exp(-(22.+18.*scatter)*distanceSun);
    float low=smoothstep(.0,.16,alt);
    vec3 horizon=mix(vec3(.53,.324,.313),vec3(.99,.468,.189),facing*facing);
    vec3 twilight=mix(horizon,vec3(.22,.213,.326),smoothstep(.04,.37,alt));
@@ -699,12 +701,16 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    vec3 east=normalize(cross(lightDir,vec3(0.,1.,0.)));
    vec2 offset=vec2(dot(dir,east),dot(dir,cross(east,lightDir)));
    float radius=length(offset);
-   float angle=offset.x/(.055+abs(offset.y));
-   float ray=texture2D(grain,vec2(angle*.014+.003*weatherTime,.31)).r;
-   float shaft=smoothstep(.4,.78,ray)*smoothstep(.01,.095,radius)*(1.-smoothstep(.1,.53,radius));
+   // Follow a full circle around the sun without folding the lower half
+   // of the sky onto the upper half. The drifting gaps modulate each ray.
+   vec2 path=offset*(.015/max(.001,radius))+vec2(.0018,.00064)*weatherTime;
+   vec2 gaps=texture2D(grain,path).rg;
+   float ray=.64*gaps.x+.36*texture2D(grain,path*2.3-drift).g;
+   float shaft=smoothstep(.35,.82,ray)*smoothstep(.02,.086,radius)*(1.-smoothstep(.085,.48,radius));
    float flare=pow(max(0.,-(mat3(viewMatrix)*lightDir).z),32.);
    float veil=mix(1.-.64*marine,.81*(1.-front),rainfall)*(1.-night)*(.95-.68*cover)*smoothstep(.0,.085,alt);
-   color+=glow*veil*(.104*shaft+.14*flare*exp(-9.*radius));
+   float filterLight=(1.-.69*cover)*(.63+.54*gaps.y);
+   color+=glow*veil*((.088+.14*dusk*filterLight)*shaft+.128*flare*exp(-10.*radius));
   }
   if(rainbow>.001){
    float radius=dot(dir,-lightDir);
@@ -13825,72 +13831,104 @@ function photoFrame(item){
 // both portrait screens and landscape prints. They cross the optical axis
 // as the camera turns, and merge into the veil when centred.
 const solarOptics=`
- vec3 goldenFlare(vec2 p,vec2 sun){
+ uniform float solarTime;
+ vec3 goldenFlare(vec2 p,vec2 sun,float clear){
   vec2 d=p-sun;
-  float r2=dot(d,d);
-  float spread=smoothstep(.025,.18,length(sun));
-  float veil=.078*exp(-23.*r2)+.18*exp(-210.*r2);
-  // Tapered diffraction spikes, brightest close to the exposed disc.
-  float r=sqrt(r2);
-  float angle=atan(d.y,d.x+.000001);
-  float rays=pow(abs(cos(5.*angle+.24)),36.)*exp(-24.*r);
-  veil+=.32*rays*smoothstep(.008,.033,r);
-  float streak=.087*exp(-abs(d.y)*235.-abs(d.x)*13.);
-  float a=length(p+.58*sun), b=length(p+1.08*sun);
-  float amber=.045*(1.-smoothstep(.026,.044,a))+.041*exp(-850.*a*a);
-  float rim=.021*exp(-420.*b*b)+.012*(1.-smoothstep(.002,.012,abs(b-.068)));
-  float dotLight=.066*(1.-smoothstep(.007,.018,length(p-.32*sun)));
-  return vec3(1.,.53,.17)*(veil+streak+spread*amber)
-    +spread*(vec3(.32,.86,1.)*rim+vec3(1.,.74,.32)*dotLight);
+  float r=length(d);
+  float spread=smoothstep(.018,.21,length(sun));
+  float veil=.064*exp(-27.*dot(d,d))+.145*exp(-190.*dot(d,d));
+  // The aperture stays fixed. Air moving in front of the disc changes
+  // the reach of individual spikes, especially when only a sliver shows.
+  float glint=4.*clear*max(0.,1.-clear);
+  float streak=.089*exp(-abs(d.y)*230.-abs(d.x)*12.);
+  if(r<.36){
+   float a=atan(d.y,d.x+.000001);
+   float drift=.5+.5*sin(3.*a+solarTime*.72+sun.x*7.)*cos(7.*a-.39*solarTime);
+   float spikes=pow(abs(cos(5.*a+.23)),28.);
+   float reach=exp(-r*(29.-12.*drift-6.*glint));
+   veil+=(.26+.29*glint)*spikes*reach*smoothstep(.006,.031,r);
+  }
+  vec2 honey=p+sun*(.46+.32*spread);
+  vec2 aqua=p+sun*(1.16-.19*spread);
+  vec2 fleck=p-sun*.29;
+  vec3 amber=vec3(1.,.56,.19);
+  return amber*(veil+streak)+spread*(
+   amber*.104*exp(-dot(honey,honey)*930.)+
+   vec3(.028,.067,.061)*exp(-dot(aqua,aqua)*235.)+
+   vec3(.12,.083,.037)*exp(-dot(fleck,fleck)*5500.));
  }`
 
+// Adapt more quickly to direct sun than to shade. A still capture uses
+// the current setting without advancing the meter a second time.
+function adaptSun(current,target,dt){
+ if(current===undefined||reduceMotion.matches)return target
+ return current+(target-current)*(1-Math.exp(-dt*(target>current?5:2.6)))
+}
+
 function makeSunFlare(){
- const patch=new T.FramebufferTexture(12,12),size=new T.Vector2(),corner=new T.Vector2()
+ const patch=new T.FramebufferTexture(32,32),size=new T.Vector2(),corner=new T.Vector2()
  const source=new V(),dir=new V()
+ let meter=0
  const material=new T.ShaderMaterial({
-  transparent:true,blending:T.AdditiveBlending,depthTest:false,depthWrite:false,
-  uniforms:{disc:{value:patch},source:{value:source},aspect:{value:1}},
+  transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+  depthTest:false,depthWrite:false,
+  uniforms:{disc:{value:patch},source:{value:source},aspect:{value:1},sampleRadius:{value:0},
+   solarTime:weather.weatherTime,adaptation:{value:0},frameScale:{value:1}},
   vertexShader:`
    uniform sampler2D disc;
-   uniform float aspect;
+   uniform float aspect,sampleRadius,frameScale;
    varying vec2 point;
    varying float visibility;
    void main(){
-    point=position.xy*.5*vec2(aspect,1.);
+    point=position.xy*.5*vec2(aspect,1.)*frameScale;
     gl_Position=vec4(position.xy,0.,1.);
     visibility=0.;
-    for(int i=0;i<3;i++)for(int j=0;j<3;j++){
-     vec3 c=texture2D(disc,(vec2(float(i),float(j))+.5)/3.).rgb;
-     visibility+=smoothstep(.84,.986,min(c.r,c.g*1.04))/9.;
+    // A disc of taps rather than one bright pixel peeking through a tree.
+    for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+     if(i*i+j*j>5)continue;
+     vec3 c=texture2D(disc,.5+vec2(float(i),float(j))*sampleRadius).rgb;
+     visibility+=smoothstep(.79,.985,min(c.r,c.g*1.024))/21.;
     }
    }`,
   fragmentShader:solarOptics+`
    varying vec2 point;
    varying float visibility;
    uniform vec3 source;
+   uniform float adaptation;
    void main(){
-    gl_FragColor=vec4(goldenFlare(point,source.xy),visibility*source.z);
+    vec3 light=vec3(0.);
+    if(source.z*visibility>.001){
+     light=goldenFlare(point,source.xy,visibility)*source.z*pow(visibility,.74);
+    }
+    gl_FragColor=vec4(light,adaptation*(.25+.75*visibility));
    }`
  })
  const overlay=new T.Mesh(new T.PlaneGeometry(2,2),material)
  overlay.frustumCulled=false
- return ()=>{
-  if(weather.dusk.value<.01||mode===1||R.getRenderTarget())return
+ return (dt,capture)=>{
+  if(weather.dusk.value<.01||mode===1||R.getRenderTarget()){meter=0;return}
   const light=weather.lightDir.value
-  if(C.getWorldDirection(dir).dot(light)<.35)return
+  const facing=C.getWorldDirection(dir).dot(light)
   source.copy(light).multiplyScalar(10000).add(C.position).project(C)
-  const edge=max(abs(source.x),abs(source.y))
-  if(edge>=.99)return
+  const edge=facing>.35?max(abs(source.x),abs(source.y)):2
+  const gain=weather.dusk.value*(1-smooth(.76,.99,edge))
+  meter=adaptSun(meter,gain*smooth(.79,1,facing),dt)
+  if(gain<=0&&meter<.006)return
   R.getDrawingBufferSize(size)
-  if(min(size.x,size.y)<24)return
-  corner.set(Math.round((1+source.x)*size.x*.5)-6,Math.round((1+source.y)*size.y*.5)-6)
-  corner.clampScalar(0,Infinity)
-  corner.x=min(corner.x,size.x-12);corner.y=min(corner.y,size.y-12)
-  // Sample the rendered solar disc on the GPU. Branches, hills, hulls
-  // and masts mask the glare without a CPU readback or another scene pass.
-  R.copyFramebufferToTexture(corner,patch)
-  material.uniforms.aspect.value=C.aspect
-  source.set(source.x*C.aspect*.5,source.y*.5,.68*weather.dusk.value*(1-smooth(.76,.99,edge)))
+  if(min(size.x,size.y)<32)return
+  const u=material.uniforms
+  if(gain>0){
+   corner.set(Math.round((1+source.x)*size.x*.5)-16,Math.round((1+source.y)*size.y*.5)-16)
+   corner.clampScalar(0,Infinity)
+   corner.x=min(corner.x,size.x-32);corner.y=min(corner.y,size.y-32)
+   R.copyFramebufferToTexture(corner,patch)
+   u.sampleRadius.value=min(7,max(.5,size.y*C.projectionMatrix.elements[5]*.0045))/32
+  }
+  const scale=capture&&binoculars?$('scopeFrame').getBoundingClientRect().height/innerHeight:1
+  u.aspect.value=C.aspect
+  u.frameScale.value=scale
+  u.adaptation.value=.081*meter
+  source.set(source.x*C.aspect*.5*scale,source.y*.5*scale,gain*(binoculars ? .94 : .69))
   const clear=R.autoClear
   R.autoClear=false
   try{R.render(overlay,C)}finally{R.autoClear=clear}
@@ -13907,7 +13945,7 @@ function photoPass(){
   uniforms:{picture:{value:target.texture},depthMap:{value:target.depthTexture},
    planes:{value:new T.Vector2(C.near,C.far)},limit:{value:0},waterFocus:{value:0},
    radius:{value:0},pixel:{value:new T.Vector2()},cropScale:{value:new T.Vector2()},
-   sunset:weather.dusk,sunImage:{value:new T.Vector3()},aspect:{value:1},
+   solarTime:weather.weatherTime,sunset:weather.dusk,sunImage:{value:new T.Vector3()},aspect:{value:1},
    exposure:{value:1},air:{value:0},protectAlpha:{value:false},strength:{value:0}},
   vertexShader:`varying vec2 coord;
    void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}`,
@@ -13950,7 +13988,7 @@ function photoPass(){
        smoothstep(.99995,.999999,texture2D(depthMap,tap).r)/9.;
      }
      visible*=1.-smoothstep(.39,.5,margin);
-     rgb+=visible*back*goldenFlare(delta*axis,offset*axis)*max(vec3(0.),1.-rgb);
+     rgb+=pow(visible,.74)*back*goldenFlare(delta*axis,offset*axis,visible)*max(vec3(0.),1.-rgb);
     }
     return rgb;
    }
@@ -14027,6 +14065,7 @@ function photoPass(){
  return optics={target,lens,print,rainSize,rainFrame,drops}
 }
 function createPhotoLens({item,frame,restore,sprays}){
+ let meter
  const focus=frame.eye.distanceTo(frame.aim)
  const fill=ambient.color.clone(),strength=ambient.intensity
  restore.push(()=>{ambient.color.copy(fill);ambient.intensity=strength})
@@ -14124,7 +14163,8 @@ function createPhotoLens({item,frame,restore,sprays}){
     lens.uniforms.aspect.value=saving?w/h:rect.width/rect.height
    }
    const day=(1-weather.night.value)*(1-weather.rainfall.value)
-   lens.uniforms.exposure.value=1.036-.19*day*sunlight**16
+   meter=adaptSun(meter,day*sunlight**16,saving?0:dt)
+   lens.uniforms.exposure.value=1.036-.19*meter
    const tele=smooth(1,3,photoOrbit.zoom)
    lens.uniforms.air.value=day*(1-weather.mistLevel.value)*(.011+.025*tele)
    lens.uniforms.strength.value*=1+.22*tele
@@ -14523,7 +14563,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   water.material.uniforms.photoTarget.value=true
   try{R.setRenderTarget(target);R.render(S,C)}
   finally{R.setRenderTarget(null);water.material.uniforms.photoTarget.value=false}
- }else{R.render(S,C);drawSunFlare()}
+ }else{R.render(S,C);drawSunFlare(ambientDt,shooting)}
  resetFloaters()
  if(opening&&harbourLoading)revealHarbour()
  if(binoculars||shooting||opening||photoOrbit||secured||flareCamera?.active)return

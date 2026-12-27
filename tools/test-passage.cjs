@@ -455,3 +455,20 @@ test('repeat saves and shares get distinct filesystem-safe names even within one
   }
  }
 })
+
+test('sun exposure eases independently of frame rate and holds during capture',()=>{
+ const ctx={reduceMotion:{matches:false}}
+ vm.runInNewContext(source.slice(source.indexOf('function adaptSun('),source.indexOf('function makeSunFlare(')),ctx)
+ function simulate(fps){
+  let value=0
+  for(let i=0;i<fps/2;i++)value=ctx.adaptSun(value,1,1/fps)
+  return value
+ }
+ const bright=simulate(60)
+ assert.ok(bright>0&&bright<1)
+ assert.ok(Math.abs(bright-simulate(24))<1e-6)
+ assert.equal(ctx.adaptSun(bright,0,0),bright)
+ assert.ok(ctx.adaptSun(1,0,.5)>1-bright)
+ ctx.reduceMotion.matches=true
+ assert.equal(ctx.adaptSun(1,0,.01),0)
+})
