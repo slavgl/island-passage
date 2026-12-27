@@ -151,6 +151,7 @@ aside{justify-items:center}
 .tools button{position:relative;display:grid;place-items:center;width:100%;min-width:0;aspect-ratio:1;padding:0;border:0;border-radius:4px;pointer-events:auto;background:transparent;color:#cef5ec;box-shadow:none}
 .tools button+button:after{content:"";position:absolute;left:0;top:24%;height:52%;width:1px;background:#a1d9d459;pointer-events:none}
 .tools svg{width:55%;height:55%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#binoculars svg{width:70%;height:70%}
 #discoveries svg{width:62%;height:62%}
 #discoveries .dialNeedle{transform-origin:50% 50%;transform-box:view-box}
 @media(hover:hover){.tools button:hover{background:#195464;color:white}}
@@ -1030,6 +1031,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 @keyframes guideIn{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:reduce){#coach *,#coachRing:after,#scope.teachFlip #scopeFlip,#scope.teachCapture #scopeShot,#finder.teachShot #shutter,.teachBuoy{animation:none!important}}
 #success .reportCover{display:contents}
+.guideBrief{display:none}
 /* Short landscape screens. Keep the camera centred between thumb controls. */
 @media (orientation:landscape) and (min-width:540px) and (max-height:540px){
  :root{--edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));--gate:min(calc(100vw - 184px - 2 * var(--edge)),calc(150dvh - 96px))}
@@ -1049,8 +1051,29 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
  #departures #portPair,#departures .bottomline{margin:0}
  #departures .scenes button{height:clamp(48px,17dvh,86px);min-height:0;font-size:12px;justify-content:center}
  #departures #startJourney{padding:6px;font-size:17px;min-height:40px}
- aside{display:flex;flex-direction:row-reverse;align-items:flex-start;right:var(--edge);top:9px;--map-size:clamp(74px,23dvh,114px)}
- aside .tools{width:134px}
+ aside{display:flex;flex-direction:row-reverse;align-items:flex-start;right:var(--edge);top:9px;--map-size:clamp(74px,min(27.5dvh,100dvh - 196px),128px)}
+ aside .tools{width:116px}
+ aside .tools svg{width:51%;height:51%}
+ aside .tools #discoveries svg{width:59%;height:59%}
+ aside .tools #binoculars svg{width:61%;height:61%}
+
+ /* A harbour view beside a short guide, with the action always in reach. */
+ #welcomeGuide{width:min(880px,100vw - 2 * var(--edge));padding:6px}
+ #welcomeGuide form{position:relative;display:grid;grid-template-columns:35% 1fr;grid-template-rows:1fr auto auto auto;min-height:min(86dvh,390px)}
+ #welcomeGuide .guideHarbour{display:block;grid-area:1/1/5/2;height:auto;margin:0;background:linear-gradient(transparent 18%,#022634db 57%,#042735 100%),url("sunset-crossing.jpg") center/cover}
+ #welcomeGuide small{display:none}
+ #welcomeGuide h2,#welcomeGuide p,#guideDone{grid-column:1;position:relative;align-self:center}
+ #welcomeGuide h2{grid-row:2;margin:0 0 6px;font-size:clamp(20px,3.25vw,30px);color:#ffe4ac;text-shadow:0 1px 5px #00151e}
+ #welcomeGuide p{grid-row:3;padding:0 10px;font-size:clamp(12px,3.7dvh,15px)}
+ #guideDone{grid-row:4;justify-self:center;width:85%;margin:clamp(10px,4dvh,20px) 0;padding:9px 2px;font-size:18px}
+ #closeGuide{right:0;top:0;z-index:1}
+ #welcomeGuide ul{grid-area:1/2/5/3;grid-template-columns:1fr;align-content:space-evenly;margin:0;padding:6px 20px;border:0;gap:0}
+ #welcomeGuide li{align-items:center;gap:14px;padding:6px 0;font-size:clamp(13px,3.7dvh,15px);line-height:1.28}
+ #welcomeGuide li:first-child{padding-right:18px}
+ #welcomeGuide li+li{border-top:1px solid #acd8ce33}
+ #welcomeGuide strong{font-size:clamp(16px,4.6dvh,20px)}
+ #welcomeGuide .guideFull{display:none}
+ #welcomeGuide .guideBrief{display:block}
  footer{left:var(--edge);right:var(--edge);bottom:max(10px,env(safe-area-inset-bottom))}
  main:not(.harbour) header,#voyage{left:var(--edge)}
  #finder{--crop:var(--gate)}
@@ -1175,7 +1198,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <!-- In-voyage control disabled for now.
 <button id=photoJournal aria-label="Photo Journal" title="Photo Journal" aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg></button>
 -->
-<button id=binoculars aria-pressed=false aria-label="Camera" title="Camera (B)"><svg viewBox="0 0 32 32" aria-hidden="true" style="width:70%;height:70%;stroke-width:2"><path d="M3 9V4h6m14 0h6v5m0 14v5h-6M9 28H3v-5"/><path d="M8 11h4l2-3h5l2 3h3q2 0 2 2v8q0 2-2 2H8q-2 0-2-2v-8q0-2 2-2Z"/><circle cx="16" cy="17" r="3.6"/></svg></button>
+<button id=binoculars aria-pressed=false aria-label="Camera" title="Camera (B)"><svg viewBox="0 0 32 32" aria-hidden="true" style="stroke-width:2"><path d="M3 9V4h6m14 0h6v5m0 14v5h-6M9 28H3v-5"/><path d="M8 11h4l2-3h5l2 3h3q2 0 2 2v8q0 2-2 2H8q-2 0-2-2v-8q0-2 2-2Z"/><circle cx="16" cy="17" r="3.6"/></svg></button>
 <button id=discoveries aria-label="My Discoveries" title="My Discoveries" aria-haspopup="dialog"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 32 32"><use href="#discoveryDial"/><g class="dialNeedle"><use href="#discoveryRose"/></g></svg></button>
 <!-- In-voyage control disabled for now.
 <button id=forecast aria-label="Choose a scene">
@@ -1338,10 +1361,10 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <h2 id=welcomeTitle tabindex="-1" autofocus>Welcome Aboard</h2>
 <p id=welcomeIntro>Take the helm and explore British Columbia’s Southern Gulf Islands.</p>
 <ul>
-<li><svg viewBox="0 0 72 72" aria-hidden="true"><use href="#ferryMark"/></svg><div><strong>New Voyage</strong>Sail between terminals or choose Roam Around to explore at your own pace.</div></li>
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cameraMark"/></svg><div><strong>Capture the moment</strong>Tap a camera icon to photograph wildlife, vessels and hidden landmarks.</div></li>
-<li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg><div><strong>My Discoveries</strong>A gold compass marks a chance to unlock a discovery. Check the clues in My Discoveries to see what to photograph.</div></li>
-<li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logMark"/></svg><div><strong>Travel Log</strong>Revisit your photos, watch voyage highlights and make postcards.</div></li>
+<li><svg viewBox="0 0 72 72" aria-hidden="true"><use href="#ferryMark"/></svg><div><strong>New Voyage</strong><span class=guideFull>Sail between terminals or choose Roam Around to explore at your own pace.</span><span class=guideBrief>Choose a crossing or explore freely in Roam Around.</span></div></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cameraMark"/></svg><div><strong>Capture the moment</strong><span class=guideFull>Tap a camera icon to photograph wildlife, vessels and hidden landmarks.</span><span class=guideBrief>Tap a camera icon to photograph wildlife, boats and landmarks.</span></div></li>
+<li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#discoveryDial"/><use href="#discoveryRose"/></svg><div><strong>My Discoveries</strong><span class=guideFull>A gold compass marks a chance to unlock a discovery. Check the clues in My Discoveries to see what to photograph.</span><span class=guideBrief>A gold compass marks a new discovery. Follow the clues to get the shot.</span></div></li>
+<li><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#logMark"/></svg><div><strong>Travel Log</strong><span class=guideFull>Revisit your photos, watch voyage highlights and make postcards.</span><span class=guideBrief>Relive your voyages through photos, highlights and postcards.</span></div></li>
 </ul>
 <button id=guideDone>Let’s explore</button>
 </form>
