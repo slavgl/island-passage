@@ -165,7 +165,7 @@ test('a discovery hint matches the encounter and scene without awarding a pose',
  ctx.bloom.value=1
  assert.equal(track('Midnight Glow','Dolphins',{}),true)
  assert.equal(track('Perfect Alignment','Lighthouse',{}),false)
- assert.equal(track('Guiding Light','Lighthouse',{}),true)
+ assert.equal(track('Guiding Light','Lighthouse',{}),false)
  assert.equal(track('Summer Memories','Beach campers',{castle:{kids:{visible:false}}}),false)
  for(const [name] of entries)assert.equal(track(name,'Unrelated',{}),false,name)
 })
@@ -191,4 +191,50 @@ test('automatic discovery hints respect saved unlocks, the scene and the setting
  ctx.weather.dusk.value=1
  ctx.discovered.add('Golden Breach')
  assert.equal(hint(whale),null)
+})
+
+test('all 31 special discoveries require their full set of shutter conditions',()=>{
+ const moments=fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')
+ const {entries,earned}=vm.runInNewContext(moments+';({entries:momentEntries,earned:earnedMoments})')
+ const cases={
+  'Golden Breach':'sunset breach','Family Portrait':'family','Clear of the Water':'leaping',
+  'On the Hunt':'hunt','Midnight Glow':'night glow','Catch of the Day':'eagle',
+  'Gone Fishing':'fish','Mother\u2019s Embrace':'pup','Bubble Ballet':'net','Into the Mist':'morning orca',
+  'The Legend':'bigfoot','After Hours':'night party','Under Full Sail':'sunset schooner',
+  'City at Sea':'night liner','The Deep End':'swim','Against the Odds':'storm sail',
+  'Passing Giants':'ferries','Heavy Traffic':'morning freighter','Race Day':'racers',
+  'Written in the Stars':'night blanket','Summer Memories':'castle','Love Lights Up':'night heart',
+  'Dinner with a View':'sunset dinner','Beacon in the Storm':'storm beacon',
+  'Guiding Light':'night beacon moon','Forgotten Passage':'morning wreck',
+  'Above It All':'sunset art','Canadian Postcard':'sunset geese','Land, Sea & Air':'plane boat',
+  'Northern Exposure':'night aurora ferries','Perfect Alignment':'sunset aligned'
+ }
+ assert.deepEqual(new Set(entries.map(row=>row[0])),new Set(Object.keys(cases)))
+ for(const [name,required] of Object.entries(cases)){
+  const facts={}
+  for(const k of required.split(' '))facts[k]=k==='racers'?3:k==='ferries'?(name==='Passing Giants'?2:1):true
+  assert.ok(earned(facts).includes(name),name)
+  for(const key in facts){
+   const missing={...facts,[key]:Number(facts[key])-1}
+   assert.ok(!earned(missing).includes(name),name+' requires '+key)
+  }
+ }
+})
+
+test('hull checks recognize an angled yacht but require a visible swimmer from that yacht',()=>{
+ const code=fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')
+ const swimmer={visible:true,matrixWorld:'swimmer'}
+ const yacht={body:{visible:true,matrixWorld:'hull'},width:16,length:82,swimmers:{body:{visible:true,children:[swimmer]}}}
+ const ctx={traffic:[yacht],dockedSubjects:[],pod:[],plane:{},flight:{},bloom:{value:0},
+  photoPass:()=>({target:{}}),weather:{night:{value:0},rainfall:{value:0},mistLevel:{value:0},dusk:{value:1}},
+  V:class{constructor(x,y,z){Object.assign(this,{x,y,z})}applyMatrix4(id){this.id=id;return this}}}
+ const {check}=vm.runInNewContext(code+';({check:photographMoments})',ctx)
+ ctx.photoDepth=()=>p=>p.id==='swimmer'||p.id==='hull'&&p.z>40
+ const shoot=()=>check({actor:{...yacht,kind:'Superyacht'}}).includes('The Deep End')
+ assert.equal(shoot(),true)
+ swimmer.visible=false
+ assert.equal(shoot(),false)
+ swimmer.visible=true
+ ctx.photoDepth=()=>p=>p.id==='swimmer'
+ assert.equal(shoot(),false)
 })

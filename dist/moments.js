@@ -85,6 +85,64 @@ function momentWeather(){
  return {night:weather.night.value>.7,sunset:weather.dusk.value>.7,
   storm:weather.rainfall.value>.7,morning:weather.mistLevel.value>.45}
 }
+// Compare against the finder at its widest zoom, from the rail rather
+// than the orbit camera. Off-axis sky objects cannot be brought into frame.
+function lensCanInclude(frame,dir){
+ const axis=frame.aim.clone().sub(frame.eye).normalize()
+ const forward=axis.dot(dir)
+ if(forward<=0)return false
+ const right=axis.clone().cross(C.up).normalize()
+ const extent=Math.tan(frame.fov*rad/2)*forward
+ return abs(dir.dot(right))<3*extent&&abs(dir.dot(right.cross(axis)))<2*extent
+}
+function alignedLight(dir,sun){
+ return sun.y>dir.y&&sun.dot(dir)>.994
+}
+function lighthouseChance(actor,sunset){
+ if(!actor.body||!actor.lampHeight)return false
+ const aim=actor.body.position.clone()
+ aim.y+=actor.eye
+ const frame=photoFrame({actor,aim,r:actor.r})
+ const sun=weather.lightDir.value
+ if(!lensCanInclude(frame,sun))return false
+ const lamp=new V(0,actor.lampHeight,0).applyMatrix4(actor.body.matrixWorld)
+ if(sunset&&!alignedLight(lamp.sub(frame.eye).normalize(),sun))return false
+ return clearTerrain(frame.eye,frame.eye.clone().addScaledVector(sun,10000))
+}
+// Do not invite a swimmer shot through the opposite side of the hull.
+function visibleSwimmer(ship){
+ if(!ship.swimmers?.body.visible)return false
+ const eye=railEye(ship.body.position,new V())
+ const local=ship.body.worldToLocal(eye.clone())
+ return ship.swimmers.body.children.some(person=>{
+  if(!person.visible)return false
+  const swimmer=ship.body.worldToLocal(person.getWorldPosition(new V()))
+  swimmer.y+=1.5
+  const distance=local.distanceTo(swimmer)
+  const ray=new T.Ray(local,swimmer.sub(local).normalize())
+  const box=new T.Box3(new V(-ship.width,-5,-ship.length*.87),new V(ship.width,10,ship.length*.87))
+  const hit=ray.intersectBox(box,new V())
+  return !hit||hit.distanceTo(local)>=distance
+ })
+}
+function companionInFrame(actor,other){
+ const p=(actor.anchor||actor.body).position.clone()
+ p.y=subjectHeight(actor,p)
+ const frame=photoFrame({actor,aim:p,r:actor===flight?47:actor.length})
+ const q=(other.anchor||other.body).position.clone()
+ q.y=subjectHeight(other,q)
+ return lensCanInclude(frame,q.sub(frame.eye))&&inSight(other)
+}
+// Composition checks can involve shoreline rays. Reuse them briefly across
+// frames without delaying a new unlock or a change of scene.
+const chanceCache=new WeakMap()
+function compositionChance(actor,key,check){
+ const now=performance.now(),last=chanceCache.get(actor)
+ if(last?.key===key&&now-last.time<220)return last.result
+ const result=check()
+ chanceCache.set(actor,{key,time:now,result})
+ return result
+}
 function canTrackMoment(name,subject,actor){
  const row=momentLookup.get(name)
  if(!row)return false
@@ -99,16 +157,28 @@ function canTrackMoment(name,subject,actor){
   case 'Summer Memories':return !!actor.castle?.kids.visible
   case 'Dinner with a View':return sunset&&actor.hasDinner
   case 'After Hours':return night&&!!actor.swimmers
-  case 'The Deep End':return !!actor.swimmers?.body.visible||actor.kind==='Swimmers'
-  case 'Northern Exposure':return night&&weather.aurora.value>.35
-  case 'City at Sea':case 'Love Lights Up':case 'Guiding Light':return night
+  case 'The Deep End':return !!actor.swimmers?.body.visible&&compositionChance(actor,name,()=>visibleSwimmer(actor))
+  case 'Northern Exposure':return night&&weather.aurora.value>.35&&compositionChance(actor,name,()=>{
+   const p=(actor.anchor||actor.body).position.clone()
+   const frame=photoFrame({actor,aim:p,r:actor.length})
+   for(let i=-12;i<=12;i++){
+    if(lensCanInclude(frame,new V(sin(i*.08),.15,-cos(i*.08))))return true
+   }
+   return false
+  })
+  case 'City at Sea':case 'Love Lights Up':return night
+  case 'Guiding Light':return night&&!!actor.body&&compositionChance(actor,name,()=>lighthouseChance(actor,false))
+  case 'Perfect Alignment':return sunset&&!!actor.body&&compositionChance(actor,name,()=>lighthouseChance(actor,true))
   case 'Midnight Glow':return night&&bloom.value>.45
-  case 'Perfect Alignment':case 'Under Full Sail':case 'Above It All':case 'Canadian Postcard':return sunset
+  case 'Under Full Sail':case 'Above It All':case 'Canadian Postcard':return sunset
   case 'Mother’s Embrace':return !!actor.pup?.visible
-  case 'Catch of the Day':return !!actor.fish?.visible||!!actor.hunt&&!actor.inland
+  case 'Catch of the Day':return !!actor.fish?.visible||!!actor.hunt&&!actor.inland&&
+   actor.body.position.y>12&&!dry(actor.body.position.x,actor.body.position.z)
   case 'On the Hunt':return pod.some(e=>e.circling&&!e.dove)
-  case 'Passing Giants':return [...traffic,...dockedSubjects].some(s=>s!==actor&&s.kind==='Ferry'&&s.body.visible&&
-   (s.anchor||s.body).position.distanceToSquared((actor.anchor||actor.body).position)<1200**2)
+  case 'Land, Sea & Air':return compositionChance(actor,name,()=>[...traffic,...dockedSubjects].some(s=>s.body.visible&&companionInFrame(actor,s)))
+  case 'Race Day':return compositionChance(actor,name,()=>traffic.filter(s=>s.racer>=0&&s.body.visible&&inSight(s)).length>=3)
+  case 'Passing Giants':return compositionChance(actor,name,()=>[...traffic,...dockedSubjects].some(s=>s!==actor&&s.kind==='Ferry'&&s.body.visible&&
+   (s.anchor||s.body).position.distanceToSquared((actor.anchor||actor.body).position)<1200**2&&companionInFrame(actor,s)))
   default:return true
  }
 }
@@ -135,11 +205,22 @@ function photographMoments(item){
  f.fish=kind==='Fishing bear'&&a.caughtFish&&seen(a.catchFish,4)
  f.pup=kind==='Sea otter'&&seen(a.pup,5)
  f.bigfoot=a.big&&seen(body,18,0,16,0)
- const ships=[...traffic,...dockedSubjects].filter(s=>seen(s.body,s.width||16,0,s.kind==='Ferry'?23:6,0))
+ // An end-on hull can be a full ship length deep. Sample the sides
+ // and ends as well as the centre, keeping a tight depth tolerance.
+ function shipSeen(ship){
+  const {body,width=16,length=32}=ship
+  const y=ship.kind==='Ferry'?23:6
+  if(seen(body,width,0,y,0))return true
+  for(const z of [0,-.58,.58,-.88,.88]){
+   for(const x of [-.72,.72])if(seen(body,width*.7,x*width,y,z*length))return true
+  }
+  return false
+ }
+ const ships=[...traffic,...dockedSubjects].filter(shipSeen)
  f.ferries=ships.filter(s=>s.kind==='Ferry').length
  f.racers=ships.filter(s=>s.racer>=0).length
  f.party=traffic.some(s=>s.swimmers&&seen(s.body,16,0,34,29))
- f.swim=ships.some(s=>s.swimmers?.body.visible&&s.swimmers.body.children.some(o=>seen(o,4,0,1,0)))
+ f.swim=ships.some(s=>s.swimmers?.body.visible&&s.swimmers.body.children.some(o=>seen(o,4,0,1.85,0)||seen(o,4,0,.55,0)))
  f.schooner=ships.some(s=>s.kind==='Vintage schooner')
  f.liner=ships.some(s=>s.kind==='Cruise ship')
  f.freighter=ships.some(s=>s.kind==='Container ship')
@@ -160,7 +241,7 @@ function photographMoments(item){
   const disc=visible(C.position.clone().addScaledVector(sun,10000),0,true)
   f.moon=disc
   const d=lamp.sub(C.position).normalize()
-  f.aligned=f.beacon&&disc&&sun.y>d.y&&sun.dot(d)>.994
+  f.aligned=f.beacon&&disc&&alignedLight(d,sun)
  }
  if(night&&weather.aurora.value>.35&&f.ferries){
   const time=weather.weatherTime.value*.17

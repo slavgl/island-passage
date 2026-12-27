@@ -12784,7 +12784,9 @@ function showPrint(item,live,album=logbook.photos){
  const date=new Date(item.id),caption=$('caption')
  caption.dataset.full=item.place+' · '+item.scene+' · '+date.toLocaleDateString()
  caption.dataset.compact=item.place.replace(' → ','→')+' · '+item.scene+' · '+date.toLocaleDateString(undefined,{year:'2-digit',month:'numeric',day:'numeric'})
- $('shareNotice').textContent=''
+ const hint=live&&photoOrbit?.hint
+ const clue=hint&&momentLookup.get(hint)?.[1]
+ $('shareNotice').textContent=clue&&!item.moments?.includes(hint)?'Still to capture \u00b7 '+clue:''
  $('anotherShot').hidden=!live
  $('resume').hidden=!live
  $('downloadShot').href=item.src
@@ -12833,6 +12835,10 @@ $('print').onclose=()=>{
  if(shot?.reviewing){
   shot.clip?.finish()
   if(shot.again&&!graphicsLost){
+   if($('resume').classList.contains('earned')){
+    shot.hint=null
+    $('targetClue').hidden=true
+   }
    shot.again=shot.reviewing=false
    if(logbook.voyage.active&&!document.hidden)logbook.voyage.camera(true)
    $('shutter').focus({preventScroll:true})
@@ -13390,7 +13396,7 @@ function expose(item){
  for(const tag of photoPins.values())tag.hidden=true
  pointer.hidden=true
  $('subjectName').textContent=item.name
- const target=photoPins.get(photoGroup(item.actor))?.targetName
+ const target=photoOrbit.hint=photoPins.get(photoGroup(item.actor))?.targetName
  $('targetClue').textContent=momentLookup.get(target)?.[1]||''
  $('targetClue').hidden=!$('targetClue').textContent
  $('lensZoom').textContent='1×'

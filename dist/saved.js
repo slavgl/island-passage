@@ -284,6 +284,7 @@ const voyageShelf=(()=>{
      if(!entry)notices.push(entry={id,photo:item.id,names:[]})
      entry.names.push(name)
      if($('print').open&&printed===item&&$('print').classList.contains('newCapture')){
+      $('shareNotice').textContent=''
       $('resume').classList.add('earned')
       fitPrint()
      }
