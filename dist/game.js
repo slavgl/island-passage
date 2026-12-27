@@ -641,13 +641,14 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    // Peach near the sun, rose on the opposite horizon, indigo overhead.
    // The second bank runs across the wind, leaving a gap at the disc.
    float distanceSun=length(dir-lightDir);
-   float amber=exp(-5.1*distanceSun);
-   float aureole=exp(-21.*distanceSun);
+   // Wind-sheared scattering breaks up the colour above a backlit ridge.
+   float amber=exp(-6.6*length((dir-lightDir)*vec3(.84,1.28,.84)));
+   float aureole=exp(-31.*distanceSun);
    float low=smoothstep(.0,.16,alt);
    vec3 horizon=mix(vec3(.53,.324,.313),vec3(.99,.468,.189),facing*facing);
    vec3 twilight=mix(horizon,vec3(.22,.213,.326),smoothstep(.04,.37,alt));
    twilight=mix(twilight,vec3(.042,.092,.214),smoothstep(.18,.69,alt));
-   twilight+=vec3(1.,.40,.085)*(amber*.62+aureole*.69);
+   twilight+=vec3(1.,.40,.085)*(amber*.52+aureole*.49);
    vec3 grade=vec3(.075,-.008,-.103)*sunsetStyle.y+vec3(.026,-.049,.086)*sunsetStyle.z;
    twilight+=grade*(.36+.64*exp(-4.2*alt));
    vec2 band=sky*vec2(.0042,.0165)+vec2(alt*.007,.031*alt)-drift*.29;
@@ -677,7 +678,9 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    bankLight+=vec3(1.,.61,.24)*edgeLight*pow(facing,8.)*(.12+.26*relief)*(1.-sunDepth);
    twilight=mix(twilight,mix(bankShade,underside,.24+.39*relief),cotton*.32*sunsetStyle.w);
    twilight=mix(twilight,bankLight,massed*.81);
-   twilight+=vec3(.9,.43,.098)*aureole*(1.-.55*massed);
+   float wisps=smoothstep(.29,.69,silk*.39+stratus.x*.37+veil*.24);
+   twilight+=vec3(.96,.57,.21)*aureole*(.68+.32*wisps)*(1.-.77*massed);
+   twilight+=vec3(.22,.093,.038)*(wisps-.46)*exp(-3.8*distanceSun)*(1.-massed);
    float radius=length((dir-lightDir)*vec3(1.,1.08,1.));
    float sunFace=1.-smoothstep(.021,.023,radius);
    twilight=mix(twilight,vec3(1.,.96,.68),sunFace*(1.-.76*massed));
@@ -1219,7 +1222,8 @@ ground.onBeforeCompile=shader=>{
 // Share vertex buffers with the land. Each cliff draw has its own
 // conservative bounds, allowing both passes to cull unseen coast.
 geo.setDrawRange(0,wallStart)
-S.add(new T.Mesh(geo,ground))
+const terrainMesh=new T.Mesh(geo,ground)
+S.add(terrainMesh)
 const sceneryTiles=[]
 for(const indices of cliffTiles.values()){
  const tile=new T.BufferGeometry(),box=new T.Box3(),point=new V()
@@ -10642,6 +10646,7 @@ const viewport=$('sea'),fingers=new Map()
 let orbit=0,elevation=0,zoom=1,angleView=0,pitchView=0,zoomView=1,dragged=false,pinchSpan=0
 let departureView=null
 function canOrbit(){
+ if(binoculars?.aiming)return !graphicsLost
  return R&&!opening&&controlsLive()&&(mode===0||mode===2)&&(intro===1||intro<.1)&&
   !(mode===0&&leg===goal&&berthFrame(x,z).distance<515)
 }
@@ -10691,11 +10696,12 @@ function orbitThrough(tag){
  tag.onpointermove=viewport.onpointermove
  tag.onpointerup=tag.onpointercancel=tag.onlostpointercapture=viewport.onpointerup
 }
-viewport.addEventListener('wheel',e=>{
+function orbitWheel(e){
  if(!canOrbit())return
  e.preventDefault()
  zoomBy(Math.exp(-max(-240,min(240,e.deltaY*(e.deltaMode?16:1)))*.0017))
-},{passive:false})
+}
+viewport.addEventListener('wheel',orbitWheel,{passive:false})
 function camera(){
  if(R&&intro===1&&canOrbit()){centreView();return}
  if((R&&intro)||shutterBusy||failed||!$('panel').hidden)return
@@ -11214,8 +11220,11 @@ onkeydown=e=>{
  if(binoculars){
   if($('print').open)return
   if(e.key==='Escape'||e.code==='KeyB'&&!e.repeat)leaveScope()
-  else if(e.key==='+'||e.key==='=')$('scopeIn').click()
-  else if(e.key==='-')$('scopeOut').click()
+  else if(binoculars.aiming){
+   if(e.code==='Space'){e.preventDefault();if(!e.repeat)aimScope(innerWidth/2,innerHeight/2)}
+  }
+  else if(e.key==='+'||e.key==='=')scopeMagnification(binoculars.zoom*1.4)
+  else if(e.key==='-')scopeMagnification(binoculars.zoom/1.4)
   else if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('scopeShot').click()}
   return
  }
@@ -11738,16 +11747,18 @@ function scopeMagnification(value){
 $('binoculars').onclick=()=>{
  if(!R||!controlsLive()||photoOrbit||collision)return
  releaseControls()
- binoculars={heading:yaw,pitch:-.064,points:new Map(),again:false}
+ binoculars={aiming:true,heading:yaw,pitch:-.064,points:new Map(),again:false}
  scopeMagnification(1)
  completeLesson('binoculars')
  $('photoHint').hidden=true
  harbour.inert=true
  document.body.classList.add('observing')
+ scopeView.classList.add('aiming')
  scopeView.hidden=false
  $('scopeExit').focus({preventScroll:true})
 }
 function leaveScope(){
+ fingers.clear()
  binoculars=null
  scopeView.hidden=true
  document.body.classList.remove('observing')
@@ -11755,19 +11766,62 @@ function leaveScope(){
  $('binoculars').focus({preventScroll:true})
 }
 $('scopeExit').onclick=leaveScope
-$('scopeIn').onclick=()=>scopeMagnification(binoculars.zoom*1.4)
-$('scopeOut').onclick=()=>scopeMagnification(binoculars.zoom/1.4)
+function nextZoom(level,steps){
+ return steps.find(value=>value>level+.005)??steps[0]
+}
+$('scopeZoom').onclick=()=>scopeMagnification(nextZoom(binoculars.zoom,[1,1.5,2,3,5,7,10]))
+// Pick in the orbit camera, then sight the same world point from the
+// bridge. Copying the orbit ray alone misses nearby boats by a ferry length.
+function aimScope(px,py){
+ const picker=new T.Raycaster()
+ picker.setFromCamera({x:2*px/innerWidth-1,y:1-2*py/innerHeight},C)
+ const {origin,direction}=picker.ray
+ const ocean=direction.y<0?-origin.y/direction.y:Infinity
+ picker.far=min(C.far,ocean+12)
+ const objects=[terrainMesh]
+ for(const actor of [...traffic,...hazards,...pod,...birds,...coastScenes,flight]){
+  if(actor?.body?.visible)objects.push(actor.body)
+ }
+ const hit=picker.intersectObjects(objects,true).find(({object,point})=>{
+  if(point.y< -3||object.isSprite||!object.isMesh)return false
+  for(let node=object;node;node=node.parent)if(!node.visible)return false
+  return true
+ })
+ const target=hit?.point??picker.ray.at(min(ocean,C.far),new V())
+ const dx=target.x-x,dz=target.z-z
+ binoculars.heading=Math.atan2(dx,-dz)
+ binoculars.pitch=max(-1.28,min(1.28,Math.atan2(target.y-56,Math.hypot(dx,dz))))
+ fingers.clear()
+ binoculars.aiming=false
+ scopeView.classList.remove('aiming')
+ drawScope()
+}
+scopeView.onpointerup=e=>{
+ if(!binoculars?.aiming)return
+ const start=fingers.get(e.pointerId)
+ viewport.onpointerup(e)
+ // Keep the whole pinch classified as a gesture, including the last finger.
+ if(start&&!dragged&&!fingers.size&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<7)
+  aimScope(e.clientX,e.clientY)
+}
 scopeView.onwheel=e=>{
+ if(binoculars.aiming)return orbitWheel(e)
  e.preventDefault()
  scopeMagnification(binoculars.zoom*Math.exp(-e.deltaY*.0018))
 }
 scopeView.onpointerdown=e=>{
+ if(e.target.closest('button'))return
+ if(binoculars.aiming)return viewport.onpointerdown(e)
  if(e.target.closest('#scopeBar'))return
  scopeView.setPointerCapture(e.pointerId)
  binoculars.points.set(e.pointerId,[e.clientX,e.clientY])
 }
-scopeView.onlostpointercapture=e=>binoculars?.points.delete(e.pointerId)
+scopeView.onpointercancel=scopeView.onlostpointercapture=e=>{
+ if(binoculars?.aiming)viewport.onpointercancel(e)
+ else binoculars?.points.delete(e.pointerId)
+}
 scopeView.onpointermove=e=>{
+ if(binoculars?.aiming)return viewport.onpointermove(e)
  const state=binoculars,p=state?.points.get(e.pointerId)
  if(!p)return
  const dx=e.clientX-p[0],dy=e.clientY-p[1]
@@ -11802,11 +11856,12 @@ function observe(dt){
  if(incident){incident.start+=dt;incident.end+=dt}
  updateLife(dt)
  water.material.uniforms.t.value=t
- drawScope(false,dt)
+ if(binoculars.aiming)renderScene(dt)
+ else drawScope(false,dt)
  if(sound&&audio.state==='running'&&!muted)sound.update()
 }
 $('scopeShot').onclick=()=>{
- if(!binoculars||graphicsLost||$('print').open)return
+ if(!binoculars||binoculars.aiming||graphicsLost||$('print').open)return
  let src
  try{
   R.setDrawingBufferSize(1500,1000,1)
@@ -13463,7 +13518,7 @@ function lensZoom(value){
 }
 $('lensZoom').onclick=()=>{
  const level=photoOrbit.zoom
- lensZoom(level<1?1:level<1.5?1.5:level<2?2:level<3?3:.5)
+ lensZoom(nextZoom(level,[.5,1,1.5,2,3]))
 }
 finder.onwheel=e=>{
  e.preventDefault()
@@ -13561,11 +13616,16 @@ const solarOptics=`
   vec2 d=p-sun;
   float r2=dot(d,d);
   float spread=smoothstep(.025,.18,length(sun));
-  float veil=.185*exp(-12.*r2)+.17*exp(-135.*r2);
-  float streak=.115*exp(-abs(d.y)*165.-abs(d.x)*9.);
+  float veil=.078*exp(-23.*r2)+.18*exp(-210.*r2);
+  // Tapered diffraction spikes, brightest close to the exposed disc.
+  float r=sqrt(r2);
+  float angle=atan(d.y,d.x+.000001);
+  float rays=pow(abs(cos(5.*angle+.24)),36.)*exp(-24.*r);
+  veil+=.32*rays*smoothstep(.008,.033,r);
+  float streak=.087*exp(-abs(d.y)*235.-abs(d.x)*13.);
   float a=length(p+.58*sun), b=length(p+1.08*sun);
-  float amber=.076*(1.-smoothstep(.026,.044,a))+.041*exp(-850.*a*a);
-  float rim=.034*exp(-420.*b*b)+.027*(1.-smoothstep(.002,.012,abs(b-.068)));
+  float amber=.045*(1.-smoothstep(.026,.044,a))+.041*exp(-850.*a*a);
+  float rim=.021*exp(-420.*b*b)+.012*(1.-smoothstep(.002,.012,abs(b-.068)));
   float dotLight=.066*(1.-smoothstep(.007,.018,length(p-.32*sun)));
   return vec3(1.,.53,.17)*(veil+streak+spread*amber)
     +spread*(vec3(.32,.86,1.)*rim+vec3(1.,.74,.32)*dotLight);
@@ -13588,7 +13648,7 @@ function makeSunFlare(){
     visibility=0.;
     for(int i=0;i<3;i++)for(int j=0;j<3;j++){
      vec3 c=texture2D(disc,(vec2(float(i),float(j))+.5)/3.).rgb;
-     visibility+=smoothstep(.72,.965,min(c.r,c.g*1.13))/9.;
+     visibility+=smoothstep(.84,.986,min(c.r,c.g*1.04))/9.;
     }
    }`,
   fragmentShader:solarOptics+`
@@ -13672,7 +13732,8 @@ function photoPass(){
      float visible=0.;
      for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
       vec2 tap=source+vec2(float(i),float(j))*.005/axis/cropScale;
-      visible+=smoothstep(.45,.95,texture2D(picture,tap).r)*
+      vec3 sunlight=texture2D(picture,tap).rgb;
+      visible+=smoothstep(.54,.92,min(sunlight.r,sunlight.g*1.2))*
        smoothstep(.99995,.999999,texture2D(depthMap,tap).r)/9.;
      }
      visible*=1.-smoothstep(.39,.5,margin);
@@ -14012,7 +14073,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  syncSeaLife(water.material.uniforms)
  water.material.uniforms.hullPose.value.set(boat.position.x,boat.position.z,cos(boat.rotation.y),-sin(boat.rotation.y))
  let k=mode===2?2.2:1
- if(!shooting&&!photoOrbit&&!binoculars){
+ if(!shooting&&!photoOrbit&&(!binoculars||binoculars.aiming)){
  C.fov=mode===3?65:49+(mode===0?abs(wildlifeShoulder)*.105:0);C.near=mode===3?.3:mode===1?60:12;C.updateProjectionMatrix()
  if(mode===3){
   C.position.set(0,52.65,-72).applyQuaternion(boat.quaternion).add(boat.position)
@@ -14070,7 +14131,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   }
   // Blend from chase to a berth-aligned overhead view. Distance drives
   // the blend in either direction and the other cameras remain manual.
-  if(mode===0&&mission&&leg===goal){
+  if(!binoculars?.aiming&&mode===0&&mission&&leg===goal){
    const {distance,offset,gap}=berthFrame(x,z)
    let blend=1-smooth(120,515,distance)
    if(blend>0){
@@ -14128,7 +14189,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   dockStaff.visible=berthFrame(x,z).distance<700
   if(dockStaff.visible)dockStaff.userData.pose(t,0,0,secured?(arrivalView?.elapsed??5):10)
  }else if(dockStaff)dockStaff.visible=false
- if(!opening&&!shooting&&!photoOrbit&&!binoculars&&(mode===0||mode===2)){
+ if(!opening&&!shooting&&!photoOrbit&&(!binoculars||binoculars.aiming)&&(mode===0||mode===2)){
   const range=C.position.distanceTo(cameraPivot.set(x,42,z))
   C.getWorldDirection(cameraAim).multiplyScalar(range).add(C.position)
   if(protectCamera(C.position,orbitGuard,dt)){
@@ -14241,8 +14302,8 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }
  for(const scene of coastScenes)if(scene.swimmingPair)scene.body.visible=scene.reflected
  rainField.visible=!target&&weather.rainfall.value>.01
- drive.visible=!binoculars&&mode===0&&intro<.6
- water.visible=true;foam.visible=!binoculars
+ drive.visible=(!binoculars||binoculars.aiming)&&mode===0&&intro<.6
+ water.visible=true;foam.visible=!binoculars||binoculars.aiming
  if(target){
   water.material.uniforms.photoTarget.value=true
   try{R.setRenderTarget(target);R.render(S,C)}
