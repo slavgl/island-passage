@@ -120,6 +120,19 @@ function voyage(sequence,sceneKey,level='challenging',roll=0){
  context.plan={rescue:context.planRescue(level,roll),rescueFraction:.35}
  return context
 }
+test('First three trips never schedule a rescue, even in Roam Around or on Relaxed',()=>{
+ for(const level of ['relaxed','standard','challenging'])for(const mission of [true,false]){
+  for(const departure of [1,2,3,4]){
+   const trip=voyage(0,'night',level,0)
+   trip.mission=mission
+   trip.logbook.elapsed=240
+   trip.plan.rescue=trip.planRescue(level,0,departure)
+   trip.startIncident()
+   assert.equal(trip.logbook.requests,departure===4?1:0)
+   assert.equal(trip.trouble.body.visible,departure===4)
+  }
+ }
+})
 test('One rescue draw per scheduled voyage, including night substitutions',()=>{
  for(const [level,odds] of [['standard',.25],['challenging',.5]]){
   for(const scene of ['night','sunset'])for(let i=0;i<3;i++){
@@ -307,12 +320,21 @@ test('Waiting at the terminal does not consume the quiet departure window',()=>{
   assert.deepEqual(events[1],[roll<.35?'pod':'flight',194])
  }
 })
-test('Only a tutorial departure delays photo invitations for the first 15 seconds',()=>{
- const quiet=vm.runInNewContext(source.slice(source.indexOf('function quietDeparture('),source.indexOf('function showLookout('))+';quietDeparture')
- assert.equal(quiet(true,true,14.99),true)
- assert.equal(quiet(true,true,15),false)
- assert.equal(quiet(false,true,3),false)
- assert.equal(quiet(true,false,3),false)
+test('Tutorial waits for navigation, orbit and zoom before showing photo markers',()=>{
+ const ctx={}
+ vm.runInNewContext(source.slice(source.indexOf('function orientationReady('),source.indexOf('function waitingForOrientation(')),ctx)
+ const done=new Set(['power','steer','orbit'])
+ assert.equal(ctx.orientationReady(done,false),false)
+ done.add('zoom')
+ assert.equal(ctx.orientationReady(done,false),true)
+ assert.equal(ctx.orientationReady(done,true),false)
+ done.add('buoys')
+ assert.equal(ctx.orientationReady(done,true),true)
+ assert.equal(ctx.quietDeparture(true,true,14.99,true),true)
+ assert.equal(ctx.quietDeparture(true,true,15,true),false)
+ assert.equal(ctx.quietDeparture(true,true,38,false),true)
+ assert.equal(ctx.quietDeparture(false,true,3,true),false)
+ assert.equal(ctx.quietDeparture(true,false,3,false),false)
  const {context:c,events,at}=crossingSchedule(0)
  c.plan.departure=1;c.plan.tutorial=true;c.logbook.started=true;c.speed=14
  at(120);at(134.5)
@@ -321,6 +343,18 @@ test('Only a tutorial departure delays photo invitations for the first 15 second
  assert.deepEqual(events,[['pod',135]])
 })
 
+test('The first photo lesson waits for three uninterrupted seconds of visible pins',()=>{
+ const ready=vm.runInNewContext(source.slice(source.indexOf('function photoLessonReady('),source.indexOf('function firstPhotoLesson('))+';photoLessonReady')
+ const book={elapsed:32}
+ assert.equal(ready(book,true),false)
+ book.elapsed=34.9
+ assert.equal(ready(book,true),false)
+ assert.equal(ready(book,false),false)
+ book.elapsed=44
+ assert.equal(ready(book,true),false)
+ book.elapsed=47
+ assert.equal(ready(book,true),true)
+})
 test('Guided pauses accept only the highlighted control and its keyboard equivalent',()=>{
  const target={contains:el=>el==='control'||el==='horn',getBoundingClientRect:()=>({left:10,top:10,width:20,height:20})}
  const ctx={key:e=>e.key,lever:target,$:()=>({contains:el=>el==='horn'}),abs:Math.abs}

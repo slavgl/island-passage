@@ -8427,7 +8427,7 @@ function beginPassage(){
   recent=recent.filter(p=>p&&Array.isArray(p.spots)&&p.spots.every(Array.isArray)).slice(0,3)
  }
  // Keep the draw through placement retries and collision rewinds.
- plan={spots:[],rescue:planRescue(activeLevel,Math.random()),rescueFraction:.30+.10*Math.random()}
+ plan={spots:[],rescue:planRescue(activeLevel,Math.random(),departuresMade+1),rescueFraction:.30+.10*Math.random()}
  // Use an existing quiet encounter for a special behaviour. Only consume
  // it once its placement succeeds, never during a crossing or feeding hunt.
  plan.special=Math.random()<.25?varied('special',['twins','lesson']):null
@@ -8982,7 +8982,8 @@ function driftLog(){
 }
 const timber=R?hazard('Log',driftLog(),38,6):null
 const hazards=R?[trouble,timber]:[]
-function planRescue(level,roll){
+function planRescue(level,roll,departure=Infinity){
+ if(departure<=3)return false
  if(level==='standard')return roll<.25
  if(level==='challenging')return roll<.5
  return null // Leave Relaxed on its existing incident rotation.
@@ -9009,7 +9010,10 @@ function startIncident(){
  if(l.sequence===undefined)l.sequence=Math.floor(Math.random()*3)
  let type=(l.sequence+l.events)%3
  if(type===2&&(sceneKey==='night'||sceneKey==='sunset'||weather.rainfall.value>.3||weather.mistLevel.value>.5))type=0
- if(difficulty===difficultyLevels.relaxed)type=0
+ if(difficulty===difficultyLevels.relaxed){
+  if(plan.rescue===false)return false
+  type=0
+ }
  const rescueDue=plan.rescue&&!l.requests
  if(rescueDue)type=0
  else if(plan.rescue!=null&&type===0)type=1
@@ -10324,11 +10328,18 @@ function smallPhotoTags(bounds,quiet){
   pin.hidden=true;pin.subject=null;photoPins.delete(key);freePins.push(pin)
  }
 }
-function quietDeparture(tutorial,tips,elapsed){
- return tutorial&&tips&&elapsed<15
+function orientationReady(done,scheduled){
+ return done.has('power')&&done.has('steer')&&(!scheduled||done.has('buoys'))&&done.has('orbit')&&done.has('zoom')
+}
+function quietDeparture(tutorial,tips,elapsed,ready){
+ return tips&&(!ready||tutorial&&elapsed<15)
+}
+function waitingForOrientation(){
+ return quietDeparture(!!plan?.tutorial,teaching(),logbook.elapsed,
+  orientationReady(lessons,mission)&&!viewLesson(coaching?.name))
 }
 function showLookout(){
- const quiet=quietDeparture(plan?.tutorial,controlTips,logbook.elapsed)
+ const quiet=waitingForOrientation()
  const cues=[],occupied=[]
  const now=performance.now()
  if(!failed&&!secured&&intro<=.01&&t>=incidentUntil&&$('panel').hidden){
@@ -10585,7 +10596,7 @@ function beginEncounters(p){
  const sequence=[['orca','whale'],['whale','dolphin'],['dolphin','orca']][plan.departure-1]
  p.featured=sequence?.slice(plan.featuredDone||0)
  if(p.featured?.length){
-  p.due=lead+(plan.tutorial?5:4)+Math.random()*4
+  p.due=plan.tutorial?t+max(0,15-logbook.elapsed):lead+4+Math.random()*4
   p.flightAfter=p.due+30
   p.patrolAfter=t+120
   p.challengeAfter=t+difficulty.crossing
@@ -10751,7 +10762,7 @@ function updateLife(dt){
   b.wings.forEach((w,j)=>w.rotation.z=(j?1:-1)*stroke)
  })
  pacing.impactRisk=!$('impactWarning').hidden
- scheduleEncounter()
+ if(!waitingForOrientation())scheduleEncounter()
  frenzy?.animate()
  pod=pod.filter(entry=>{
   let {body,kind,heading,start,u,v,vx,vz}=entry
@@ -11594,6 +11605,23 @@ function positionCoach(){
  else note.style.left='50%'
  return true
 }
+// Measure time with a usable marker on screen, not time since departure.
+function photoLessonReady(book,visible){
+ if(!visible){book.markersSince=null;return false}
+ book.markersSince??=book.elapsed
+ return book.elapsed-book.markersSince>=3
+}
+function firstPhotoLesson(){
+ if(lessons.has('photo')||waitingForOrientation())return null
+ const pins=[]
+ for(const pin of photoPins.values()){
+  if(!pin.hidden&&!pin.disabled&&pin.subject&&!pin.classList.contains('danger'))pins.push(pin)
+ }
+ if(!photoLessonReady(logbook,pins.length>0))return null
+ const available=new Set(subjects().map(item=>item.actor))
+ const rank=pin=>pin.subject.featured?0:pin.targetName?1:pin.eligible?2:3
+ return pins.filter(pin=>available.has(pin.subject)).sort((a,b)=>rank(a)-rank(b))[0]
+}
 function updateControlHints(){
  voyageShelf.showUnlocks()
  if(throttle)completeLesson('power')
@@ -11617,6 +11645,7 @@ function updateControlHints(){
  }
  if(!teaching()||!controlsLive()||scopeArmed||rescuing()||highlight?.danger||
    !$('impactWarning').hidden||!$('discoveryPopup').hidden||incident?.signal){
+  logbook.markersSince=null
   hideCoach();clearSoftTip();return false
  }
  const touch=touchTips.matches,elapsed=logbook.elapsed
@@ -11632,22 +11661,20 @@ function updateControlHints(){
    }
   }else if(!intro&&elapsed>=3&&speed>1&&!lessons.has('steer')){
    showCoach('steer',helm,'Take the helm',touch?'Drag the rim a little to turn the ferry.':'Tap A or D to steer, or drag the wheel.')
-  }else if(!intro&&R&&!lessons.has('photo')&&elapsed>=10&&$('msg').hidden){
-   const pin=photoPins.get('pod')
-   if(pin&&!pin.hidden&&!pin.disabled&&pin.subject&&t-pin.subject.start>1&&
-      subjects().some(item=>item.actor===pin.subject)){
-    showCoach('photo',pin,'Wildlife ahead','')
-   }
+  }else if(!intro&&R&&$('msg').hidden&&!fingers.size){
+   const pin=firstPhotoLesson()
+   if(pin)showCoach('photo',pin,pod.includes(pin.subject)?'Wildlife ahead':'Take a photograph','')
   }
  }
  // Introduce the free camera in a quiet stretch, outside the wildlife lesson.
  // If the player closes before flipping, offer the other view later.
- if(!coaching&&R&&!intro&&elapsed>=28&&!fingers.size&&
+ if(!coaching&&R&&!intro&&elapsed>=9&&!fingers.size&&lessons.has('steer')&&
+    (!mission||lessons.has('buoys'))&&
     !pod.length&&!incident&&!flight.body.visible&&!softTip&&canOrbit()&&
     $('msg').hidden&&$('handling').hidden&&$('dockTip').hidden&&
     (!mission||berthFrame(x,z).distance>1250)){
   const action=touch?'Tap':'Click'
-  const cameraDue=elapsed>=38&&elapsed>=(logbook.cameraTipAfter||0)
+  const cameraDue=lessons.has('photo')&&elapsed>=38&&elapsed>=(logbook.cameraTipAfter||0)
   if(!lessons.has('orbit')){
    showCoach('orbit',viewport,'Look around',touch?'Drag one finger across the water to orbit your ferry.':'Drag across the water or use the left and right arrows to orbit your ferry.')
   }else if(!lessons.has('zoom')){
@@ -11661,7 +11688,7 @@ function updateControlHints(){
  if(coaching){
   if(coaching.name==='photo'){
    const pin=coaching.target
-   if(pin!==photoPins.get('pod')){hideCoach();return false}
+   if(!pin.subject||pin!==photoPins.get(photoGroup(pin.subject))){hideCoach();return false}
    if(coaching.gold!==!!pin.targetName){
     coaching.gold=!!pin.targetName
     $('coachText').textContent=(touch?'Tap':'Click')+(coaching.gold?' the gold compass':' the highlighted camera')+' to frame a photograph.'
@@ -13643,7 +13670,10 @@ const finder=$('finder'),crop=$('crop'),lensPointers=new Map()
 function expose(item){
  if(!item||!R||!controlsLive()||intro>.01)return
  hideCoach();clearSoftTip()
- if(controlTips)completeLesson('photo')
+ if(controlTips){
+  completeLesson('photo')
+  logbook.cameraTipAfter=max(logbook.cameraTipAfter||0,logbook.elapsed+10)
+ }
  $('photoHint').hidden=true
  shutterBusy=true
  releaseControls()
