@@ -12229,7 +12229,7 @@ const streams=[
 const scopeView=$('scope')
 function scopeMagnification(value){
  if(binoculars.selfie)binoculars.zoom=max(.62,min(2.4,value))
- else binoculars.zoom=max(1,min(10,value))
+ else binoculars.zoom=max(.6,min(10,value))
  $('scopeZoom').textContent=+binoculars.zoom.toFixed(1)+'\u00d7'
 }
 function teachCameraAim(active){
@@ -12292,7 +12292,7 @@ $('scopeExit').onclick=leaveScope
 function nextZoom(level,steps){
  return steps.find(value=>value>level+.005)??steps[0]
 }
-$('scopeZoom').onclick=()=>scopeMagnification(nextZoom(binoculars.zoom,binoculars.selfie?[.62,1,1.5,2,2.4]:[1,1.5,2,3,5,7,10]))
+$('scopeZoom').onclick=()=>scopeMagnification(nextZoom(binoculars.zoom,binoculars.selfie?[.62,1,1.5,2,2.4]:[.6,1,1.5,2,3,5,7,10]))
 // Pick in the orbit camera, then sight the same world point from the
 // bridge. Copying the orbit ray alone misses nearby boats by a ferry length.
 function aimScope(px,py){

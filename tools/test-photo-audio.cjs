@@ -38,3 +38,34 @@ test('an early browser frame never requests a negative JPEG index',()=>{
  env.frame(112)
  assert.deepEqual(requested,['first','second','third'])
 })
+
+test('catamaran viewfinder and saved loops use soft canvas without periodic metallic notes',()=>{
+ const ctx={currentTime:0,state:'running',createGain:()=>({gain:{setTargetAtTime(){}},connect(){},disconnect(){}})}
+ const actor={kind:'Catamaran',body:{visible:true},pace:1}
+ const env={flight:null,traffic:[actor],setTimeout:f=>f()}
+ vm.runInNewContext(soundscape,env)
+ const events=[]
+ const mix={voice:()=>({source:{stop(){}}}),mix(){},position:()=>[40,0],
+  bed:ctx.createGain(),waterBus:ctx.createGain(),master:ctx.createGain(),ambience:()=>({adjust(){},stop(){}}),
+  call:()=>assert.fail('Unexpected synthesized rigging cue'),
+  play:(id,gain,pan,rate,delay,bus)=>{
+   assert.match(id,/^canvas[AB]$/)
+   assert.ok(gain>0&&gain<=.012)
+   assert.equal(!!bus,!!saved)
+   events.push(ctx.currentTime)
+  }}
+ let saved
+ const live=env.makeSoundscape(ctx,mix)
+ const shot={item:{actor,name:'Catamaran'},restore:[]}
+ function check(frame){
+  events.length=0
+  for(let t=0;t<100;t++){ctx.currentTime=t;frame(t)}
+  assert.ok(events.length>=3)
+  assert.ok(events.slice(1).every((t,i)=>t-events[i]>=14))
+ }
+ check(t=>{shot.motion=t;live.portrait(shot)})
+ ctx.currentTime=0
+ saved=env.motionSound(ctx,{name:'Catamaran'},mix)
+ check(t=>saved.tick(t%6))
+ saved.stop()
+})

@@ -1,3 +1,10 @@
+// Two short field recordings, with the same bus routing as the surrounding scene.
+function sailBreeze(play,pan,gain,bus){
+ const clip=Math.random()<.5?'canvasA':'canvasB'
+ play(clip,.008*gain,pan,.91+Math.random()*.16,0,bus)
+}
+function breezeInterval(){return 14+Math.random()*22}
+
 // Sound follows the media clock, including crossfades and old JPEG loops.
 // Keep each playback isolated so a previous photo's calls cannot spill over.
 function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
@@ -22,6 +29,7 @@ function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
  const cue=(id,gain,rate=1)=>play(id,gain,0,rate,0,bus)
  const effect=(delay,pan,harmonics,gain,points)=>call(delay,pan,harmonics,gain,points,bus)
  const start=ctx.currentTime
+ let sailAt=rig?start+2+Math.random()*5:Infinity
  master.gain.setTargetAtTime(0,start,.025)
  bus.gain.setTargetAtTime(.82,start,.045)
  const layers=[]
@@ -31,7 +39,8 @@ function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
  }
  if(name==='Beach campers')layer('flame',.077,0)
  if(land)layer('woods',storm?.045:.026,-.29)
- if(!plane)layer('tide',land?.014:storm?.048:.027,.22)
+ const waterLevel=.6
+ if(!plane)layer('tide',waterLevel*(land?.014:storm?.048:.027),.22)
  let previous=null,lastCall=-Infinity,lastSplash=-Infinity,lastMix=-Infinity
  function tick(seconds){
   if(!Number.isFinite(seconds)||ctx.state!=='running')return
@@ -41,12 +50,16 @@ function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
    for(const {loop,gain,pan} of layers)loop.adjust(gain,pan)
    const swell=.7+.3*Math.sin(seconds*1.42)
    mix(breeze,(plane?.034:land?.023:.029)*swell,land?960:360)
-   if(wash)mix(wash,storm?.031:.011*swell,storm?2800:720)
+   if(wash)mix(wash,waterLevel*(storm?.031:.011*swell),storm?2800:720)
    if(plane){
     const pitch=1+.012*Math.sin(seconds*4.2)
     mix(engine,.058,(rotor?112:151)*pitch)
     mix(prop,rotor?.084:.071,(rotor?51:81)*pitch)
    }else if(motor)mix(engine,big?.041:.032,(big?61:124)+Math.sin(seconds*4))
+  }
+  if(now>=sailAt&&seconds!==previous){
+   sailBreeze(play,0,.72,bus)
+   sailAt=now+breezeInterval()
   }
   if(now-start>.19&&now-lastCall>9){
    lastCall=now
@@ -55,10 +68,7 @@ function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
    else if(/eagle/i.test(name)&&!land)cue('eagle',.065)
    else if(/gull/i.test(name))cue('gullA',.058)
    else if(/bear|Bigfoot/i.test(name))effect(0,.08,null,.042,[[0,0,600],[.18,1,1240],[.64,0,670]])
-   else if(rig){
-    effect(0,-.2,null,.049,[[0,0,480],[.13,1,770],[.56,0,440]])
-    effect(.24,.16,[1,.21],.006,[[0,0,1080],[.007,1,1090],[.26,0,1080]])
-   }else if(/Ferry|Fishing boat|Cruise ship/.test(name))cue('deck',.047)
+   else if(/Ferry|Fishing boat|Cruise ship/.test(name))cue('deck',.047)
    else if(!item.cues&&/Whale|Bubble-net/.test(name))cue('blow',.18)
    else if(!item.cues?.length&&/Dolphins|porpoises|orcas|Feeding frenzy/.test(name))cue('splashA',.065)
   }
@@ -130,21 +140,6 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   const rate=.79+.37*Math.random()
   call(0,pan,null,gain*.45,[[0,0,450],[.09,1,930],[.24,.42,590],[.56,0,460]])
   call(.21*rate,pan*.86,null,gain*.27,[[0,0,570],[.15,1,1200],[.72,0,680]])
- }
- function rigging(pan,gain){
-  rustle(pan,.065*gain)
-  const hz=427+Math.random()*117
-  call(.16,pan,[1,.31,.08],gain*.009,[[0,0,hz],[.01,1,hz],[.09,.25,hz*.93],[.24,0,hz*.83]])
- }
- // Close-up rope strain and a loose fitting settling against the mast.
- function closeRig(gain){
-  const pan=Math.random()*.38-.19,hz=238+Math.random()*55
-  call(0,pan,null,.058*gain,[[0,0,500],[.12,1,790],[.38,.35,560],[.56,0,440]])
-  call(.045,pan,[.38,1,.55,.23,.13],.016*gain,
-   [[0,0,hz],[.07,.55,hz*1.08],[.14,1,hz*1.13],[.19,.4,hz*1.09],[.34,0,hz*.91]])
-  const tap=.35+Math.random()*.25
-  for(const f of [1080,1643])call(tap,pan,[1,.21],gain*.007,
-   [[0,0,f],[.004,1,f],[.05,.26,f],[.22,0,f]])
  }
  // A separate 96 bpm lounge tune. Derive the beat from the same audio
  // clock as the dancers so sailing past or reopening the lens stays in time.
@@ -228,7 +223,9 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
     [[0,0,3770],[.02,1,3930],[.055,.56,4010],[.093,0,3850]])
   }else if(terminals.some(({point:[u,v]})=>Math.hypot(u-x,v-z)<730)||
      coastScenes.some(s=>s.distance<590&&/studio|marina|wharf|boathouse|landing|estate/i.test(s.kind))){
-   if(Math.random()<.52)rigging(pan,.55*level)
+   if(Math.random()<.52){
+    if(ready('canvas',breezeInterval()))sailBreeze(play,pan,.32*level)
+   }
    else play('deck',.065*level,pan,.91)
   }
  }
@@ -251,7 +248,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    }else if(ship.kind==='Motorboat'||ship.kind==='Fishing boat'){
     if(gain>small){small=gain;smallPan=pan;rpm=87+ship.pace*1.38+3*sin(t*4.3)}
    }else if(!quiet&&!focus&&gain>.25){
-    if(/Sailboat|schooner|Catamaran/.test(ship.kind)&&ready('canvas',7.3))rigging(pan,gain)
+    if(/Sailboat|schooner|Catamaran/.test(ship.kind)&&ready('canvas',breezeInterval()))sailBreeze(play,pan,.48*gain)
    }
   }
   mix(diesel,large*(focus?.104:.063),rumble,largePan)
@@ -318,10 +315,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    waterBus.gain.setTargetAtTime(actor===flight ? .018 : .22,now,.14)
    shot.restore.push(()=>waterBus.gain.setTargetAtTime(.48,ctx.currentTime,.32))
    if(actor===flight)shot.restore.push(()=>mixFlight())
-   if(['Sailboat','Catamaran','Vintage schooner','Fishing boat','Tug and log boom','Superyacht','Motorboat'].includes(actor.kind)){
-    shot.rigLevel=/Sailboat|schooner|Catamaran/.test(actor.kind)?1:.55
-    shot.nextRig=.75+Math.random()*.5
-   }
+   if(/Sailboat|schooner|Catamaran|regatta/.test(actor.kind))shot.sailAt=now+2+Math.random()*5
    shot.nextCall=actor.paws ? Math.max(.46,(token.get('feeding')||0)-now) : .34
   }
   if(s>=(shot.nextMix||0)){
@@ -329,9 +323,9 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    if(actor===flight)mixFlight(shot)
    vessels(now,false,actor)
   }
-  if(shot.rigLevel&&s>=shot.nextRig){
-   closeRig(shot.rigLevel)
-   shot.nextRig=s+9+Math.random()*6
+  if(now>=shot.sailAt){
+   sailBreeze(play,0,1)
+   shot.sailAt=now+breezeInterval()
   }
   if(s>shot.nextCall){
    wildlife(name,0,1)
