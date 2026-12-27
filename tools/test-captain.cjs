@@ -48,13 +48,16 @@ test('roaming and unfinished voyages add distance, but only completed crossings 
  assert.equal(a.metres,44000)
  assert.equal(a.rescues,1)
 })
-test('milestones exclude the current autosave and compare like-for-like scores',()=>{
- const before={...trip,id:2,report:{total:7}}
- const current={...trip,report:{total:8}}
- assert.match(ctx.recognition(current,[trip],10),/First successful/)
- assert.match(ctx.recognition(current,[trip,before],10),/Personal best/)
- assert.equal(ctx.recognition({...current,inbound:false},[before],10),'')
- assert.equal(ctx.recognition({...current,practice:true},[],10),'')
+test('the report shows only photo unlocks as awards',()=>{
+ const names=['Golden Breach','Frigate'],award={}
+ const update=saved.slice(saved.indexOf(' function updateAward('),saved.indexOf(' const discoveries='))
+ const context={logbook:{unlocks:[]},award,momentLookup:new Map([['Golden Breach',true]])}
+ vm.runInNewContext(update+';updateAward()',context)
+ assert.equal(award.hidden,true)
+ context.logbook.unlocks=names
+ context.updateAward()
+ assert.equal(award.hidden,false)
+ assert.match(award.textContent,/Golden Breach.*1 more/)
 })
 test('a continuous pass is recorded once, and contact replaces the near miss',()=>{
  const l={usedThrottle:true,incidents:[],closeCalls:0,elapsed:5}

@@ -18,25 +18,6 @@ function sailingStats(records){
  const perfect=docked.filter(r=>(r.report?.perfect??(parseInt(r.docking,10)===10))).length
  return {trips,docked,routes,metres,seconds,photos,rescues,longest,perfect,wildlife,best}
 }
-function recognition(record,prior,count){
- if(record.practice||record.state==='In progress')return ''
- const before=sailingStats(prior.filter(r=>r.id!==record.id))
- if(record.mission){
-  const r=record.report
-  if(!before.docked.length)return 'First successful crossing'
-  const key=record.route+'|'+!!record.inbound
-  if(before.routes.size===count-1&&!before.routes.has(key))return 'Every route sailed in both directions'
-  if(new Set([...before.docked.map(t=>t.route),record.route]).size===count&&!before.docked.some(t=>t.route===record.route))return 'All five routes completed'
-  if(r?.flawless)return 'Flawless crossing'
-  const matches=before.docked.filter(t=>t.route===record.route&&t.inbound===record.inbound&&t.level===record.level)
-  const best=before.best(matches,'total')
-  if(best!==null&&r?.total>best)return 'Personal best on this crossing'
-  if(record.level==='challenging'&&!before.docked.some(t=>t.level==='challenging'))return 'First Challenging crossing'
-  if(r?.perfect&&!before.perfect)return 'First perfect docking'
- }
- const reached=Math.floor((before.metres+record.metres)/100000)
- return reached>Math.floor(before.metres/100000)?reached*100+' km sailed':''
-}
 const voyageShelf=(()=>{
  // Keep the subject order, replacing each challenged subject with its moments.
  // Existing subject keys stay in storage but no longer count or earn awards.
@@ -90,7 +71,7 @@ const voyageShelf=(()=>{
    setDiscoveryHints(true)
    passageHistory.clear()
    recent=[]
-   lessons.clear();localStorage.removeItem(lessonKey)
+   departuresMade=0;lessons.clear();localStorage.removeItem(lessonKey)
    controlTips=true;syncTipsButton()
    setGlobalDifficulty('standard')
    // Other projects on the same GitHub Pages origin share localStorage.
@@ -245,12 +226,6 @@ const voyageShelf=(()=>{
   // Save the final ferry portrait after the current physics step has finished.
   const final=secured
   if(final)record.reel=globalThis.voyageHighlights?.pack()
-  if(final&&!practice)readAll().then(prior=>{
-   if(logbook!==l||!secured)return
-   const text=recognition(record,prior,sailings.length)
-   $('milestone').textContent=text?'★  '+text:''
-   $('milestone').hidden=!text
-  }).catch(()=>{})
   if(!l.saveStatus)status(l,'Saving voyage…')
   queueMicrotask(()=>{
    if(R&&l===logbook&&(final||!l.ferry&&!l.photos.length&&!photoOrbit)){
@@ -375,6 +350,8 @@ const voyageShelf=(()=>{
  const discovered=new Set()
  let indexReady=false
  connect().then(store=>{
+  const trips=store.transaction('trips').objectStore('trips').count()
+  trips.onsuccess=()=>{departuresMade=Math.max(departuresMade,trips.result)}
   const request=store.transaction('collection').objectStore('collection').getAllKeys()
   request.onsuccess=()=>{
    for(const name of request.result)discovered.add(name)

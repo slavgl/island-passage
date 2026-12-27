@@ -307,6 +307,35 @@ test('Waiting at the terminal does not consume the quiet departure window',()=>{
   assert.deepEqual(events[1],[roll<.35?'pod':'flight',194])
  }
 })
+test('First three departures reserve two safe wildlife passes, even in free roam',()=>{
+ for(const [i,pair] of [['orca','whale'],['whale','dolphin'],['dolphin','orca']].entries()){
+  const {context:c,at}=crossingSchedule(.5)
+  c.plan.departure=i+1;c.mission=i!==1;c.logbook.started=true;c.speed=14
+  const seen=[]
+  c.surface=(species,crossing,featured)=>{
+   assert.equal(crossing,false);assert.equal(featured,true)
+   seen.push(species);return true
+  }
+  at(120);at(135)
+  assert.deepEqual(seen,[])
+  at(137);at(168);c.flight.body.visible=false;at(207)
+  assert.deepEqual(seen,pair)
+  assert.equal(c.plan.featuredDone,2)
+ }
+})
+test('Hazards and failed placements defer a breach without consuming it',()=>{
+ const {context:c,at}=crossingSchedule(.5)
+ c.plan.departure=1;c.logbook.started=true;c.speed=14
+ const attempts=[]
+ c.surface=kind=>{attempts.push(kind);return attempts.length>1}
+ at(120);c.highlight={danger:true};at(137)
+ c.highlight=null;at(143)
+ assert.deepEqual(attempts,[])
+ at(145);at(145.5);at(146)
+ assert.deepEqual(attempts,['orca','orca'])
+ assert.equal(c.plan.featuredDone,1)
+})
+
 test('A rescue waits for a flyby and goes before queued wildlife',()=>{
  const {context,events,at}=crossingSchedule(.1)
  context.logbook.started=true;context.speed=16

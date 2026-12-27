@@ -363,7 +363,7 @@ test('binoculars allow passing traffic at departure but hold an approaching boat
 test('binoculars only take over after a tap, never after a drag or a second button press',()=>{
  const button={},view={},taps=[]
  const ctx={R:true,controlsLive:()=>true,photoOrbit:null,collision:null,dragged:false,intro:1,
-  binoculars:null,viewport:view,aimScope:(x,y)=>taps.push([x,y]),$:()=>button,
+  binoculars:null,viewport:view,teachCameraAim:()=>{},aimScope:(x,y)=>taps.push([x,y]),$:()=>button,
   document:{body:{classList:{toggle(){}}}},pressed:false}
  button.setAttribute=(k,v)=>{if(k==='aria-pressed')ctx.pressed=v}
  vm.runInNewContext(section('let scopeArmed=', 'function leaveScope(')+
@@ -380,6 +380,25 @@ test('binoculars only take over after a tap, never after a drag or a second butt
  ctx.dragged=false
  view.onclick({clientX:122,clientY:195})
  assert.deepEqual(taps,[[122,195]])
+})
+
+test('Scenery and ferry camera lessons work in either order and remember both views',()=>{
+ for(const selfie of [false,true]){
+  const lessons=new Set(),classes={},help={}
+  const ctx={lessons,completeLesson:key=>lessons.add(key),teaching:()=>true,
+   touchTips:{matches:true},logbook:{elapsed:42},$:()=>({querySelector:()=>help}),
+   scopeView:{classList:{toggle:(name,on)=>classes[name]=on}}}
+  vm.runInNewContext(section('function teachCameraView(', 'function setScopeLens('),ctx)
+  ctx.teachCameraView(selfie)
+  assert.equal(classes.teachFlip,true)
+  assert.match(help.textContent,selfie?/scenic photo/:/ferry selfie/)
+  ctx.teachCameraView(!selfie)
+  assert.equal(classes.teachFlip,false)
+  assert.equal(classes.teachCapture,true)
+  assert.equal(lessons.size,2)
+  ctx.teachCameraView(selfie)
+  assert.equal(classes.teachCapture,false)
+ }
 })
 
 test('binoculars cap close-up detail and release temporary fittings when looking away',()=>{
@@ -410,6 +429,9 @@ test('gold markers stay on visible discoveries, skip hazards and share a screen 
  const pins=[{...pin('hazard'),eligible:false},{...pin('hidden'),hidden:true},a,pin('A'),b,c]
  assert.deepEqual([...choose(pins,390).values()],['B'])
  assert.deepEqual([...choose(pins,1200).values()],['B','A'])
+ c.subject.featured=true
+ assert.deepEqual([...choose(pins,390).values()],['C'])
+ c.subject.featured=false
  b.subject.name=null
  assert.deepEqual([...choose(pins,1200).values()],['A','C'])
 })
