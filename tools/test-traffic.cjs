@@ -342,3 +342,20 @@ test('orbit clears cliffs, eases back, and stays over the deck near a structure'
  assert.equal(eye.x,-26)
  assert.equal(eye.y,47)
 })
+
+test('binoculars allow passing traffic at departure but hold an approaching boat clear',()=>{
+ const crossing=craft(),passing=craft(0,{v:600})
+ const sim=simulation([crossing,passing])
+ Object.assign(sim,{x:0,z:0,intro:1})
+ sim.advanceFleet(.05)
+ assert.equal(crossing.q,-300)
+ for(let i=0;i<180;i++)sim.advanceFleet(.05,true)
+ assert.ok(crossing.q>-300&&crossing.q<0)
+ assert.ok(crossing.waiting)
+ assert.ok(sim.hullGap(crossing.pose.x,crossing.pose.z,0,crossing.pose.heading,10,30)>=45)
+ assert.ok(passing.q>0)
+ sim.z=1200
+ sim.intro=0
+ sim.advanceFleet(.05)
+ assert.ok(!crossing.waiting)
+})

@@ -1,7 +1,93 @@
-// Local sound sources. Long-running beds follow the camera and short cues
-// share a cooldown so a crowded channel still has quiet moments.
-function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gull,mixFlight}){
- const surf=voice(470,null,0,waterBus),trees=voice(1150,null)
+// Sound follows the media clock, including crossfades and old JPEG loops.
+// Keep each playback isolated so a previous photo's calls cannot spill over.
+function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
+ const bus=ctx.createGain(),sources=[]
+ bus.gain.value=0;bus.connect(limiter)
+ const name=(item.collectible||item.name||'').split(' · ')[0]
+ const plane=/Seaplane|Coast Guard/.test(name),rotor=name==='Coast Guard'
+ const big=/Ferry|Container ship|Cruise ship|Tug|Frigate/.test(name)
+ const motor=big||/Motorboat|Fishing boat|Superyacht/.test(name)
+ const land=/bears?|Bigfoot|estate|campers|Driftwood|totem|Inukshuk/i.test(name)
+ const storm=/Storm/i.test(item.scene)
+ const rig=/Sailboat|schooner|Catamaran|regatta/.test(name)
+ const tone=(hz,harmonics,pan=0)=>{
+  const v=voice(hz,harmonics,pan,bus)
+  sources.push(v.source)
+  return v
+ }
+ const breeze=tone(land?940:380,null,-.23)
+ const wash=plane?null:tone(storm?2600:780,null,.27)
+ const engine=plane||motor?tone(90,plane?[.23,.67,1,.42,.29,.19,.09]:[.45,1,.49,.31,.12]):null
+ const prop=plane?tone(70,[.6,1,.75,.45,.2,.31,.14]):null
+ const cue=(id,gain,rate=1)=>play(id,gain,0,rate,0,bus)
+ const effect=(delay,pan,harmonics,gain,points)=>call(delay,pan,harmonics,gain,points,bus)
+ const start=ctx.currentTime
+ master.gain.setTargetAtTime(0,start,.025)
+ bus.gain.setTargetAtTime(.82,start,.045)
+ const layers=[]
+ function layer(id,gain,pan){
+  const loop=ambience(id,bus)
+  layers.push({loop,gain,pan})
+ }
+ if(name==='Beach campers')layer('flame',.077,0)
+ if(land)layer('woods',storm?.045:.026,-.29)
+ if(!plane)layer('tide',land?.014:storm?.048:.027,.22)
+ let previous=null,lastCall=-Infinity,lastSplash=-Infinity,lastMix=-Infinity
+ function tick(seconds){
+  if(!Number.isFinite(seconds)||ctx.state!=='running')return
+  const now=ctx.currentTime
+  if(now-lastMix>=.055){
+   lastMix=now
+   for(const {loop,gain,pan} of layers)loop.adjust(gain,pan)
+   const swell=.7+.3*Math.sin(seconds*1.42)
+   mix(breeze,(plane?.034:land?.023:.029)*swell,land?960:360)
+   if(wash)mix(wash,storm?.031:.011*swell,storm?2800:720)
+   if(plane){
+    const pitch=1+.012*Math.sin(seconds*4.2)
+    mix(engine,.058,(rotor?112:151)*pitch)
+    mix(prop,rotor?.084:.071,(rotor?51:81)*pitch)
+   }else if(motor)mix(engine,big?.041:.032,(big?61:124)+Math.sin(seconds*4))
+  }
+  if(now-start>.19&&now-lastCall>9){
+   lastCall=now
+   if(/Sea otter/.test(name))cue('otter',.106)
+   else if(/Sea lions/.test(name))cue('lion',.19)
+   else if(/eagle/i.test(name)&&!land)cue('eagle',.065)
+   else if(/gull/i.test(name))cue('gullA',.058)
+   else if(/bear|Bigfoot/i.test(name))effect(0,.08,null,.042,[[0,0,600],[.18,1,1240],[.64,0,670]])
+   else if(rig){
+    effect(0,-.2,null,.049,[[0,0,480],[.13,1,770],[.56,0,440]])
+    effect(.24,.16,[1,.21],.006,[[0,0,1080],[.007,1,1090],[.26,0,1080]])
+   }else if(/Ferry|Fishing boat|Cruise ship/.test(name))cue('deck',.047)
+   else if(!item.cues&&/Whale|Bubble-net/.test(name))cue('blow',.18)
+   else if(!item.cues?.length&&/Dolphins|porpoises|orcas|Feeding frenzy/.test(name))cue('splashA',.065)
+  }
+  // Skip missed events on seek/resume. The incoming decoder has already
+  // advanced through the overlap by the time it becomes the front video.
+  const from=previous===null?seconds-.08:seconds<previous?-.001:previous
+  previous=seconds
+  for(const [ms,kind] of item.cues||[]){
+   if(ms<=from*1000||ms>seconds*1000||seconds-ms/1000>.5||now-lastSplash<1.05)continue
+   lastSplash=now
+   if(kind==='blow')cue('blow',.21)
+   else if(kind==='whale')cue('breach',.19)
+   else if(kind==='orca')cue('orcaBreach',.118,1.06)
+   else cue('splashA',kind==='porpoise'?.05:.092)
+  }
+ }
+ return {tick,stop(){
+  const now=ctx.currentTime
+  bus.gain.setTargetAtTime(0,now,.012)
+  master.gain.setTargetAtTime(.84,now,.07)
+  for(const {loop} of layers)loop.stop()
+  for(const src of sources)src.stop(now+.065)
+  setTimeout(()=>bus.disconnect(),90)
+ }}
+}
+
+// Live sources follow the camera. Short cues share a cooldown.
+function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gull,mixFlight,ambience}){
+ const surf=ambience('tide',waterBus),trees=ambience('woods',bed),hearth=ambience('flame',bed)
  const diesel=voice(65,[.55,1,.49,.32,.18,.08]),outboard=voice(163,[.28,.74,1,.36,.19])
  let shoreX=0,shoreZ=0,shoreRange=Infinity,nextBank=0
  let wheel=0,lever=0,nextClick=0,nextWood=0,nextCue=0,nextDeck=0,nextShore=0
@@ -19,11 +105,11 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
  function shutter(){
   // Spring release, curtain travel, then the damped return of the latch.
   // Short noise transients avoid the pitched chirp of the lever detent.
-  call(0,0,null,.16,[[0,0,3300],[.001,1,3300],[.004,.38,2800],[.012,0,2400]])
-  call(.005,0,null,.20,[[0,0,970],[.002,1,970],[.009,.36,860],[.031,0,750]])
+  call(0,0,null,.11,[[0,0,3300],[.001,1,3300],[.004,.38,2800],[.012,0,2400]])
+  call(.005,0,null,.15,[[0,0,970],[.002,1,970],[.009,.36,860],[.031,0,750]])
   call(.01,0,null,.052,[[0,0,4200],[.006,1,4200],[.04,.5,3000],[.06,0,2500]])
   call(.054,0,null,.13,[[0,0,2050],[.001,1,2050],[.006,.27,1740],[.019,0,1550]])
-  call(.057,0,null,.16,[[0,0,550],[.003,1,550],[.014,.26,520],[.048,0,480]])
+  call(.057,0,null,.12,[[0,0,550],[.003,1,550],[.014,.26,520],[.048,0,480]])
  }
  function controls(now){
   const step=Math.round(throttle*8)
@@ -41,13 +127,14 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   }
  }
  function rustle(pan,gain){
-  for(let j=0;j<3;j++)call(j*.28,pan,null,gain*(1-j*.21),
-   [[0,0,840],[.083,1,2050],[.39,0,910]])
+  const rate=.79+.37*Math.random()
+  call(0,pan,null,gain*.45,[[0,0,450],[.09,1,930],[.24,.42,590],[.56,0,460]])
+  call(.21*rate,pan*.86,null,gain*.27,[[0,0,570],[.15,1,1200],[.72,0,680]])
  }
  function rigging(pan,gain){
-  rustle(pan,.075*gain)
-  for(let i=0;i<3;i++)call(.21*i,pan,[1,.17,.3],gain*.019,
-   [[0,0,940],[.008,1,947+i*14],[.24,0,932]])
+  rustle(pan,.065*gain)
+  const hz=427+Math.random()*117
+  call(.16,pan,[1,.31,.08],gain*.009,[[0,0,hz],[.01,1,hz],[.09,.25,hz*.93],[.24,0,hz*.83]])
  }
  // Close-up rope strain and a loose fitting settling against the mast.
  function closeRig(gain){
@@ -58,9 +145,6 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   const tap=.35+Math.random()*.25
   for(const f of [1080,1643])call(tap,pan,[1,.21],gain*.007,
    [[0,0,f],[.004,1,f],[.05,.26,f],[.22,0,f]])
- }
- function cracking(pan,gain){
-  for(let i=0;i<6;i++)click(pan,gain*(.024+.045*Math.random()),1750+Math.random()*1200,Math.random()*1.3)
  }
  // A separate 96 bpm lounge tune. Derive the beat from the same audio
  // clock as the dancers so sailing past or reopening the lens stays in time.
@@ -101,20 +185,19 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
  function wildlife(name,pan,gain){
   const rate=.94+.11*Math.random()
   switch(name){
-   case 'Sea lions':play('lion',gain*.36,pan,rate);break
+   case 'Sea lions':play('lion',gain*.23,pan,rate);break
    case 'Bald eagle':play('eagle',gain*.071,pan,.985+.03*Math.random());break
    case 'Sea otter':
     if(ready('feeding',5))play('otter',gain*.125,pan)
     break
-   case 'Black bears':rustle(pan,.19*gain);break
+   case 'Fishing bear':case 'Black bears':rustle(pan,.19*gain);break
    case 'Bigfoot':case 'Bigfoot?!':
     if(legendHeard)return
     legendHeard=true
-    for(const [delay,volume] of [[0,.082],[.53,.025]])call(delay,pan,[1,.56,.23,.12],gain*volume,
-     [[0,0,113],[.33,1,202],[.88,.68,174],[1.65,0,82]])
+    rustle(pan,.135*gain)
+    call(.17,pan,null,.076*gain,[[0,0,155],[.08,1,230],[.53,0,125]])
     break
-   case 'Gull':gull(pan,.015*gain);break
-   case 'Beach campers':cracking(pan,gain);break
+   case 'Perched gulls':case 'Gull':gull(pan,.015*gain);break
   }
  }
  // Cache the nearest point on a real shore segment, including long cliffs.
@@ -134,8 +217,10 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   const pan=panAt(shoreX,shoreZ),level=1-smooth(85,675,shoreRange)
   const gust=weather.breeze.value,night=weather.night.value
   const breaker=(.5+.5*sin(.91*t+.56*sin(t*1.38)))**3
-  mix(surf,level*(.052+.18*breaker+.081*gust),410+430*breaker,pan)
-  mix(trees,level*(.018+.082*gust)*(.74+.25*sin(t*1.16)),990+310*gust,pan)
+  surf.adjust(level*(.032+.021*breaker+.026*gust),pan)
+  trees.adjust(level*(.012+.026*gust)*(.74+.25*sin(t*1.16)),pan)
+  const camp=coastScenes.find(site=>site.kind==='Beach campers'&&site.body.visible&&site.distance<235)
+  hearth.adjust(camp ? .066*(1-smooth(46,235,camp.distance)) : 0,camp?panAt(camp.body.position.x,camp.body.position.z):0)
   if(level<.1||quiet||now<nextShore)return
   nextShore=now+5+Math.random()*6
   if(night>.55){
@@ -169,8 +254,8 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
     if(/Sailboat|schooner|Catamaran/.test(ship.kind)&&ready('canvas',7.3))rigging(pan,gain)
    }
   }
-  mix(diesel,large*.104,rumble,largePan)
-  mix(outboard,small*.061,rpm,smallPan)
+  mix(diesel,large*(focus?.104:.063),rumble,largePan)
+  mix(outboard,small*(focus?.061:.042),rpm,smallPan)
  }
  function update(){
   const now=ctx.currentTime
@@ -197,7 +282,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   }
   for(const site of haulouts)if(site.kind==='Sea lions')consider(site.kind,site,850)
   for(const actor of [...coastScenes,...bears,...legends]){
-   if(actor.body.visible&&/otter|campers|bears|Bigfoot/i.test(actor.kind)&&!(actor.big&&legendHeard))
+   if(actor.body.visible&&/otter|bears|Bigfoot/i.test(actor.kind)&&!(actor.big&&legendHeard))
     consider(actor.kind,actor.body.position,actor.big?1000:actor.paws?305:495)
   }
   for(const bird of birds)if(bird.eagle&&bird.body.visible)consider('Bald eagle',bird.body.position,830)
@@ -213,7 +298,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   if(ctx.currentTime<(token.get('breach')||0))return
   if(large){
    token.set('breach',ctx.currentTime+1.85)
-   if(kind==='whale')play('breach',gain*.38,pan)
+   if(kind==='whale')play('breach',gain*.26,pan)
    else play('orcaBreach',gain*.13,pan,1.08)
   }else if(ready('splash',1.05+Math.random()*.36)){
    alternate=!alternate
@@ -225,11 +310,13 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   const {actor,name}=shot.item,s=shot.motion,now=ctx.currentTime
   if(!shot.listening){
    shot.listening=true
+   hearth.adjust(name==='Beach campers'?.23:0,0)
+   shot.restore.push(()=>hearth.adjust(0,0))
    bed.gain.setTargetAtTime(.34,now,.27)
    shot.restore.push(()=>bed.gain.setTargetAtTime(1,ctx.currentTime,.34))
    // Keep breaking waves out of the sky without ducking the propeller.
-   waterBus.gain.setTargetAtTime(actor===flight ? .035 : .48,now,.14)
-   shot.restore.push(()=>waterBus.gain.setTargetAtTime(1,ctx.currentTime,.32))
+   waterBus.gain.setTargetAtTime(actor===flight ? .018 : .22,now,.14)
+   shot.restore.push(()=>waterBus.gain.setTargetAtTime(.48,ctx.currentTime,.32))
    if(actor===flight)shot.restore.push(()=>mixFlight())
    if(['Sailboat','Catamaran','Vintage schooner','Fishing boat','Tug and log boom','Superyacht','Motorboat'].includes(actor.kind)){
     shot.rigLevel=/Sailboat|schooner|Catamaran/.test(actor.kind)?1:.55
@@ -248,17 +335,17 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
   }
   if(s>shot.nextCall){
    wildlife(name,0,1)
-   if(name==='Whale'&&s<1)play('blow',.23,0)
+   if(/^(Whale|Bubble-net)/.test(name)&&s<1)play('blow',.16,0)
    if(name==='Ferry'||name==='Fishing boat')play('deck',.068,0)
-   shot.nextCall=s+(name==='Beach campers'?2.5:7+Math.random()*4)
+   shot.nextCall=s+7+Math.random()*4
   }
   if(actor.kind==='whale'&&s>(shot.blowAt||8)){
-   shot.blowAt=s+13;play('blow',.29,0)
+   shot.blowAt=s+13;play('blow',.19,0)
   }
  }
  function dock(){
   bed.gain.setTargetAtTime(.12,ctx.currentTime,.28)
   play('dock',.18,.28,1,.25)
  }
- return {update,portrait,shutter,dock,splash,reset(){bed.gain.setTargetAtTime(1,ctx.currentTime,.2)}}
+ return {update,portrait,shutter,dock,splash,reset(){hearth.adjust(0,0);surf.adjust(0,0);trees.adjust(0,0);bed.gain.setTargetAtTime(1,ctx.currentTime,.2)}}
 }

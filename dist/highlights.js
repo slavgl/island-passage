@@ -660,7 +660,9 @@ globalThis.voyageHighlights=(()=>{
     if(o?.land)cue('gullB',.032,-.5)
    }
    if(!c.hit&&u>=hit&&impact){
-    c.hit=true;cue(kind==='whale'?'breach':kind==='orca'?'orcaBreach':'splashA',.38,.14,.89)
+    c.hit=true
+    const [sample,level]=kind==='whale'?['breach',.31]:kind==='orca'?['orcaBreach',.14]:['splashA',.105]
+    cue(sample,level,.14,.89)
    }
   },close(){
    closed=true;score?.stop();bus.disconnect();sound.reelBed('',0,null,0,0)

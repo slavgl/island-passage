@@ -33,6 +33,7 @@ function adaptResolution(ms){
  sailingScale=next
  if(abs(R.getPixelRatio()-displayRatio())>.001)R.setPixelRatio(displayRatio())
 }
+let binoculars=null
 function resize(){
  if(!R){$('sea').width=innerWidth;$('sea').height=innerHeight;return}
  R.setDrawingBufferSize(innerWidth,innerHeight,displayRatio())
@@ -4268,7 +4269,7 @@ tipsButton.onclick=()=>{
   }
  }
 }
-let photoLessonAge=0,stopLessonAge=0
+let scopeLessonAge=0,photoLessonAge=0,stopLessonAge=0
 let brakeHeld=false,mission=true,leg=1,secured=false,holdTime=0,failed=false
 function reset(approach=false){
  stormMotion=heel=0
@@ -4280,7 +4281,7 @@ function reset(approach=false){
  helmHintTime=approach?0:6
  orbitHintTime=approach?0:6
  $('photoHint').hidden=$('stopHint').hidden=true
- photoLessonAge=stopLessonAge=0
+ photoLessonAge=scopeLessonAge=stopLessonAge=0
  $('orbitHint').hidden=true
  $('helmHint').hidden=true
  $('helm').removeAttribute('aria-describedby')
@@ -8472,7 +8473,7 @@ function planCrossings(fleet){
   }
  }
 }
-function advanceFleet(dt){
+function advanceFleet(dt,observing=false){
  const fleet=traffic.slice()
  for(const ship of traffic)ship.pose=courseAt(ship)
  if(trouble.body.visible){
@@ -8487,9 +8488,11 @@ function advanceFleet(dt){
  // already accepted poses. A blocked boat cannot be pushed by the next.
  for(const ship of traffic){
   ship.rate=ship.yielding?max(0,(ship.rate??1)-dt/1.6):min(1,(ship.rate??1)+dt/2)
-  let step=intro||!ship.started?0:dt*ship.rate
+  let step=(intro&&!observing)||!ship.started?0:dt*ship.rate
   const next=courseAt(ship,step)
-  ship.waiting=hullGap(next.x-x,next.z-z,yaw,next.heading,ship.width,ship.length)<0
+  const gapToPlayer=pose=>hullGap(pose.x-x,pose.z-z,yaw,pose.heading,ship.width,ship.length)
+  const clearance=gapToPlayer(next)
+  ship.waiting=clearance<0||!!(observing&&clearance<45&&clearance<gapToPlayer(ship.pose))
   if(step&&ship.pose.pace)for(const other of fleet){
    if(other===ship)continue
    const r=other.pose,reach=ship.length+other.length+50
@@ -8509,14 +8512,14 @@ function advanceFleet(dt){
   if(!ship.rate)ship.waiting=true
  }
 }
-function moveTraffic(dt){
+function moveTraffic(dt,observing=false){
  if(!mission&&dt)localBoats()
  for(const ship of traffic){
-  if(!ship.swimmers&&!opening&&!intro&&(logbook.started||throttle)&&
+  if(!ship.swimmers&&!opening&&(observing||!intro&&(logbook.started||throttle))&&
      (ship.path||Math.hypot(ship.u-x,ship.v-z)<3500||
       Math.hypot(ship.body.position.x-x,ship.body.position.z-z)<2200))ship.started=true
  }
- advanceFleet(dt)
+ advanceFleet(dt,observing)
  for(const ship of traffic){
   const {body,wake,cruise,pose:{x:px,z:pz,heading}}=ship
   ship.heading=heading
@@ -10621,7 +10624,7 @@ function updateLife(dt){
   }else if(breaching)breachPose(entry,age)
   swimStroke(entry,kind==='dolphin'?leap-PI:phase*(kind==='whale'?4:5),age,breaching,fluke)
   // Submerge if the ferry is already stopped in the animal's path.
-  if(abs(speed)<.5&&overlapShip(x,z,yaw,entry))entry.dove=true
+  if((abs(speed)<.5||binoculars)&&overlapShip(x,z,yaw,entry))entry.dove=true
   body.visible=body.visible&&!entry.dove&&!dry(body.position.x,body.position.z)
   return true
  })
@@ -10817,9 +10820,9 @@ function makeSound(ctx){
   return {source,pitch,level:amp.gain,pan:stereo.pan}
  }
  // Each point specifies time from onset, amplitude and fundamental or filter centre.
- function call(delay,pan,harmonics,volume,points){
+ function call(delay,pan,harmonics,volume,points,bus=master){
   const start=ctx.currentTime+delay
-  const v=voice(points[0][2],harmonics,pan,master)
+  const v=voice(points[0][2],harmonics,pan,bus)
   for(let [time,level,hz] of points){
    v.level.linearRampToValueAtTime(volume*level,start+time)
    v.pitch.linearRampToValueAtTime(hz,start+time)
@@ -10852,12 +10855,12 @@ function makeSound(ctx){
    clips[el.id.slice(3)]=buffer
   },()=>{})
  }
- function play(id,gain,pan,rate=1,delay=0){
+ function play(id,gain,pan,rate=1,delay=0,bus=master){
   if(!clips[id])return false
   let src=ctx.createBufferSource(),volume=ctx.createGain(),stereo=ctx.createStereoPanner()
   src.buffer=clips[id];src.playbackRate.value=rate;stereo.pan.value=pan
   volume.gain.value=gain
-  src.connect(volume).connect(stereo).connect(master)
+  src.connect(volume).connect(stereo).connect(bus)
   src.start(ctx.currentTime+delay)
   return true
  }
@@ -10865,8 +10868,8 @@ function makeSound(ctx){
  function blast(){
   if(ctx.currentTime-lastHorn<.85)return
   lastHorn=ctx.currentTime
-  if(play('chime',.5,0,.72)){
-   call(0,0,[1,.65,.25],.14,[[0,0,79],[.12,1,91],[1.54,.9,91],[2.12,0,87]])
+  if(play('chime',.19,0,.72)){
+   call(0,0,[1,.65,.25],.089,[[0,0,79],[.12,1,91],[1.54,.9,91],[2.12,0,87]])
    return
   }
   // Stagger the air chimes, then let a quieter reflection trail across the water.
@@ -10887,12 +10890,15 @@ function makeSound(ctx){
   }
  }
  const waterBus=ctx.createGain()
- waterBus.connect(bed)
+ // Keep background levels consistent on the title, voyage and reel.
+ const hullBus=ctx.createGain()
+ waterBus.gain.value=.48;hullBus.gain.value=.52
+ waterBus.connect(bed);hullBus.connect(bed)
  const sea=voice(240,null,-.42,waterBus),wash=voice(880,null,.46,waterBus),rain=voice(3600,null),wind=voice(155,null)
  // Twin shafts beat gently under load. Upper harmonics keep the hum audible on phones.
- const shafts=[voice(90,[1,.64,.45,.22,.1,.05],-.18),voice(91,[1,.52,.41,.21,.08],.18)]
+ const shafts=[voice(90,[1,.64,.45,.22,.1,.05],-.18,hullBus),voice(91,[1,.52,.41,.21,.08],.18,hullBus)]
  let drive=0
- const diesel=voice(39,[.4,1,.39,.26,.17,.13,.07]),prop=voice(71,[.6,1,.75,.45,.2,.31,.14,.09,.04])
+ const diesel=voice(39,[.4,1,.39,.26,.17,.13,.07],0,hullBus),prop=voice(71,[.6,1,.75,.45,.2,.31,.14,.09,.04])
  // The higher engine harmonics carry the flyby on small speakers.
  const air=voice(420,null),radialEngine=voice(151,[.23,.67,1,.42,.29,.19,.09,.06])
  let nextGull=0,last=-1
@@ -10911,10 +10917,40 @@ function makeSound(ctx){
   const p=body.position
   return [Math.hypot(p.x-x,p.z-z),panAt(p.x,p.z)]
  }
- const coast=makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gull,mixFlight})
+ // Continuous sources start only when in range. Fade to silence before
+ // releasing a loop, and retry on the next mix if decoding is still pending.
+ function ambience(id,bus){
+  let source=null,level,stereo,release=0,previous=-1
+  function stop(){
+   clearTimeout(release);release=0
+   if(source){
+    level.gain.setTargetAtTime(0,ctx.currentTime,.01)
+    source.stop(ctx.currentTime+.065)
+   }
+   source=null;previous=-1
+  }
+  function adjust(gain,pan){
+   if(!source){
+    if(!clips[id]||gain<=0)return
+    source=ctx.createBufferSource();level=ctx.createGain();stereo=ctx.createStereoPanner()
+    source.buffer=clips[id];source.loop=true
+    level.gain.value=0;stereo.pan.value=pan
+    source.connect(level).connect(stereo).connect(bus)
+    source.start(0,Math.random()*source.buffer.duration)
+   }
+   if(previous===0&&gain===0)return
+   previous=gain
+   level.gain.setTargetAtTime(gain,ctx.currentTime,.19)
+   stereo.pan.setTargetAtTime(pan,ctx.currentTime,.15)
+   if(!gain&&!release)release=setTimeout(stop,1100)
+   if(gain&&release){clearTimeout(release);release=0}
+  }
+  return {adjust,stop}
+ }
+ const coast=makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gull,mixFlight,ambience})
  // A single distant air horn, only in response to the player.
  function ferryReply(d,pan,pitch=1){
-  const gain=.27/(1+(d/1350)**2),rate=.46*pitch,hold=1.22
+  const gain=.155/(1+(d/1350)**2),rate=.46*pitch,hold=1.22
   // Reinforce the low register on small speakers and during sample decode.
   call(0,pan,[1,.72,.48,.24,.12,.08],gain*(clips.chime ? .54 : 1),[
    [0,0,106],[.09,.72,110],[.18,1,111],[hold,.88,111],
@@ -11002,8 +11038,8 @@ function makeSound(ctx){
   const waterGain=.24
   mix(sea,waterGain*(.19+.19*swell+.15*gust),205+115*swell)
   mix(wash,waterGain*(.035+.074*pace+.045*gust)*(.55+.9*swell),750+420*swell+260*pace)
-  mix(wind,.18*gust,140+gust*95+27*sin(.7*t))
-  mix(rain,.052*weather.rainfall.value,3400+270*sin(.81*t))
+  mix(wind,.122*gust,140+gust*95+27*sin(.7*t))
+  mix(rain,.041*weather.rainfall.value,3400+270*sin(.81*t))
   drive+=(Math.sqrt(load)-drive)*(1-Math.exp(-elapsed*(load>drive*drive?2.8:1.75)))
   let rpm=38+11*drive+6*pace+.16*sin(t*4.7)
   mix(diesel,.018+.064*drive,rpm)
@@ -11041,11 +11077,11 @@ function makeSound(ctx){
    if(animal.breathCycle===animal.soundCycle)continue
    animal.soundCycle=animal.breathCycle
    const [d,pan]=position(animal.body)
-   play('blow',(animal.calf?.19:.39)/(1+(d/970)**2),pan,(animal.calf?1.27:1.05)+.08*Math.random())
+   play('blow',(animal.calf?.106:.23)/(1+(d/970)**2),pan,(animal.calf?1.27:1.05)+.08*Math.random())
   }
  }
  function strike(metal,strength){
-  let gain=.28+.72*strength
+  let gain=.21+.56*strength
   call(0,0,[1,.57,.35,.12],gain*.56,[[0,0,146],[.018,1,92],[.13,.68,53],[.65,0,32]])
   call(0,0,null,gain*.72,[[0,0,1730],[.025,1,1100],[.22,.59,490],[.85,0,170]])
   call(.11,0,null,gain*.42,[[0,0,320],[.22,1,1520],[.7,.38,910],[1.56,0,360]])
@@ -11093,9 +11129,10 @@ function makeSound(ctx){
    call(delay,0,[1,.17,.035],volume,[[0,0,hz],[.014,1,hz],[.12,.42,hz],[.46,.09,hz],[1.08,0,hz]])
   }
  }
- return {master,monitor,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime,targetChime}
+ const motion=item=>motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience})
+ return {master,monitor,motion,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime,targetChime}
 }
-let dockingTail=0
+let motionTrack=null,dockingTail=0
 function mooringSound(){
  if(!sound||muted||audio.state!=='running')return
  sound.coast.dock()
@@ -11103,10 +11140,10 @@ function mooringSound(){
 }
 function syncSound(){
  if(!audio)return
- // A fresh print pauses navigation only. A photo reopened from the
- // journal inherits the journal's audio state.
+ // Playing a photo temporarily bypasses menu suspension. The master
+ // mix fades out behind it. Global mute and hidden tabs take priority.
  const quietMenu=routeScreen.open||$('journal').open||$('postcard').open
- const quiet=muted||graphicsLost||document.hidden||(globalThis.voyageHighlights?.active?
+ const quiet=muted||graphicsLost||document.hidden||!motionTrack&&(globalThis.voyageHighlights?.active?
   voyageHighlights.paused:(!opening&&quietMenu)||pause||(failed&&!collision)||(secured&&!dockingTail))
  if(quiet&&audio.state==='running')audio.suspend().catch(()=>{})
  if(!quiet&&audio.state!=='running')audio.resume().catch(()=>{})
@@ -11174,6 +11211,15 @@ addEventListener('pointerdown',e=>{
  if(flareCamera?.active){e.stopImmediatePropagation();flareCamera.skip()}
 },true)
 onkeydown=e=>{
+ if(binoculars){
+  if($('print').open)return
+  if(e.key==='Escape'||e.code==='KeyB'&&!e.repeat)leaveScope()
+  else if(e.key==='+'||e.key==='=')$('scopeIn').click()
+  else if(e.key==='-')$('scopeOut').click()
+  else if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('scopeShot').click()}
+  return
+ }
+ if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){$('binoculars').click();return}
  if(secured){if(e.key==='Escape'&&!$('landfall').hidden)revealReport();return}
  if(flareCamera?.active){if(e.key==='Escape'||e.code==='Space')flareCamera.skip();return}
  if(photoOrbit){
@@ -11193,7 +11239,7 @@ function releaseControls(){
  rim.style.transform='rotate(0deg)'
  helm.setAttribute('aria-valuenow','0')
 }
-function controlsLive(){return !flareCamera?.active&&!graphicsLost&&!shutterBusy&&!menuOpen()&&!pause&&!failed&&!secured&&$('panel').hidden}
+function controlsLive(){return !binoculars&&!flareCamera?.active&&!graphicsLost&&!shutterBusy&&!menuOpen()&&!pause&&!failed&&!secured&&$('panel').hidden}
 const wheelTravel=150
 let hubStart=0
 function contextualTips(dt){
@@ -11208,7 +11254,14 @@ function contextualTips(dt){
    }
   }
  }
- photo.hidden=!wildlife
+ const suggestScope=ready&&R&&!wildlife&&!lessons.has('binoculars')&&logbook.elapsed>=25&&
+  $('impactWarning').hidden&&$('msg').hidden&&$('dockTip').hidden&&$('helmHint').hidden
+ photo.hidden=!wildlife&&!suggestScope
+ if(!photo.hidden){
+  const text=wildlife?'Tap the camera icon to take a photo':'Try the binoculars below the map to look around'
+  if(photo.textContent!==text)photo.textContent=text
+ }
+ if(suggestScope&&(scopeLessonAge+=dt)>=6)completeLesson('binoculars')
  if(wildlife&&(photoLessonAge+=dt)>=6)completeLesson('photo')
  dock.hidden=!(ready&&!lessons.has('stop')&&berthGuide.visible&&!$('dockTip').hidden&&throttle>0)
  if(!dock.hidden&&(stopLessonAge+=dt)>=6)completeLesson('stop')
@@ -11677,6 +11730,100 @@ const streams=[
  [510,-6850,1110,1.43,-.16],[1920,-6420,1210,1.22,.32],
  [2930,-7270,1120,.36,-1.24],[3700,-8970,940,.35,-.68]
 ]
+const scopeView=$('scope')
+function scopeMagnification(value){
+ binoculars.zoom=max(1,min(10,value))
+ $('scopeZoom').textContent=+binoculars.zoom.toFixed(1)+'\u00d7'
+}
+$('binoculars').onclick=()=>{
+ if(!R||!controlsLive()||photoOrbit||collision)return
+ releaseControls()
+ binoculars={heading:yaw,pitch:-.064,points:new Map(),again:false}
+ scopeMagnification(1)
+ completeLesson('binoculars')
+ $('photoHint').hidden=true
+ harbour.inert=true
+ document.body.classList.add('observing')
+ scopeView.hidden=false
+ $('scopeExit').focus({preventScroll:true})
+}
+function leaveScope(){
+ binoculars=null
+ scopeView.hidden=true
+ document.body.classList.remove('observing')
+ harbour.inert=false
+ $('binoculars').focus({preventScroll:true})
+}
+$('scopeExit').onclick=leaveScope
+$('scopeIn').onclick=()=>scopeMagnification(binoculars.zoom*1.4)
+$('scopeOut').onclick=()=>scopeMagnification(binoculars.zoom/1.4)
+scopeView.onwheel=e=>{
+ e.preventDefault()
+ scopeMagnification(binoculars.zoom*Math.exp(-e.deltaY*.0018))
+}
+scopeView.onpointerdown=e=>{
+ if(e.target.closest('#scopeBar'))return
+ scopeView.setPointerCapture(e.pointerId)
+ binoculars.points.set(e.pointerId,[e.clientX,e.clientY])
+}
+scopeView.onlostpointercapture=e=>binoculars?.points.delete(e.pointerId)
+scopeView.onpointermove=e=>{
+ const state=binoculars,p=state?.points.get(e.pointerId)
+ if(!p)return
+ const dx=e.clientX-p[0],dy=e.clientY-p[1]
+ if(state.points.size===1){
+  const scale=1.15/(innerHeight*state.zoom)
+  state.heading-=dx*scale
+  state.pitch=max(-1.28,min(1.28,state.pitch+dy*scale))
+ }else if(state.points.size===2){
+  const other=[...state.points.values()].find(q=>q!==p)
+  const gap=Math.hypot(other[0]-p[0],other[1]-p[1])
+  if(gap>5)scopeMagnification(state.zoom*Math.hypot(other[0]-e.clientX,other[1]-e.clientY)/gap)
+ }
+ p[0]=e.clientX;p[1]=e.clientY
+}
+function drawScope(capture=false,dt=0){
+ const {heading,pitch,zoom}=binoculars
+ const crop=capture?$('scopeFrame').getBoundingClientRect().height/innerHeight:1
+ C.fov=2*Math.atan(Math.tan(26*rad)*crop/zoom)/rad
+ C.near=1
+ C.aspect=capture?1.5:innerWidth/innerHeight
+ C.updateProjectionMatrix()
+ C.position.set(x,56,z)
+ C.lookAt(x+sin(heading)*cos(pitch),56+sin(pitch),z-cos(heading)*cos(pitch))
+ const visible=boat.visible
+ boat.visible=false
+ try{renderScene(dt,capture)}finally{boat.visible=visible}
+}
+function observe(dt){
+ t+=dt
+ changeWeather(dt)
+ moveTraffic(dt,true)
+ if(incident){incident.start+=dt;incident.end+=dt}
+ updateLife(dt)
+ water.material.uniforms.t.value=t
+ drawScope(false,dt)
+ if(sound&&audio.state==='running'&&!muted)sound.update()
+}
+$('scopeShot').onclick=()=>{
+ if(!binoculars||graphicsLost||$('print').open)return
+ let src
+ try{
+  R.setDrawingBufferSize(1500,1000,1)
+  drawScope(true)
+  src=R.domElement.toDataURL('image/jpeg',.96)
+ }finally{resize();drawScope()}
+ if(!muted)sound?.coast.shutter()
+ const name='Coastal view'
+ const item={id:Date.now(),src,name,moments:[],location:[x,z],
+  place:inbound?sailing.name+' \u2192 Swartz Bay':sailing.name,
+  scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
+ logbook.photos.unshift(item)
+ voyageEvent('photo-taken',{subject:name})
+ voyageShelf.save()
+ showPrint(item,true)
+}
+
 let tidePhase=0
 function tightPass(x,z,yaw){
  if(z>=-3150||z<=-10100)return false
@@ -11691,7 +11838,7 @@ function frame(now){
  let dt=max(0,min(.066,(now-last)/1000));last=now
  if(collision){flareCamera?.end();animateImpact(dt);return}
  if(flareCamera?.active){flareCamera.step(dt);return}
- if(opening&&audio?.state==='running'&&!muted)sound.harbourSound()
+ if(opening&&!motionTrack&&audio?.state==='running'&&!muted)sound.harbourSound()
  if(opening&&R){
   if(routeScreen.open||$('savedList').open||$('collection').open)return
   t+=dt
@@ -11706,6 +11853,7 @@ function frame(now){
  }
  if(photoOrbit){if(photoOrbit.reviewing)photoOrbit.clip?.step(dt);else advancePhotoOrbit(dt);return}
  if((shutterBusy||menuOpen()||failed||pause||!$('panel').hidden)&&tick)return
+ if(binoculars){if(!$('print').open)observe(dt);return}
  if(secured){
   // Hold the signed-off track and report fixed while the harbour stays alive.
   t+=dt
@@ -11937,6 +12085,18 @@ function beginMotion(shot,item){
  canvas.width=rect.w;canvas.height=rect.h
  const ctx=canvas.getContext('2d',{alpha:false})
  const shutterTime=shot.motion
+ // Store cue times only. No microphone, audio recording or extra media.
+ if(shot.soundEvents){
+  item.cues=[]
+  for(const [kind,cycle] of shot.soundEvents){
+   for(let frame=0;frame<period*30;frame++){
+    const offset=frame/30,age=cycle(shutterTime+offset)
+    if(age>=0&&age<1/30)item.cues.push([Math.round(offset*1000),kind])
+   }
+  }
+  item.cues.sort((a,b)=>a[0]-b[0])
+  item.cuePeriod=period
+ }
  let recorded=false,recording=null,longest=0,started=false,accumulated=0,phase=0
  const clip=shot.clip={item,step,finish,playing:false,paused:false,toggle,complete}
  function toggle(){
@@ -11997,6 +12157,7 @@ function beginMotion(shot,item){
   if(phase+1e-8<1/30)return
   phase-=Math.floor((phase+1e-8)*30)/30
   advancePhotoOrbit(accumulated)
+  if(clip.playing)clip.listen?.((shot.motion-shutterTime)%period)
   draw()
   if(recording&&(recording.elapsed+=accumulated)>=seconds){recorded=true;stopRecording()}
   accumulated=0
@@ -12076,7 +12237,12 @@ function playSavedVideo(item){
   })
  }
  function frame(){
-  if(!playing||closed||single)return
+  if(!playing||closed)return
+  if(front.readyState>=2){
+   const rate=Number.isFinite(front.duration)&&front.duration>0&&item.motionSeconds?item.motionSeconds/front.duration:1
+   motionTrack?.tick(front.currentTime*rate)
+  }
+  if(single){raf=requestAnimationFrame(frame);return}
   const length=Number.isFinite(front.duration)?front.duration:duration
   const overlap=Math.min(length*.23,item.motionPeriod&&item.motionSeconds?
    length*(1-item.motionPeriod/item.motionSeconds):.45)
@@ -12135,7 +12301,9 @@ function playSavedFrames(item){
   return cache.get(index)
  }
  function frame(now){
-  elapsed=(elapsed+Math.min(.1,(now-last)/1000))%duration;last=now
+  // The first animation timestamp can predate the click on busy frames.
+  elapsed=(elapsed+Math.max(0,Math.min(.1,(now-last)/1000)))%duration;last=Math.max(now,last)
+  motionTrack?.tick(elapsed*(item.cuePeriod||duration)/duration)
   const phase=elapsed*count/duration,i=Math.floor(phase)
   const a=imageAt(i),b=imageAt((i+1)%count)
   imageAt((i+2)%count)
@@ -12163,6 +12331,19 @@ function stopMotion(){
  motionIcon(false)
 }
 function motionIcon(playing){
+ if(playing&&printed&&!muted){
+  unlockSound()
+  if(sound){
+   motionTrack?.stop()
+   motionTrack=sound.motion(printed)
+   if(photoOrbit?.clip)photoOrbit.clip.listen=motionTrack.tick
+   syncSound()
+  }
+ }else if(motionTrack){
+  motionTrack.stop();motionTrack=null
+  if(photoOrbit?.clip)photoOrbit.clip.listen=null
+  syncSound()
+ }
  $('playMotion').setAttribute('aria-label',playing?'Pause motion photo':'Play motion photo')
  $('playMotion').querySelector('path').setAttribute('d',playing?'M8 5v14M16 5v14':'M7 4v16l13-8Z')
 }
@@ -12243,11 +12424,16 @@ $('shareShot').onclick=async()=>{
  }
 }
 $('anotherShot').onclick=()=>{
+ if(binoculars){binoculars.again=true;$('print').close();return}
  if(!photoOrbit?.reviewing)return
  photoOrbit.again=true
  $('print').close()
 }
 $('print').onclose=()=>{
+ if(binoculars){
+  if(binoculars.again){binoculars.again=false;$('scopeShot').focus()}
+  else leaveScope()
+ }
  stopMotion()
  for(const id of ['prevShot','nextShot','playMotion','downloadShot'])$(id).onclick=null
  const shot=photoOrbit
@@ -12832,6 +13018,7 @@ function expose(item){
 function subjectMotion(shot){
  const {actor}=shot.item
  const poses=[]
+ shot.soundEvents=[]
  function watch(object,animate){
   const p=object.position.clone(),r=object.rotation.clone(),scale=object.scale.clone()
   shot.restore.push(()=>{object.position.copy(p);object.rotation.copy(r);object.scale.copy(scale)})
@@ -12846,6 +13033,8 @@ function subjectMotion(shot){
  // Launch droplets in world space. They stay at the waterline during
  // a roll or breach, while the animal rises through the spray.
  function burst(object,cycle,width,height,duration,impact=null){
+  if(impact&&(!pod.some(p=>p.body===object)||pod.includes(actor)||actor===frenzy))
+   shot.soundEvents.push([impact,cycle])
   const spray=breachSpray(impact||actor.kind)
   spray.rotation.y=object.parent===actor.body?actor.body.rotation.y:object.rotation.y
   spray.scale.set(width,height,width)
@@ -13114,6 +13303,7 @@ function subjectMotion(shot){
     continue
    }
    if(whale){
+    if(pod.includes(actor)||actor===frenzy)shot.soundEvents.push(['blow',s=>(phase(s)+(entry.calf?3.8:5))%13])
     const mist=entry.body.userData.blow,u=mist.material.uniforms.age
     const visible=mist.visible,age=u.value
     poses.push(s=>{u.value=(phase(s)+(entry.calf?3.8:5))%13;mist.visible=u.value<2.92})
@@ -13822,7 +14012,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  syncSeaLife(water.material.uniforms)
  water.material.uniforms.hullPose.value.set(boat.position.x,boat.position.z,cos(boat.rotation.y),-sin(boat.rotation.y))
  let k=mode===2?2.2:1
- if(!shooting&&!photoOrbit){
+ if(!shooting&&!photoOrbit&&!binoculars){
  C.fov=mode===3?65:49+(mode===0?abs(wildlifeShoulder)*.105:0);C.near=mode===3?.3:mode===1?60:12;C.updateProjectionMatrix()
  if(mode===3){
   C.position.set(0,52.65,-72).applyQuaternion(boat.quaternion).add(boat.position)
@@ -13938,7 +14128,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   dockStaff.visible=berthFrame(x,z).distance<700
   if(dockStaff.visible)dockStaff.userData.pose(t,0,0,secured?(arrivalView?.elapsed??5):10)
  }else if(dockStaff)dockStaff.visible=false
- if(!opening&&!shooting&&!photoOrbit&&(mode===0||mode===2)){
+ if(!opening&&!shooting&&!photoOrbit&&!binoculars&&(mode===0||mode===2)){
   const range=C.position.distanceTo(cameraPivot.set(x,42,z))
   C.getWorldDirection(cameraAim).multiplyScalar(range).add(C.position)
   if(protectCamera(C.position,orbitGuard,dt)){
@@ -13974,7 +14164,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  updatePorches()
  seaUniforms.seaGain.value=swellGain()
  updateBuoys()
- if(shooting||opening||photoOrbit||secured||flareCamera?.active){
+ if(binoculars||shooting||opening||photoOrbit||secured||flareCamera?.active){
   checkpoint.z=0
   for(let marker of markers)marker.buoy.visible=false
  }
@@ -14051,8 +14241,8 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }
  for(const scene of coastScenes)if(scene.swimmingPair)scene.body.visible=scene.reflected
  rainField.visible=!target&&weather.rainfall.value>.01
- drive.visible=mode===0&&intro<.6
- water.visible=foam.visible=true
+ drive.visible=!binoculars&&mode===0&&intro<.6
+ water.visible=true;foam.visible=!binoculars
  if(target){
   water.material.uniforms.photoTarget.value=true
   try{R.setRenderTarget(target);R.render(S,C)}
@@ -14060,7 +14250,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }else{R.render(S,C);drawSunFlare()}
  resetFloaters()
  if(opening&&harbourLoading)revealHarbour()
- if(shooting||opening||photoOrbit||secured||flareCamera?.active)return
+ if(binoculars||shooting||opening||photoOrbit||secured||flareCamera?.active)return
  scanWildlife()
  showPointer()
  showLookout()

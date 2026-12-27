@@ -226,3 +226,10 @@ Embedded in `dist/index.html` as MP3 data.
 | `fx-dock` | `YbRYRkSlo5GaU3aRdh0X` |
 | `fx-breach` | `sc2gR29HLVdpf8Dz3sGI` |
 | `fx-helm` | `W03p29wTw69XH6FRRl6f` |
+| `fx-flame` | `5hZRJzZBdx7p7HcO1pmL` |
+| `fx-woods` | `uqNuKetMwUDTnC0y2m3v` |
+| `fx-tide` | `9q4NKmxEor45V30t0zcH` |
+
+### Binoculars
+
+Tap the binoculars below the map or press B. Drag to pan, then pinch, scroll or use the zoom buttons for 1-10x magnification. The shutter saves the framed landscape as a still in the Photo Journal. Other traffic and wildlife keep moving while your ferry and voyage timer pause. Close or press Escape to return to sailing with your previous throttle setting.
