@@ -10495,6 +10495,10 @@ function placeLookout({ship,danger=false,d,screen:p,held},occupied,bounds){
  // Keep offscreen alerts above the hull when looking across the beam.
  if(off&&customView())top=min(top,max(innerHeight<500?98:innerWidth<700?202:135,innerHeight*.35))
  if((!$('msg').hidden||!$('dockTip').hidden)&&top>innerHeight*.5-27&&top-h<innerHeight*.5+27)top=innerHeight*.5-29
+ if(scopeArmed){
+  const hint=$('scopeHint').getBoundingClientRect()
+  if(left+w>hint.left&&left-w<hint.right)top=max(top,hint.bottom+h+8)
+ }
  for(let other of occupied.sort((a,b)=>a.top-b.top)){
   if(abs(left-other.left)<w+other.w&&abs(top-other.top)<h+6)top=other.top+h+6
  }
@@ -11420,7 +11424,7 @@ function contextualTips(dt){
  const photo=$('photoHint'),dock=$('stopHint')
  const ready=controlTips&&controlsLive()&&!intro&&!highlight?.danger&&$('discoveryPopup').hidden
  let wildlife=false
- if(ready&&$('impactWarning').hidden&&!lessons.has('photo')&&$('msg').hidden&&$('dockTip').hidden&&$('helmHint').hidden){
+ if(ready&&!scopeArmed&&$('impactWarning').hidden&&!lessons.has('photo')&&$('msg').hidden&&$('dockTip').hidden&&$('helmHint').hidden){
   for(const pin of photoPins.values()){
    if(!pin.hidden&&!pin.disabled&&pin.subject&&
      (pod.includes(pin.subject)||pin.subject===frenzy||/bear|otter|eagle|seal|sea lion|gull|heron|kingfisher|geese|porpoise|bigfoot/i.test(pin.subject.kind))){
@@ -11428,11 +11432,11 @@ function contextualTips(dt){
    }
   }
  }
- const suggestScope=ready&&R&&!wildlife&&!lessons.has('binoculars')&&logbook.elapsed>=25&&
+ const suggestScope=ready&&!scopeArmed&&R&&!wildlife&&!lessons.has('binoculars')&&logbook.elapsed>=25&&
   $('impactWarning').hidden&&$('msg').hidden&&$('dockTip').hidden&&$('helmHint').hidden
  photo.hidden=!wildlife&&!suggestScope
  if(!photo.hidden){
-  const text=wildlife?'Tap the camera icon to take a photo':'Tap binoculars, then tap where to look'
+  const text=wildlife?'Tap the camera icon to take a photo':'Tap the camera to photograph your ferry or look around'
   if(photo.textContent!==text)photo.textContent=text
  }
  if(suggestScope&&(scopeLessonAge+=dt)>=6)completeLesson('binoculars')
@@ -11906,7 +11910,8 @@ const streams=[
 ]
 const scopeView=$('scope')
 function scopeMagnification(value){
- binoculars.zoom=max(1,min(10,value))
+ if(binoculars.selfie)binoculars.zoom=max(.62,min(2.4,value))
+ else binoculars.zoom=max(1,min(10,value))
  $('scopeZoom').textContent=+binoculars.zoom.toFixed(1)+'\u00d7'
 }
 let scopeArmed=false
@@ -11922,17 +11927,42 @@ $('binoculars').onclick=()=>{
 function leaveScope(){
  for(const detail of binoculars.details.values())for(const undo of detail.restore.reverse())undo()
  fingers.clear()
+ binoculars.fade?.cancel()
  binoculars=null
  scopeView.hidden=true
+ scopeView.classList.remove('selfie')
  document.body.classList.remove('observing')
  harbour.inert=false
  $('binoculars').focus({preventScroll:true})
+}
+$('scopeFlip').onclick=async()=>{
+ const state=binoculars
+ if(!state||state.pan||state.fade||$('print').open)return
+ state.points.clear()
+ if(!reduceMotion.matches){
+  $('scopeFlip').querySelector('svg').animate([{transform:'rotate(0)'},{transform:'rotate(180deg)'}],{duration:540,easing:'ease-in-out'})
+  state.fade=viewport.animate([{opacity:1},{opacity:0}],{duration:180,fill:'forwards'})
+  try{await state.fade.finished}catch{return}
+ }
+ if(binoculars!==state)return
+ if(state.selfie)state.ferryZoom=state.zoom
+ else state.outwardZoom=state.zoom
+ state.selfie=!state.selfie
+ state.refresh=0
+ setScopeLens(state.selfie?state.ferryZoom:state.outwardZoom)
+ drawScope()
+ if(state.fade){
+  state.fade.reverse()
+  try{await state.fade.finished}catch{return}
+  state.fade.cancel()
+  state.fade=null
+ }
 }
 $('scopeExit').onclick=leaveScope
 function nextZoom(level,steps){
  return steps.find(value=>value>level+.005)??steps[0]
 }
-$('scopeZoom').onclick=()=>scopeMagnification(nextZoom(binoculars.zoom,[1,1.5,2,3,5,7,10]))
+$('scopeZoom').onclick=()=>scopeMagnification(nextZoom(binoculars.zoom,binoculars.selfie?[.62,1,1.5,2,2.4]:[1,1.5,2,3,5,7,10]))
 // Pick in the orbit camera, then sight the same world point from the
 // bridge. Copying the orbit ray alone misses nearby boats by a ferry length.
 function aimScope(px,py){
@@ -11941,7 +11971,7 @@ function aimScope(px,py){
  const {origin,direction}=picker.ray
  const ocean=direction.y<0?-origin.y/direction.y:Infinity
  picker.far=min(C.far,ocean+12)
- const objects=[terrainMesh]
+ const objects=[terrainMesh,boat]
  for(const actor of [...traffic,...hazards,...pod,...birds,...coastScenes,flight]){
   if(actor?.body?.visible)objects.push(actor.body)
  }
@@ -11950,19 +11980,37 @@ function aimScope(px,py){
   for(let node=object;node;node=node.parent)if(!node.visible)return false
   return true
  })
- const target=hit?.point??picker.ray.at(min(ocean,C.far),new V())
+ let selfie=false
+ for(let node=hit?.object;node;node=node.parent)if(node===boat)selfie=true
+ const target=selfie?picker.ray.at(1800,new V()):hit?.point??picker.ray.at(min(ocean,C.far),new V())
  const dx=target.x-x,dz=target.z-z
  armScope(false)
  releaseControls()
- binoculars={details:new Map(),refresh:0,heading:Math.atan2(dx,-dz),pitch:max(-1.28,min(1.28,Math.atan2(target.y-56,Math.hypot(dx,dz)))),points:new Map(),again:false}
- if(!reduceMotion.matches){
+ const eye=C.position.clone().sub(new V(x,36,z))
+ binoculars={selfie,ferryZoom:1,outwardZoom:1,az:Math.atan2(-eye.x,eye.z),tilt:Math.atan2(eye.y,Math.hypot(eye.x,eye.z)),fraction:1,
+  details:new Map(),refresh:0,heading:Math.atan2(dx,-dz),pitch:max(-1.28,min(1.28,Math.atan2(target.y-56,Math.hypot(dx,dz)))),points:new Map(),again:false}
+ if(!selfie&&!reduceMotion.matches){
   binoculars.pan={eye:C.position.clone(),rotation:C.quaternion.clone(),fov:C.fov,near:C.near,
    bridge:new V(x,56,z),target,age:0,fraction:1}
  }
+ completeLesson('binoculars')
+ openScope(1)
+}
+function setScopeLens(level){
+ const selfie=!!binoculars.selfie
+ scopeView.classList.toggle('selfie',selfie)
+ scopeView.setAttribute('aria-label',selfie?'My Ferry':'Look around')
+ const flip=$('scopeFlip')
+ flip.title=selfie?'Look around':'Photograph my ferry'
+ flip.setAttribute('aria-label',flip.title)
+ $('scopeShot').setAttribute('aria-label',selfie?'Photograph my ferry':'Take landscape photo')
+ $('scopeBar').querySelector('span').textContent=selfie?'Drag to orbit and pinch or scroll to zoom':'Drag to look around '+String.fromCharCode(183)+' Pinch or scroll to zoom'
  scopeView.classList.toggle('approaching',!!binoculars.pan)
  $('scopeShot').disabled=!!binoculars.pan
- scopeMagnification(1)
- completeLesson('binoculars')
+ scopeMagnification(level)
+}
+function openScope(level){
+ setScopeLens(level)
  $('photoHint').hidden=true
  harbour.inert=true
  document.body.classList.add('observing')
@@ -11980,14 +12028,17 @@ scopeView.onpointerdown=e=>{
  scopeView.setPointerCapture(e.pointerId)
  binoculars.points.set(e.pointerId,[e.clientX,e.clientY])
 }
-scopeView.onpointercancel=scopeView.onlostpointercapture=e=>{
+scopeView.onpointerup=scopeView.onpointercancel=scopeView.onlostpointercapture=e=>{
  binoculars?.points.delete(e.pointerId)
 }
 scopeView.onpointermove=e=>{
  const state=binoculars,p=state?.points.get(e.pointerId)
  if(!p)return
  const dx=e.clientX-p[0],dy=e.clientY-p[1]
- if(state.points.size===1){
+ if(state.points.size===1&&state.selfie){
+  state.az+=dx*PI/min(820,innerWidth*.8)
+  state.tilt=max(-.045,min(1.48,state.tilt+dy*1.65/min(650,innerHeight*.72)))
+ }else if(state.points.size===1){
   const scale=1.15/(innerHeight*state.zoom)
   state.heading-=dx*scale
   state.pitch=max(-1.28,min(1.28,state.pitch+dy*scale))
@@ -12031,6 +12082,20 @@ function scopeDetails(dt,capture){
  for(const detail of state.details.values())for(const update of detail.updates)update(t)
 }
 function drawScope(capture=false,dt=0){
+ if(binoculars.selfie){
+  // Fit the ferry to the same 3:2 gate regardless of device orientation.
+  const {az,tilt,zoom}=binoculars
+  const crop=$('scopeFrame').getBoundingClientRect().height/innerHeight
+  const range=360,span=198
+  C.position.set(x-sin(az)*cos(tilt)*range,36+sin(tilt)*range,z+cos(az)*cos(tilt)*range)
+  protectCamera(C.position,binoculars,dt)
+  C.lookAt(x,36,z)
+  C.fov=2*Math.atan(span/(2*C.position.distanceTo(cameraPivot.set(x,36,z))*zoom*(capture?1:crop)))/rad
+  C.aspect=capture?1.5:innerWidth/innerHeight
+  C.near=3
+  C.updateProjectionMatrix()
+  return renderScene(dt,capture)
+ }
  const {heading,pitch,zoom}=binoculars
  const crop=capture?$('scopeFrame').getBoundingClientRect().height/innerHeight:1
  C.fov=2*Math.atan(Math.tan(26*rad)*crop/zoom)/rad
@@ -12073,11 +12138,16 @@ function observe(dt){
  if(incident){incident.start+=dt;incident.end+=dt}
  updateLife(dt)
  water.material.uniforms.t.value=t
+ if(binoculars.selfie){
+  rideSea(boat,yaw,79,23,t,reduceMotion.matches ? .28 : 1)
+  boat.rotation.z+=heel
+  reactOnDeck(dt)
+ }
  drawScope(false,dt)
  if(sound&&audio.state==='running'&&!muted)sound.update()
 }
 $('scopeShot').onclick=()=>{
- if(!binoculars||binoculars.pan||graphicsLost||$('print').open)return
+ if(!binoculars||binoculars.pan||binoculars.fade||graphicsLost||$('print').open)return
  let src
  try{
   R.setDrawingBufferSize(1500,1000,1)
@@ -12085,7 +12155,7 @@ $('scopeShot').onclick=()=>{
   src=R.domElement.toDataURL('image/jpeg',.96)
  }finally{resize();drawScope()}
  if(!muted)sound?.coast.shutter()
- const name='Coastal view'
+ const name=binoculars.selfie?'My Ferry':'Coastal view'
  const item={id:Date.now(),src,name,moments:[],location:[x,z],
   place:inbound?sailing.name+' \u2192 Swartz Bay':sailing.name,
   scene:document.querySelector('[data-scene='+sceneKey+']').textContent.trim()}
@@ -12656,6 +12726,7 @@ function showPrint(item,live,album=logbook.photos){
   if(!savedPlayback)savedPlayback=item.video?playSavedVideo(item):playSavedFrames(item)
   savedPlayback.toggle()
  }
+
  $('exposure').src=item.src;$('exposure').alt=item.name+' from the ferry'
  $('resume').classList.remove('earned')
  $('printMark').textContent='FIELD NOTES   /   No. '+String(album.length-album.indexOf(item)).padStart(2,'0')
@@ -14557,8 +14628,8 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }
  for(const scene of coastScenes)if(scene.swimmingPair)scene.body.visible=scene.reflected
  rainField.visible=!target&&weather.rainfall.value>.01
- drive.visible=!binoculars&&mode===0&&intro<.6
- water.visible=true;foam.visible=!binoculars
+ drive.visible=(!binoculars||!!binoculars.selfie)&&mode===0&&intro<.6
+ water.visible=true;foam.visible=!binoculars||!!binoculars.selfie
  if(target){
   water.material.uniforms.photoTarget.value=true
   try{R.setRenderTarget(target);R.render(S,C)}
