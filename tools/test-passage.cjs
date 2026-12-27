@@ -578,19 +578,16 @@ test('Tutorial steps survive Start Over, new voyages and browser reloads',()=>{
  storage.setItem=storage.set
  storage.getItem=storage.get
  function loadGuide(){
-  const ctx={localStorage:storage,opening:true,$:()=>({setAttribute(){},querySelector:()=>({})}),
+  const ctx={localStorage:storage,opening:true,$:()=>({}),settingsScreen:{close(){}},routeScreen:{},showMenu(){ctx.opened=true},
    plan:{tutorial:true},mission:true,logbook:{usedThrottle:true}}
   const init=source.slice(source.indexOf('const tipsKey='),source.indexOf('let coaching=null'))
   const tutorial=source.slice(source.indexOf('function startTutorial('),source.indexOf('function lessonInput('))
-  vm.runInNewContext(init+tutorial+';this.steps=lessons;this.toggle=tipsButton.onclick',ctx)
+  vm.runInNewContext(init+tutorial+';this.steps=lessons;this.replay=tipsButton.onclick',ctx)
   return ctx
  }
  let ctx=loadGuide()
  assert.equal(ctx.startTutorial(),true)
  for(const step of ['welcome','power','steer','orbit','discovery'])ctx.completeLesson(step)
- ctx.toggle()
- assert.equal(ctx.startTutorial(),false)
- ctx.toggle()
  for(let attempt=0;attempt<3;attempt++){
   if(attempt===2)ctx=loadGuide()
   assert.equal(ctx.startTutorial(),true)
@@ -610,9 +607,9 @@ test('Tutorial steps survive Start Over, new voyages and browser reloads',()=>{
  assert.equal(ctx.startTutorial(),false)
  ctx=loadGuide()
  assert.equal(ctx.startTutorial(),false)
- ctx.toggle()
+ ctx.replay()
+ assert.equal(ctx.opened,true)
  assert.deepEqual([...ctx.steps],['guidedControls','welcome','discovery'])
  assert.equal(loadGuide().startTutorial(),true)
- ctx.toggle()
- assert.equal(ctx.teaching(),false)
+ assert.equal(ctx.teaching(),true)
 })

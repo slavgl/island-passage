@@ -629,12 +629,12 @@ main.harbour header small{margin-top:8px;letter-spacing:3px;font-size:clamp(9px,
 #journal #savedCard{background:#104548;color:#fff3cf}
 #release{display:block;text-align:center;font:13px system-ui;color:#add1ce;border-top:1px solid #bcdad233;padding-top:12px}
 #welcomeActions{width:min(230px,77vw)}
-#newGame,#restartVoyage{width:min(230px,77vw)}
+#newGame{width:min(230px,77vw)}
 #byline{position:absolute;bottom:calc(15px + env(safe-area-inset-bottom));text-align:center;width:100%;margin:0;font:400 12px system-ui;letter-spacing:.02em;color:#e2edecd9;text-shadow:0 1px 3px #001921}
-#newGame,#restartVoyage,#savedButton,#collectButton,#welcomeSettings{font:700 20px Georgia,serif}
-#newGame,#restartVoyage{background:#ffdf9f;color:#113e45;border-radius:4px;border:1px solid #fff0c6;padding:15px 12px;box-shadow:0 5px 16px #00182960;white-space:nowrap}
+#newGame,#savedButton,#collectButton,#welcomeSettings{font:700 20px Georgia,serif}
+#newGame{background:#ffdf9f;color:#113e45;border-radius:4px;border:1px solid #fff0c6;padding:15px 12px;box-shadow:0 5px 16px #00182960;white-space:nowrap}
 main:not(.harbour) :is(#welcomeActions,#byline){display:none}
-@media(max-height:520px){main.harbour header{top:5%;flex-direction:row;justify-content:center;gap:14px}main.harbour header svg{width:50px}main.harbour header small{margin-top:2px}#welcomeActions{bottom:calc(40px + env(safe-area-inset-bottom))}#newGame,#restartVoyage{padding:10px 5px}#byline{bottom:calc(9px + env(safe-area-inset-bottom))}}
+@media(max-height:520px){main.harbour header{top:5%;flex-direction:row;justify-content:center;gap:14px}main.harbour header svg{width:50px}main.harbour header small{margin-top:2px}#welcomeActions{bottom:calc(40px + env(safe-area-inset-bottom))}#newGame{padding:10px 5px}#byline{bottom:calc(9px + env(safe-area-inset-bottom))}}
 @media(max-height:520px) and (min-width:480px){
  #welcomeActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(470px,92vw)}
  #welcomeActions button{width:100%;margin:0;padding:10px 4px;font-size:18px}
@@ -755,11 +755,20 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 #settingsMenu #difficulty span{padding:12px 0}
 #settingsMenu .topline{padding:2px 0 12px}
 #closeSettings{width:44px;height:44px}
-#settingsMenu :is(#sound,#controlTips,#discoveryHints,#finishRoam){display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:0;border-top:1px solid #bcdad233;min-height:49px;padding:10px 3px;font:500 16px system-ui;color:#f0efdf}
-#settingsMenu :is(#sound,#controlTips,#discoveryHints,#finishRoam):is(:hover,:focus-visible){background:#174659}
-#settingsMenu #finishRoam[hidden]{display:none}
+#settingsMenu :is(#sound,#controlTips,#discoveryHints){display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:0;border-top:1px solid #bcdad233;min-height:49px;padding:10px 3px;font:500 16px system-ui;color:#f0efdf}
+#settingsMenu :is(#sound,#controlTips,#discoveryHints):is(:hover,:focus-visible){background:#174659}
+#settingsMenu #controlTips[hidden]{display:none}
 #installGame:not([hidden]){display:block;width:100%;margin:8px 0;border:1px solid #93d1cb;border-radius:4px;background:#143e48;color:#ffdf9f;font:600 16px system-ui}
-#restartVoyage{display:block;margin:14px auto 8px;max-width:100%}
+#settingsMenu #controlTips{color:#ffdf9f}
+#controlTips svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#endVoyage{width:100%;margin:14px 0 8px;min-height:48px;border:1px solid #eac78199;border-radius:4px;color:#ffdfa2;font:bold 19px Georgia}
+#endVoyage:hover{background:#143f4a}
+#endPrompt{width:min(92vw,370px);border-radius:6px;border-color:#a4d6cb;background:#082e3c}
+#endPrompt::backdrop{background:#001720bb}
+#endPrompt p{font:15px/1.45 system-ui;color:#d3ebe7;margin:0 0 20px}
+#endPrompt div{display:flex;gap:9px}
+#endPrompt button{flex:1;min-height:48px;padding:8px 4px;border:1px solid #93bdbd;border-radius:4px;font:600 15px system-ui}
+#endPrompt #confirmEnd{background:#ffdf9f;border-color:#ffefc2;color:#103b42}
 .switchState{display:flex;align-items:center;gap:9px;font:500 14px system-ui;color:#bfe2dc}
 .switchState:after{content:'';width:37px;height:21px;border-radius:12px;background:radial-gradient(circle at 10px center,#e7efeb 7px,transparent 8px),#45626a}
 #settingsMenu [aria-pressed=true] .switchState:after{background:radial-gradient(circle at 27px center,#fff1ce 7px,transparent 8px),#24847a}
@@ -1293,18 +1302,20 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <div class=topline><h2 id=settingsTitle>Settings</h2><button id=closeSettings aria-label="Close settings">×</button></div>
 <button id=sound aria-pressed=true aria-label="Sound"><span>Sound</span><span id=soundState class=switchState>On</span></button>
 <button id=discoveryHints aria-pressed=true aria-label="Discovery Hints"><span>Discovery Hints</span><span class=switchState>On</span></button>
-<button id=controlTips aria-pressed=true aria-label="Guided Tutorial"><span>Guided Tutorial</span><span class=switchState>On</span></button>
+<button id=controlTips>Replay Tutorial<svg viewBox="0 0 24 24" aria-hidden=true><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg></button>
 <fieldset id="difficulty"><legend>Difficulty</legend>
 <label><input type="radio" name="difficulty" value="relaxed" checked><span>Relaxed</span></label>
 <label><input type="radio" name="difficulty" value="standard"><span>Standard</span></label>
 <label><input type="radio" name="difficulty" value="challenging"><span>Challenging</span></label>
 </fieldset>
-<div id=voyageActions>
-<button id=finishRoam hidden>Finish voyage</button>
-<button id=restartVoyage aria-haspopup="dialog">New Voyage</button>
-</div>
+<button id=endVoyage hidden aria-haspopup="dialog">End Voyage</button>
 <button id=installGame hidden>Install Island Passage</button>
 <small id=release>Island Passage · Local preview</small>
+</dialog>
+<dialog id=endPrompt aria-labelledby=endTitle aria-describedby=endMessage>
+<h2 id=endTitle>End this voyage?</h2>
+<p id=endMessage role=status></p>
+<div><button id=keepSailing autofocus>Keep Sailing</button><button id=confirmEnd>End Voyage</button></div>
 </dialog>
 <dialog id="print" aria-labelledby="printName">
 <div class="topline"><small id="printMark" aria-live="polite">ISLAND PASSAGE</small><button id="closePrint" aria-label="Close photograph">×</button></div>

@@ -3984,7 +3984,6 @@ function chooseTrip(trip){
   route=roamOrigin?sailings[roamOrigin-1].points.slice(-2).reverse():[swartz,channel]
  }
  goal=mission?route.length-1:Infinity
- $('finishRoam').hidden=mission
  if(mission)arrival=course(route[goal-1],route[goal])
  $('destination').textContent=destinationName().toUpperCase()
  $('success').querySelector('h2').textContent='Welcome to '+destinationName()+'!'
@@ -4010,17 +4009,31 @@ function showMenu(menu){
 for(let menu of [routeScreen,settingsScreen,$('journal')])menu.onclose=()=>{releaseControls();syncSound()}
 $('welcomeSettings').onclick=()=>{
  $('difficulty').hidden=$('difficulty').disabled=false
- $('voyageActions').hidden=true
+ $('endVoyage').hidden=true
+ tipsButton.hidden=false
  showMenu(settingsScreen)
 }
 $('settings').onclick=()=>{
  $('difficulty').hidden=$('difficulty').disabled=true
- $('voyageActions').hidden=false
+ $('endVoyage').hidden=false
+ tipsButton.hidden=true
  if(shutterBusy||failed||secured||!$('panel').hidden)return
  showMenu(settingsScreen)
 }
 $('closeSettings').onclick=()=>settingsScreen.close()
-$('restartVoyage').onclick=()=>{settingsScreen.close();showMenu(routeScreen)}
+const endPrompt=$('endPrompt')
+let endSaveFailed=false
+$('endVoyage').onclick=()=>{
+ if(opening)return
+ $('endMessage').textContent=logbook.usedThrottle||logbook.photos.length
+  ?'Your voyage and photos will be saved in Travel Log. You’ll keep your discoveries.'
+  :'Return to the welcome screen?'
+ endSaveFailed=false
+ $('confirmEnd').textContent='End Voyage'
+ endPrompt.showModal()
+}
+$('keepSailing').onclick=()=>{endPrompt.close();settingsScreen.close()}
+endPrompt.oncancel=e=>{if($('confirmEnd').disabled)e.preventDefault()}
 // $('forecast').onclick=()=>{
 //  sceneHintTime=0
 //  $('sceneHint').hidden=true
@@ -4265,28 +4278,17 @@ function completeLesson(name){
  lessons.add(name)
  try{localStorage.setItem(lessonKey,JSON.stringify([...lessons]))}catch{}
 }
-function syncTipsButton(){
- tipsButton.setAttribute('aria-pressed',String(controlTips))
- tipsButton.querySelector('.switchState').textContent=controlTips?'On':'Off'
-}
-syncTipsButton()
 tipsButton.onclick=()=>{
- controlTips=!controlTips
- if(controlTips){
-  completeLesson('guidedControls')
-  // Only a completed guide needs a replay. Preserve unfinished steps.
-  if(lessons.delete('returning')){
-   for(const step of ['power','steer','orbit','zoom','buoys','photo','shutter','landscape','selfie','slow','stop'])lessons.delete(step)
-  }
-  try{localStorage.setItem(lessonKey,JSON.stringify([...lessons]))}catch{}
- }
- syncTipsButton()
- try{localStorage.setItem(tipsKey,controlTips?'on':'off')}catch{}
- if(!opening){
-  if(!controlTips){
-   for(const id of ['orbitHint','helmHint','photoHint','stopHint'])$(id).hidden=true
-  }
- }
+ if(!opening)return
+ controlTips=true
+ for(const step of ['returning','power','steer','orbit','zoom','buoys','photo','shutter','landscape','selfie','slow','stop'])lessons.delete(step)
+ lessons.add('guidedControls')
+ try{
+  localStorage.setItem(lessonKey,JSON.stringify([...lessons]))
+  localStorage.setItem(tipsKey,'on')
+ }catch{}
+ settingsScreen.close()
+ showMenu(routeScreen)
 }
 let coaching=null,softTip=null
 const coach=$('coach')
@@ -10767,10 +10769,7 @@ function updateLife(dt){
   let {body,kind,heading,start,u,v,vx,vz}=entry
   let age=t-start
   if(age>(entry.running?runSeconds:14)){
-   if(entry.net)entry.net.group.visible=false
-   if(entry.splash)disposeSpray(entry.splash)
-   if(entry.wash)disposeSpray(entry.wash)
-   S.remove(body);body.traverse(m=>{if(m.material)m.material.dispose();if(m.geometry&&m.geometry!==sphere)m.geometry.dispose()})
+   releaseSwimmer(entry)
    return false
   }
   if(entry.running){
@@ -11029,31 +11028,72 @@ function restart(approach=false,rewinding=false){
  if(pause)freeze()
  syncSound()
  if(approach)tell('Line up with the mint berth')
- else if(!mission)tell('Explore freely · Finish in Settings')
+ else if(!mission)tell('Explore freely · End Voyage in Settings')
  else{notice=0;$('msg').hidden=true}
  chart()
 }
 $('practice').onclick=()=>restart(true)
-$('finishRoam').onclick=()=>{
- if(mission)return
- finishTutorial()
- if(logbook.usedThrottle)voyageEvent('roam-finish',{seconds:Math.round(logbook.elapsed)})
- settingsScreen.close()
- secured=true;speed=power=turn=0;setThrottle(0);syncSound()
- const l=logbook,scores=$('scores')
- $('stamp').textContent='LOGGED'
- $('success').querySelector('h2').textContent='Roam Around'
- $('success').querySelector('p').textContent='From '+originName()+' · '+clockText(l.elapsed)
- scores.replaceChildren()
- for(const [name,value] of [['Distance sailed',distanceText(l.metres)],['Sightings',l.sightings.size],['Photos',l.photos.length]]){
-  const line=document.createElement('div'),number=document.createElement('b')
-  line.className='roamStat';number.textContent=value;line.append(name,number);scores.append(line)
+$('confirmEnd').onclick=async()=>{
+ if(opening||!endPrompt.open)return
+ const confirm=$('confirmEnd'),keep=$('keepSailing')
+ if(confirm.disabled)return
+ if(!endSaveFailed){
+  keep.disabled=confirm.disabled=true
+  confirm.textContent='Saving…'
+  let saved=false
+  try{saved=await voyageShelf.save(true)}catch{}
+  keep.disabled=confirm.disabled=false
+  if(saved===false){
+   endSaveFailed=true
+   $('endMessage').textContent='This browser couldn’t save your latest progress. Leaving now may lose new photos.'
+   confirm.textContent='Leave Anyway'
+   keep.focus()
+   return
+  }
  }
- $('notes').textContent=l.helped?('Crew rescued · '+(3*l.helped)+' people brought aboard'):'Open the journal to revisit your sightings and save photos.'
- voyageShelf.save()
- globalThis.voyageHighlights?.prepare()
- voyageShelf.updateAward?.()
- $('success').hidden=false;$('msg').hidden=true;$('incident').hidden=true
+ if(!mission){
+  finishTutorial()
+  if(logbook.usedThrottle)voyageEvent('roam-finish',{seconds:Math.round(logbook.elapsed)})
+ }else if(logbook.voyage.active&&!logbook.voyage.finished)voyageEvent('voyage-exit',{reason:'end'})
+ endPrompt.close()
+ settingsScreen.close()
+ returnToHarbour()
+}
+function releaseSwimmer(entry){
+ const {body}=entry
+ if(entry.net)entry.net.group.visible=false
+ if(entry.splash)disposeSpray(entry.splash)
+ if(entry.wash)disposeSpray(entry.wash)
+ S.remove(body);body.traverse(m=>{if(m.material)m.material.dispose();if(m.geometry&&m.geometry!==sphere)m.geometry.dispose()})
+}
+function returnToHarbour(){
+ armScope(false)
+ releaseControls()
+ centreView(true)
+ opening=true
+ harbour.classList.add('harbour')
+ mission=true;inbound=false;sailing=sailings[0];route=sailing.points;goal=route.length-1
+ reset();setThrottle(0)
+ logbook=newTrip()
+ incident=highlight=null
+ flareCamera?.end()
+ berth.visible=berthGuide.visible=false
+ for(const {buoy} of markers)buoy.visible=false
+ checkpoint.z=0
+ for(const entry of pod)releaseSwimmer(entry)
+ if(frenzy){frenzy.start=-Infinity;frenzy.body.visible=false}
+ pod.length=0
+ if(flight)flight.body.visible=false
+ if(trouble)trouble.body.visible=false
+ for(const ship of hazards)ship.body.visible=false
+ notice=0
+ for(const id of ['msg','incident','impactWarning','handling','discoveryPopup'])$(id).hidden=true
+ pause=false
+ exhaust?.reset()
+ sound?.coast.reset()
+ resize()
+ syncSound()
+ $('newGame').focus({preventScroll:true})
 }
 $('sailAgain').onclick=()=>restart()
 
@@ -11526,7 +11566,6 @@ function startTutorial(){
  if(!lessons.has('guidedControls')&&departuresMade>0){
   completeLesson('returning')
   controlTips=false
-  syncTipsButton()
  }
  completeLesson('guidedControls')
  return teaching()
@@ -11536,7 +11575,6 @@ function finishTutorial(){
  if(!mission&&!['orbit','zoom','shutter'].every(step=>lessons.has(step)))return
  completeLesson('returning')
  controlTips=false
- syncTipsButton()
  try{localStorage.setItem(tipsKey,'off')}catch{}
 }
 function teaching(){return controlTips&&!lessons.has('returning')}

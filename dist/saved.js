@@ -72,7 +72,7 @@ const voyageShelf=(()=>{
    passageHistory.clear()
    recent=[]
    departuresMade=0;lessons.clear();localStorage.removeItem(lessonKey)
-   controlTips=true;syncTipsButton()
+   controlTips=true
    setGlobalDifficulty('relaxed')
    // Other projects on the same GitHub Pages origin share localStorage.
    for(const key of Object.keys(localStorage)){
@@ -210,12 +210,12 @@ const voyageShelf=(()=>{
   guidance(0);if(R)updateBuoys()
   showSchedule();chart();renderScene()
  }
- function save(){
+ function save(ending=false){
   const l=logbook
   if(opening||!l.usedThrottle&&!l.photos.length&&!secured&&!failed)return
   l.saveAt=l.elapsed+10
   const time=Date.now(),id=l.saveId??=time
-  const state=secured?mission?'Docked':'Finished':'In progress'
+  const state=ending?'Finished':secured?mission?'Docked':'Finished':'In progress'
   const destination=mission?destinationName():'Roam Around',origin=originName()
   const weather=document.querySelector('#departures [data-scene="'+sceneKey+'"]').textContent.trim()
   const {elapsed,metres,practice,docking,sightings,departure}=l
@@ -224,17 +224,17 @@ const voyageShelf=(()=>{
    date:new Date(time).toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}),
    report:l.report,rescues:l.helped,path:[...l.path,[x,z]],elapsed,metres,practice,docking,sightings,photoCount:l.photos.length}
   // Save the final ferry portrait after the current physics step has finished.
-  const final=secured
+  const final=secured||ending
   if(final)record.reel=globalThis.voyageHighlights?.pack()
   if(!l.saveStatus)status(l,'Saving voyage…')
-  queueMicrotask(()=>{
+  return Promise.resolve().then(()=>{
    if(R&&l===logbook&&(final||!l.ferry&&!l.photos.length&&!photoOrbit)){
     try{l.ferry=voyageCards.viewFromSea()}catch{}
    }
    record.ferry=l.ferry
    l.card={...record,photos:l.photos}
-   write(l,record).catch(()=>status(l,unavailable))
-  })
+   return write(l,record)
+  }).catch(()=>{status(l,unavailable);return false})
  }
  async function write(l,record){
   const store=await connect()
@@ -242,32 +242,35 @@ const voyageShelf=(()=>{
   const slots=tx.objectStore('collection'),pending=new Set(),earned=[]
   const trips=tx.objectStore('trips'),photos=tx.objectStore('photos')
   const {id,photoCount}=record
-  tx.onabort=()=>{
-   // A large reel must never cost the captain their photos or report.
-   if(record.reel)write(l,{...record,reel:null}).catch(()=>status(l,unavailable))
-   else status(l,unavailable)
-  }
-  tx.oncomplete=()=>{
-   l.written=photoCount
-   for(const [name] of earned)l.unlocks.push(name)
-   for(const [name] of earned)discovered.add(name)
-   if(l===logbook&&earned.length){
-    updateAward()
-    // Save immediately even if the player closes Field Notes or takes another shot.
-    for(const [name,item] of earned){
-     let entry=notices.find(entry=>entry.id===id&&entry.photo===item.id)
-     if(!entry)notices.push(entry={id,photo:item.id,names:[]})
-     entry.names.push(name)
-     if($('print').open&&printed===item&&$('print').classList.contains('newCapture')){
-      $('shareNotice').textContent=''
-      $('resume').classList.add('earned')
-      fitPrint()
+  const committed=new Promise(resolve=>{
+   tx.onabort=()=>{
+    // A large reel must never cost the captain their photos or report.
+    if(record.reel)resolve(write(l,{...record,reel:null}))
+    else{status(l,unavailable);resolve(false)}
+   }
+   tx.oncomplete=()=>{
+    resolve(true)
+    l.written=photoCount
+    for(const [name] of earned)l.unlocks.push(name)
+    for(const [name] of earned)discovered.add(name)
+    if(l===logbook&&earned.length){
+     updateAward()
+     // Save immediately even if the player closes Field Notes or takes another shot.
+     for(const [name,item] of earned){
+      let entry=notices.find(entry=>entry.id===id&&entry.photo===item.id)
+      if(!entry)notices.push(entry={id,photo:item.id,names:[]})
+      entry.names.push(name)
+      if($('print').open&&printed===item&&$('print').classList.contains('newCapture')){
+       $('shareNotice').textContent=''
+       $('resume').classList.add('earned')
+       fitPrint()
+      }
      }
     }
+    status(l,'Saved in this browser')
+    button.hidden=false
    }
-   status(l,'Saved in this browser')
-   button.hidden=false
-  }
+  })
   trips.put(record)
   for(let n=l.written||0;n<photoCount;n++){
    const item=l.photos[l.photos.length-1-n],key=[id,n]
@@ -283,6 +286,7 @@ const voyageShelf=(()=>{
     }
    }
   }
+  return committed
  }
  const collection=$('collection'),grid=$('slotGrid'),award=$('collectionAward')
  function updateAward(){
@@ -594,7 +598,7 @@ const voyageShelf=(()=>{
  $('savedReplay').onclick=()=>launch(selected)
  $('savedCard').onclick=()=>voyageCards.open(selected)
  $('makeCard').onclick=()=>voyageCards.open(logbook.card)
- const away=()=>{if(!opening&&!failed&&!secured&&!logbook.waitingForPower)save()}
+ const away=()=>{if(!opening&&!failed&&!secured&&!logbook.waitingForPower&&!$('confirmEnd').disabled)save()}
  document.addEventListener('visibilitychange',()=>{if(document.hidden)away()})
  window.addEventListener('pagehide',away)
  // The log is available even before the first trip.
