@@ -462,7 +462,9 @@ function changeWeather(dt,replayConditions){
  // Keep the chart-like overhead view legible even above a fog bank.
  // At Tsawwassen the first forested ridges are over 15 km away.
  // Leave a veil on distant ridges, with clearer mid-distance silhouettes.
- let opacity=mode===1?.000093:.000124+.000057*cloud-.000085*evening+.00049*rain+.00122*fog*(1-.66*intro)
+ // Ease morning extinction without changing photo range or challenge eligibility.
+ const fogDensity=.00122-.00022*smooth(0,.77,conditions[2])
+ let opacity=mode===1?.000093:.000124+.000057*cloud-.000085*evening+.00049*rain+fogDensity*fog*(1-.66*intro)
  S.fog.density=weather.density.value=opacity
  let storm=rain*.93+fog*.48
  horizon.setHex(0xc4e4ed).lerp(air.setHex(0x758995),storm).lerp(air.setHex(0xf6d6bc),fog*.55).lerp(air.setHex(0xc2a5a2),evening)
