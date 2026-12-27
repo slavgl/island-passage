@@ -266,6 +266,20 @@ for(let [original,fs] of land){
  }
  }}
 const wallStart=pos.length/3,cliffTiles=new Map()
+// Average the direction of adjoining shores, independently of the forest
+// floor. Share the lighting across tile boundaries without moving the rim.
+const rimNormals=new Map(),wallRuns=[]
+const highBluff=(a,b)=>min(a[1],b[1])>30&&a[3]+b[3]<.9
+for(const [a,b] of shores){
+ const dx=b[0]-a[0],dz=b[2]-a[2],span=Math.hypot(dx,dz)
+ const n=new V(dz,0,-dx).multiplyScalar(1/Math.sqrt(max(1,span)))
+ for(const p of [a,b]){
+  if(!rimNormals.has(p))rimNormals.set(p,new V())
+  const rim=rimNormals.get(p).add(n)
+  rim.reach=min(rim.reach??1,highBluff(a,b)?span/36:0)
+ }
+}
+for(const n of rimNormals.values())n.normalize()
 // Split the vertical wall into fitted, fractured faces. The top lip and
 // waterline still follow the source boundary; only the relief varies.
 for(let [a,b] of shores){
@@ -274,14 +288,27 @@ for(let [a,b] of shores){
  const key=Math.floor((a[0]+b[0])/7600)+','+Math.floor((a[2]+b[2])/7600)
  if(!cliffTiles.has(key))cliffTiles.set(key,[])
  const startIndex=pos.length/3
- const cuts=relief>.23?min(9,max(2,Math.ceil(len/33))):1
+ // Only the higher bluffs need extra ledges. Anchor the base at
+ // sea level, so even an overhang cannot displace the mapped waterline.
+ const bluff=highBluff(a,b)
+ const cuts=bluff?min(12,Math.ceil(len/20)):relief>.23&&len>14?min(9,max(2,Math.ceil(len/33))):1
  let last
  for(let i=0;i<=cuts;i++){
   const f=i/cuts,u=a[0]+dx*f,v=a[2]+dz*f,h=a[1]+(b[1]-a[1])*f,k=a[3]+(b[3]-a[3])*f
-  const bend=i&&i<cuts?relief*min(1,len/45):0
+  // Neighbours meet at the same displaced profile, even across tiles.
+  const corner=i===0?rimNormals.get(a):i===cuts?rimNormals.get(b):null
+  const bend=corner?(bluff?corner.reach:0):relief*min(1,len/40)
   const joint=sin(u*.16+v*.08)
-  const point=(y,d)=>[u+dz/len*d*bend,y,v-dx/len*d*bend,k]
-  const edge=cuts===1?[point(h,0),point(-6,0)]:[
+  const point=(y,d)=>[u+(corner?corner.x:dz/len)*d*bend,y,v+(corner?corner.z:-dx/len)*d*bend,k]
+  const fault=sin(.055*u-.037*v),rib=sin(.21*u+.17*v)
+  const lip=.59+.09*fault+.03*joint,depth=min(1,h/60)
+  const shelf=depth*(4.2+3.3*rib+2.4*joint)
+  const edge=bluff?[
+   point(h,0),point(h*(.85+.046*joint),depth*(2+4*joint)),
+   point(h*lip,shelf),point(h*(lip-.043),shelf-depth*(3.6+2.2*fault)),
+   point(h*(.29+.075*joint),depth*(1.7+4.6*rib-2*fault)),
+   point(h*(.12+.03*rib),depth*(4+3*joint)),point(0,0),point(-6,0)
+  ]:cuts===1?[point(h,0),point(-6,0)]:[
    point(h,0),point(h*(.66+.11*joint),1.8+4*joint),
    point(h*(.48+.09*joint),-2.4+2*joint),point(h*.17,4+2*joint),point(-6,0)]
   if(last)for(let j=1;j<edge.length;j++){
@@ -290,6 +317,7 @@ for(let [a,b] of shores){
   }
   last=edge
  }
+ wallRuns.push([startIndex,cuts,(pos.length/3-startIndex)/cuts,rimNormals.get(a),rimNormals.get(b)])
  const indices=cliffTiles.get(key)
  for(let i=startIndex;i<pos.length/3;i++)indices.push(i)
 }
@@ -305,6 +333,9 @@ grain.generateMipmaps=grain.needsUpdate=true
 
 const turfMask=new Float32Array(pos.length/3)
 turfMask.set(villageGrass);villageGrass.length=0
+// Negative values identify rock walls and carry occlusion beneath
+// shelves, avoiding an extra vertex attribute across the islands.
+turfMask.fill(-1,wallStart)
 geo.setAttribute('village',new T.BufferAttribute(turfMask,1))
 const siteMask=new Uint8Array(pos.length/3*2)
 for(let i=0;i<habitat.length;i++)siteMask[i]=Math.round(habitat[i]*255)
@@ -916,6 +947,33 @@ if(R)S.add(rainField)
 
 
 geo.computeVertexNormals()
+{
+ const attr=geo.attributes.normal,n=new V(),rim=new V()
+ // Each strip has two triangles per tier. Keep some fractured relief
+ // between the joined edges and taper it toward each shared corner.
+ const right=[0,1,1,0,1,0],lower=[0,0,1,0,1,1]
+ for(const [start,cuts,stride,a,b] of wallRuns){
+  for(let j=0;j<cuts*stride;j++){
+   const f=(Math.floor(j/stride)+right[j%6])/cuts
+   rim.lerpVectors(a,b,f).normalize()
+   if(!rim.lengthSq())continue
+   n.fromBufferAttribute(attr,start+j)
+   const tier=Math.floor(j%stride/6)+lower[j%6]
+   let relief=.92*f*(1-f)
+   if(stride===42){
+    const reach=f===0?a.reach:f===1?b.reach:1
+    if(tier===3)turfMask[start+j]-=.48*reach
+    // The lip can catch light, but neighbouring strips must share
+    // a horizontal normal at the corners to avoid bright vertical seams.
+    if(f===0||f===1)n.set(rim.x,n.y,rim.z).normalize()
+    relief=(tier===2||tier===3 ? .48 : .23)*reach
+   }
+   n.lerp(rim,1-relief).normalize()
+   attr.setXYZ(start+j,n.x,n.y,n.z)
+  }
+ }
+ rimNormals.clear();wallRuns.length=0
+}
 // Bake a soft canopy mask in world space so shade follows the slopes.
 const shadeSize=4096
 const shade=R?new Uint8Array(shadeSize*shadeSize):null
@@ -970,7 +1028,7 @@ const graniteGLSL=`
   float span=max(dot(dx,dx),dot(dy,dy));
   if(span>=16.)return stone;
   vec3 n=normalize(cross(dx,dy));
-  float joint=dot(p,vec3(.059,.172,-.043))+.36*sin(p.x*.096+p.z*.035)+.1*chips.g;
+  float joint=dot(p,vec3(.059,.172,-.043))+.58*sin(p.x*.096+p.z*.035)+.26*chips.g+.43*sin(.071*p.y+.05*p.z);
   float line=abs(sin(joint));
   float fissure=1.-smoothstep(.018,.105+fwidth(joint),line);
   float height=.135*chips.g+.06*chips.b-.34*fissure;
@@ -980,7 +1038,7 @@ const graniteGLSL=`
   float damp=max(rain*.76,1.-smoothstep(2.,8.,p.y+chips.b*2.));
   float lichen=smoothstep(.56,.86,chips.r+.19*fissure)*smoothstep(6.,14.,p.y);
   vec3 surface=mix(stone,vec3(.22,.244,.106),.33*lichen);
-  surface*=max(.19,1.-.48*fissure+.51*lightShift-.16*damp);
+  surface*=max(.19,1.-.39*fissure*smoothstep(.19,.62,chips.b)+.51*lightShift-.16*damp);
   surface+=vec3(.12,.14,.16)*damp*pow(max(0.,dot(reflect(normalize(p-cameraPosition),rough),light)),14.);
   return mix(stone,surface,1.-smoothstep(2.,16.,span));
  }
@@ -1040,26 +1098,51 @@ ground.onBeforeCompile=shader=>{
  shader.fragmentShader=ridgeAirGLSL+'uniform float skyRain,skyMist;varying vec2 climate;\n'+shader.fragmentShader
  shader.fragmentShader=cloudField+graniteGLSL+swashGLSL+'uniform float skyClock,skyNight,surfWind,skyDusk;uniform vec3 skyLight;uniform sampler2D grain,canopy,villageMap; varying float category,localGrass; varying vec3 site;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
  #include <color_fragment>
+ // Cross the vertical grain at different angles for each octave so
+ // a corner cannot switch the entire rock pattern to another axis.
+ vec3 facet=normalize(cross(dFdx(site),dFdy(site)));
  vec2 uvRock=stoneUV(site);
- float rock=texture2D(grain,uvRock*.1).r*.5+texture2D(grain,uvRock*.38).g*.3+texture2D(grain,uvRock).b*.2;
+ bool steep=localGrass<0.||abs(facet.y)<.5;
+ vec2 coarse=steep?vec2(site.x+.57*site.z,site.y-.21*site.z)/256.:uvRock;
+ vec2 middle=steep?vec2(site.z-.69*site.x,site.y+.32*site.x)/256.:uvRock;
+ vec3 block=texture2D(grain,coarse*.1).rgb;
+ vec3 grit=texture2D(grain,middle*.38).rgb;
+ float rock=block.r*.5+grit.g*.3+texture2D(grain,uvRock).b*.2;
  float patchiness=texture2D(grain,site.xz/16500.).r-.5;
  float kind=category+.21*patchiness+.12*(rock-.5);
  float sand=smoothstep(.57,.84,kind);
  float gravel=smoothstep(.21,.54,kind);
- float strata=site.y*.36+dot(site.xz,vec2(.038,.016))+.57*rock+patchiness*2.;
+ float strata=site.y*.36+dot(site.xz,vec2(.038,.016))+1.42*rock+patchiness*3.+.81*sin(dot(site,vec3(.044,.062,-.052)));
  float seam=smoothstep(.53,.99,sin(strata))*(1.-smoothstep(.42,2.6,fwidth(strata)));
  vec3 chips=stoneGrain(grain,site,uvRock,3.6);
  float fleck=chips.r;
- vec3 stone=mix(vec3(.052,.061,.062),vec3(.36,.31,.24),smoothstep(.24,.8,rock));
- stone=granite(stone,site,chips,rock)*(1.-.19*seam+.28*(fleck-.5));
- stone=mix(stone,vec3(.13,.15,.074),smoothstep(.57,.76,rock-.24*patchiness)*.42);
+ // Cool slate, warm weathered exposures and pale mineral inclusions.
+ // Vary the mineral palette at a larger scale than the surface grain.
+ vec3 geology=texture2D(grain,coarse*.017+middle*.006).rgb;
+ float warm=smoothstep(.33,.81,geology.r+.24*(block.b-.5));
+ vec3 bed=mix(vec3(.106,.142,.184),vec3(.256,.184,.119),warm);
+ vec3 stone=bed*(.42+1.16*smoothstep(.18,.84,rock));
+ float inclusion=smoothstep(.61,.85,.52*block.g+.32*grit.r+.16*geology.b);
+ stone=mix(stone,vec3(.45,.435,.403),inclusion*.63);
+ // Irregular intersecting joints with a recessed core and a chipped lip.
+ // Fade subpixel fractures before they can shimmer in the distance.
+ float cut=sin(dot(site,vec3(.104,.039,-.086))+1.8*geology.g+.52*block.b+.16*grit.b+.075*chips.g);
+ float fracture=abs(cut),band=fwidth(cut);
+ float resolved=(1.-smoothstep(.08,.42,band))*smoothstep(.32,.7,block.g+.31*(geology.g-.5));
+ float groove=1.-smoothstep(.008,.035+band*.42,fracture);
+ float edge=1.-smoothstep(.012,.047,abs(cut-.055));
+ stone*=1.+resolved*(.23*edge-.64*groove);
+ stone*=1.-.33*smoothstep(.09,.76,-facet.y);
+ stone*=1.+min(0.,localGrass+1.)*(.7+.56*grit.g);
+ stone=granite(stone,site,chips,rock)*(1.-.115*seam+.28*(fleck-.5));
+ float mossCover=smoothstep(.55,.79,.44*block.g+.36*geology.b+.20*grit.b-.21*patchiness);
+ stone=mix(stone,vec3(.102,.134,.047)*(.67+.56*rock),mossCover*(.34+.47*max(0.,facet.y)));
  stone=tideline(stone,site,chips,rock);
  stone=rockRelief(stone,site,chips,skyLight,skyRain);
  vec3 shingle=mix(vec3(.105,.102,.09),vec3(.49,.45,.36),rock*.54+.46*fleck);
  vec3 beach=mix(vec3(.52,.38,.21),vec3(.94,.81,.55),.54*rock+.43*patchiness+.21+.06*sin(site.y*1.5+rock*4.));
  vec3 coastColor=mix(mix(stone,shingle,gravel),beach,sand);
  float wet=1.-smoothstep(1.,5.5,site.y+2.6*(rock-.5));
- vec3 facet=normalize(cross(dFdx(site),dFdy(site)));
  if(site.y<8.){
   float swash=wetEdge(site,skyClock,surfWind,rock)*(1.-sand);
   coastColor*=1.-wet*.26-.32*swash;
@@ -1072,7 +1155,7 @@ ground.onBeforeCompile=shader=>{
  float moss=smoothstep(top-10.,top+12.,site.y+11.*(rock-.5))*smoothstep(.08,.62,slope);
  float bedPhase=site.y*.22+site.x*.021-site.z*.01+rock*3.;
  float beds=sin(bedPhase)*(1.-smoothstep(.6,2.8,fwidth(bedPhase)));
- coastColor*=1.+(1.-slope)*(.13*beds-.23*smoothstep(.8,1.,beds));
+ coastColor*=1.+(1.-slope)*(.074*beds-.12*smoothstep(.8,1.,beds))*smoothstep(.24,.65,chips.g);
  vec3 grass=diffuseColor.rgb*(.47+.61*rock+.16*patchiness)*(1.-texture2D(canopy,site.xz/65536.+.5).r);
  // Dry openings, moss under the canopy, granite on steeper ground.
  vec3 floorNoise=texture2D(grain,site.xz*.00019+.002*rock).rgb;
@@ -1097,9 +1180,21 @@ ground.onBeforeCompile=shader=>{
  }
  grass=mix(grass,vec3(.41,.319,.127)*(.42+.82*rock),climate.x*meadow*.76);
  grass*=vec3(.84,.98,.95)+vec3(.31,.03,-.21)*climate.x;
- grass*=1.-.36*canopyShade;
+ // Project neighbouring canopy shade into the clearing and let small
+ // shafts of sun break through on exposed slopes, muted in rain and fog.
+ float canopyCast=texture2D(canopy,(site.xz+skyLight.xz*31.)/65536.+.5).r;
+ float direct=(1.-skyNight)*(1.-skyRain)*(1.-skyMist);
+ float shaft=smoothstep(.48,.76,.58*floorNoise.g+.42*block.g)*(1.-canopyCast);
+ grass*=mix(vec3(1.),vec3(.56,.66,.78),min(1.,canopyShade+.58*canopyCast*direct));
+ grass*=1.+vec3(.62,.44,.17)*shaft*direct*(1.-canopyShade);
  float outcrop=smoothstep(.61,.84,.49*floorNoise.r+.35*rock+.84*(1.-slope)+.13*chips.b);
- grass=mix(grass,stone*(.72+.35*floorNoise.r),outcrop);
+ // Weathered bedrock breaks through dry ground between stands of trees.
+ // The same broad folds guide the small group of instanced granite crowns.
+ float fold=sin(.026*site.x+.011*site.z)+cos(.039*site.z-.015*site.x);
+ float bare=fold+.78*(floorNoise.b-.5)+.53*(rock-.5)+.36*climate.x-.95*canopyShade;
+ float exposure=smoothstep(.88,1.49,bare)*smoothstep(18.,36.,site.y)*(1.-localGrass);
+ vec3 pavement=stone*vec3(1.11,1.14,1.18)*(.83+.31*floorNoise.r);
+ grass=mix(grass,pavement,max(outcrop,exposure));
  float wrack=smoothstep(.51,.76,.58*floorNoise.g+.42*rock+.24*(chips.b-.5));
  coastColor*=1.-.31*sand*wrack*smoothstep(3.,13.,site.y);
  moss=max(moss,smoothstep(13.,27.,site.y+7.*(floorNoise.g-.5))*smoothstep(.15,.65,slope));
@@ -1107,14 +1202,14 @@ ground.onBeforeCompile=shader=>{
  vec2 lot=vec2(dot(relative,vec2(.928,.373)),dot(relative,vec2(-.373,.928)));
  float verge=(1.-smoothstep(230.,450.,max(abs(lot.x+40.)-510.,abs(lot.y-680.)-495.)))*smoothstep(7.,10.,site.y);
  vec3 turf=vec3(.085,.165,.045)*(.4+rock)*(1.-texture2D(canopy,site.xz/65536.+.5).r);
- diffuseColor.rgb=mix(mix(coastColor,grass,moss),turf,verge);
- diffuseColor.rgb=mix(diffuseColor.rgb,turf*vec3(1.24,.99,.78),.86*localGrass*smoothstep(.55,.9,slope));
+ diffuseColor.rgb=mix(mix(coastColor,grass,localGrass<0.?0.:moss),turf,verge);
+ diffuseColor.rgb=mix(diffuseColor.rgb,turf*vec3(1.24,.99,.78),.86*max(0.,localGrass)*smoothstep(.55,.9,slope));
  float valley=valleyAir(site,rangeToEye,skyMist);
  diffuseColor.rgb*=1.-.35*climate.y-.19*canopyShade;
  diffuseColor.rgb=ridgeAir(diffuseColor.rgb,rangeToEye,skyNight,valley);
  float sunPatch=1.-cloudCover(site.xz,skyClock);
- diffuseColor.rgb+=vec3(.084,.041,.014)*sunPatch*skyDusk*max(0.,dot(facet,skyLight))*(1.-climate.y);
- diffuseColor.rgb*=1.-.33*(1.-skyNight)*(1.-sunPatch);
+ diffuseColor.rgb+=vec3(.084,.041,.014)*sunPatch*skyDusk*max(0.,dot(inverseTransformDirection(gl_FrontFacing?vNormal:-vNormal,viewMatrix),skyLight))*(1.-climate.y);
+ diffuseColor.rgb*=patchLight(1.-sunPatch,skyNight,skyRain,skyMist,skyDusk);
  diffuseColor.rgb+=vec3(.024,.051,.103)*skyNight*max(0.,dot(facet,skyLight))*(1.-canopyShade);
  if(skyNight>.001)diffuseColor.rgb+=skyNight*vec3(.41,.13,.029)*texture2D(villageMap,site.xz/65536.+.5).r;
  diffuseColor.rgb+=skyDusk*sunPatch*smoothstep(94.,280.,site.y)*vec3(.063,.025,.014)*(1.-canopyShade);
@@ -1184,6 +1279,9 @@ function treeAtlas(){
      if(type===2)dx+=17*(1-f)
      dy+=[-6,12,-14,-4][type]*f
     }
+    // Leave gaps between whorls and break the even outline of the tiers.
+    dx*=.9+.16*cos(phase*.48+type)+.11*sin(j*1.23+type)
+    dy+=sin(phase*1.62)*len*.094
     let light=.5+rand()*.3-.17*cos(phase)-.24*f
     stroke(root,y,root+dx,y+dy,4,'#192f27')
     for(let k=0;k<42;k++){
@@ -1343,13 +1441,13 @@ function trimScenery(){
   tile.visible=(C.position.x-center.x)**2+(C.position.z-center.z)**2<(min(limit,range)+radius)**2
  }
 }
-const groves=new Map()
+const groves=new Map(),bareLedges=new Map()
 if(R){
  const atlas=treeAtlas()
  const needles=new T.ShaderMaterial({
-  uniforms:{...weather,atlas:{value:atlas}},side:T.DoubleSide,
+  uniforms:{...weather,atlas:{value:atlas},shadeMap:{value:canopy}},side:T.DoubleSide,
   transparent:true,forceSinglePass:true,depthWrite:true,
-  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer;
+  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap,shadeMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer;
   void main(){
    vec4 base=instanceMatrix[3];
    vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
@@ -1379,19 +1477,28 @@ if(R){
    float tile=instanceColor.x;
    tex=vec2((mix(uv.x,1.-uv.x,step(.5,side))+mod(tile,8.))*.125,
             (.006+.988*level+1.-floor(tile*.125))*.5);
-   world.x+=level*instanceMatrix[1].y*.135*(side-.5);
+   // More asymmetric crowns on open shore pine and younger cedar.
+   float lean=(tile==10.||tile==2.) ? .24 : (tile==1.||tile==9.) ? .145 : .093;
+   world.x+=level*height*lean*(side-.5);
+   float shelter=texture2D(shadeMap,(base.xz+lightDir.xz*height*.45)/65536.+.5).r;
    float sunward=dot(right,lightDir)*position.x;
    float lit=1.-cloudCover(base.xz,weatherTime);
    float back=max(0.,dot(normalize(base.xyz-cameraPosition),lightDir));
    float rim=(.46+sunward)*(.14+.86*level)*(.43+.69*lit)*(1.-rainfall);
    tint=vec3(instanceColor.y,1.,instanceColor.z)*(.32+1.04*level)
         +rim*mix(vec3(.46,.31,.09),vec3(.84,.51,.23),dusk);
-   tint*=(.82+.36*side)*(1.-.32*(1.-night)*(1.-lit));
+   tint*=(.82+.36*side)*patchLight(1.-lit,night,rainfall,mistLevel,dusk);
    float edge=smoothstep(.62,1.,level)+smoothstep(.13,.47,abs(position.x));
    tint+=vec3(1.,.56,.16)*edge*lit*dusk*(.14+.78*pow(back,6.));
    tint+=vec3(.10,.24,.46)*night*max(0.,sunward+.16)*level;
    if(night>.001&&range<2800.)tint+=night*vec3(5.7,1.12,.16)*texture2D(villageMap,base.xz/65536.+.5).r*(1.-level)*(1.-smoothstep(1300.,2800.,range));
    if(tile==4.||tile==5.||tile==12.)tint=mix(tint,vec3(.84,.94,.91),.36);
+   // Neighbouring stands cool the lower canopy. Leave the exposed
+   // edges warm with occasional pools of sunlight in the openings.
+   float gapLight=.5+.5*sin(dot(base.xz,vec2(.079,-.063)));
+   tint*=mix(vec3(.64,.76,.87),vec3(1.),level);
+   tint*=1.-.37*shelter*(1.-level*.79);
+   tint+=vec3(.19,.137,.046)*lit*gapLight*level*(1.-shelter)*(1.-rainfall);
    if(branch)tint*=.83;
    float d=abs((viewMatrix*vec4(world,1.)).z);
    // Fade distant foliage before removing entire groves on long crossings.
@@ -1452,6 +1559,12 @@ if(R){
    const slot=count<=budget?count-1:Math.floor(count*Math.abs(sin(a*7.1+c*5.7)*43758.54%1))
    if(slot<budget)patch.anchors[slot]=[a,tree[1],c,gap]
   }
+  // Use surveyed triangle points in natural gaps. Keep out of gardens
+  // and away from the waterline, with at most one crown per 75 m cell.
+  if(gap>.7&&!understory&&tree[1]>35&&sin(.026*a+.011*c)+cos(.039*c-.015*a)>1.12
+    &&!clears.has(cell(a,c,50))&&landingDistance(a,c)>120&&apronDistance(a,c)>100){
+   bareLedges.set(cell(a,c,75),tree)
+  }
   if(forestRand()<gap*(understory?.99:.94))continue
   const root=cell(a,c,10)
   if(roots.has(root))continue
@@ -1474,13 +1587,19 @@ if(R){
    const root=leaf(0,0,0),tip=leaf(l,0,.27+.24*cos(b)),left=leaf(.48*l,.43,.45),right=leaf(.5*l,-.37,.36)
    brush.triangle(root,left,right,0x253e28,0x435537,0x355134)
    brush.triangle(left,right,tip,0x425f37,0x385533,j%2?0x68814c:0x587143)
+   if(j===4&&i%3===0){
+    for(let k=0;k<3;k++){
+     const u=.17*k
+     brush.triangle(leaf(u,0,0),leaf(u+.16,-.1,-.19),leaf(u+.24,.11,-.08),0x523544,0x251e27,0x584451)
+    }
+   }
   }
  }
  const sprig=brush.mesh(),pose=new T.Matrix4(),plantScale=new V(),colour=new T.Color()
  for(const {anchors} of lowPlants.values()){
   const open=anchors.filter(([x,,z])=>!roots.has(cell(x,z,10)))
   if(!open.length)continue
-  groundPlants(open.filter((_,i)=>i%3===0).slice(0,225))
+  groundPlants(open.filter((_,i)=>i%3===0).slice(0,handheld?225:285))
   const plants=open.filter((_,i)=>i%3!==0).slice(0,320)
   if(!plants.length)continue
   const shrubs=new T.InstancedMesh(sprig.geometry,sprig.material,plants.length)
@@ -1540,7 +1659,7 @@ if(R){
  ]))
  // Crossed, world-oriented boughs add parallax up close. Share the
  // instance data with the distant silhouettes and fade before culling.
- const fins=new T.PlaneGeometry(1,1)
+ const fins=new T.PlaneGeometry(1,1,1,2)
  const verts=fins.attributes.position
  for(let i=0;i<verts.count;i++)verts.setZ(i,1)
  for(let group of groves.values()){
@@ -1562,6 +1681,8 @@ if(R){
    if(planted!==undefined)type=planted
    let width=[.62,.56,.47,.67,1.03,1.08,.92,.79,.59,.62,.89,.59,1.12,1.26][type]
    h*=[1.14,1.04,1.52,.89,.73,.66,.91,.86,1.29,1.06,.79,1.18,.69,.82][type]*(.74+.56*grove)
+   // Clustering follows the same stands that select the species.
+   width*=1.07+.12*grove+.045*stand
    if(young)width*=1.23
    h*=1.06-.36*exposure
    shadeGround(a,c,h)
@@ -2249,7 +2370,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    c=mix(c,vec3(.83,1.,.94),ring*.38*min(1.,6./aa));
   }
   float shadowCloud=cloudCover(p.xz,t);
-  c*=1.-.245*(1.-night)*shadowCloud;
+  c*=sqrt(patchLight(shadowCloud,night,rainfall,mistLevel,dusk));
   c+=vec3(.029,.012,.004)*dusk*(1.-shadowCloud)*pow(max(0.,dot(normalize(p-cameraPosition),lightDir)),6.);
   // Let drifting banks vary the optical depth continuously across the sea.
   float optical=d*density*(1.+mistLevel*(.12+.26*warp.x+.14*warp.y));
@@ -2323,6 +2444,20 @@ function buildShore(){
    if(depth>8&&(!ledge||base<h+1))surfRocks.push([x-nx*inset,z-nz*inset,depth*.93])
   }
  }
+ // Embed squat, overlapping slabs in the hillside. Reuse the coastal
+ // batches and leave the seed sequence for the shoreline untouched.
+ for(const [x,y,z] of bareLedges.values()){
+  const group=groups.get(Math.floor(x/3000)+','+Math.floor(z/3000))
+  if(!group)continue
+  const angle=.42+.46*sin(z*.017),r=12+4*cos(x*.081+z*.064)
+  for(let j=0;j<2;j++){
+   const pose=new T.Matrix4().makeRotationFromEuler(new T.Euler(.15*sin(x+j),angle+j*.39,.14*cos(z+j),'YXZ'))
+   pose.scale(new V(r*(1.34-.45*j),r*(.47-.12*j),r*(.78-.15*j)))
+   pose.setPosition(x+j*r*.43,y-r*.14,z+j*r*.21)
+   group.push([pose,new T.Color(j?0x777672:0x868582)])
+  }
+ }
+ bareLedges.clear()
  const rock=new T.DodecahedronGeometry(1),material=new T.MeshLambertMaterial({flatShading:true})
  material.onBeforeCompile=shader=>{
   shader.uniforms.grain={value:grain}
@@ -5212,15 +5347,31 @@ function hitsShore(X,Z,A){
 // Mark the glass once, including the split-level houses and large estates.
 // Vary the glow by building and room, without changing daytime paint.
 const homeLights=[]
-function lightWindows(g,material){
+// Shade the exterior before adding light from inside the rooms.
+function facadeLight(shader){
+ const u=shader.uniforms
+ u.skyTick=weather.weatherTime;u.skyWet=weather.rainfall
+ u.skyDim=weather.night;u.skyVeil=weather.mistLevel;u.skyWarm=weather.dusk
+ shader.vertexShader=cloudField+'uniform float skyTick,skyWet,skyDim,skyVeil,skyWarm;varying vec3 facadeGain;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  #include <project_vertex>
+  vec4 propertyPoint=vec4(transformed,1.);
+  #ifdef USE_INSTANCING
+   propertyPoint=instanceMatrix*propertyPoint;
+  #endif
+  float cover=cloudCover((modelMatrix*propertyPoint).xz,skyTick);
+  facadeGain=patchLight(cover,skyDim,skyWet,skyVeil,skyWarm);`)
+ shader.fragmentShader='varying vec3 facadeGain;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb*=facadeGain;')
+}
+function lightWindows(g,material,home=false){
  const glass=new Set([0x203e4a,0x6093a1,0x304a57,0x53818a,0xeab46e,0x1d4455,0xdba95e])
  const colors=g.attributes.color,lit=new Float32Array(colors.count),c=new T.Color()
  for(let i=0;i<lit.length;i++){
-  if(glass.has(c.fromBufferAttribute(colors,i).getHex()))lit[i]=1
+  if(glass.has(c.fromBufferAttribute(colors,i).getHex()))lit[i]=home?.76:1
  }
  g.setAttribute('windowPane',new T.BufferAttribute(lit,1))
  material.onBeforeCompile=shader=>{
   shader.uniforms.night=weather.night
+  facadeLight(shader)
   shader.vertexShader='attribute float windowPane;varying vec3 room;varying float pane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    pane=windowPane;
@@ -5232,16 +5383,25 @@ function lightWindows(g,material){
    if(pane>.5&&night>0.){
     float roomLight=.5+.5*sin(dot(floor(room*vec3(.071,.065,.058)),vec3(31.17,7.73,11.39)));
     vec3 warm=mix(vec3(1.,.35,.066),vec3(1.,.74,.38),roomLight);
-    outgoingLight+=night*warm*(.45+roomLight*.98);
+    outgoingLight+=night*warm*(.45+roomLight*.98)*pane*pane;
    }
    #include <opaque_fragment>`)
  }
 }
 // Each chimney emitter is anchored to its cabin's actual roof transform.
 const hearths=[],porches=[]
-// Keep small details in two instanced draws, confined to nearby cabins.
+// One instanced draw per porch style near the camera, shared across islands.
 function porchLife(){
- const wash=shipyard(),angler=shipyard()
+ const wash=shipyard(),angler=shipyard(),reading=shipyard(),woodshed=shipyard(),paddler=shipyard()
+ deckChair(reading,-5.8,3.7,15.3,0x327978)
+ porchCoffee(reading,-11,3.7,15)
+ garden(reading,11.5,3.7,15.2,3)
+ logStack(woodshed,-10.6,3.7,14.5)
+ deckChair(woodshed,5.65,3.7,15.35,0xb74933)
+ garden(woodshed,12.2,3.7,14.6,2.7)
+ kayakRack(paddler,0,3.7,14.17,0xe69129)
+ garden(paddler,-13.38,3.7,14.77,2)
+ garden(wash,-13.53,3.7,14.76,2)
  const shirts=[0xe6cc8c,0xcc603c,0xe8eade,0x388482]
  for(const x of [-11,11])wash.tube([x,3,16],[x,12,16],.17,0x765635)
  for(let i=0;i<4;i++){
@@ -5266,26 +5426,55 @@ function porchLife(){
  angler.tube([-.41,7.29,18.33],[.41,7.29,18.33],.45,0x354749)
  angler.tube([0,7,17],[1,15,30],.11,navy)
  angler.tube([1,15,30],[1,-1,34],.04,0xcddbd7)
- return [wash,angler].map(yard=>{
-  const shape=yard.mesh(),batch=new T.InstancedMesh(shape.geometry,shape.material,32)
+ return [wash,angler,reading,woodshed,paddler].map((yard,i)=>{
+  const shape=yard.mesh(),batch=new T.InstancedMesh(shape.geometry,shape.material,64)
+  batch.material.onBeforeCompile=facadeLight
+  if(!i){
+   // Let hems ripple while the line, posts and pegs stay fixed.
+   batch.material.onBeforeCompile=shader=>{
+    facadeLight(shader)
+    shader.uniforms.clothesTime=weather.weatherTime
+    shader.uniforms.clothesWind=weather.breeze
+    shader.vertexShader='uniform float clothesTime,clothesWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     if(abs(position.x)<10.7&&position.y>7.5&&position.y<11.74){
+      float freeEdge=1.-smoothstep(7.6,11.7,position.y);
+      float a=position.x*.53+instanceMatrix[3].x*.16+clothesTime*2.6;
+      transformed.z+=freeEdge*(.36+clothesWind)*(sin(a)+.28*sin(2.7*a));
+     }
+    `)
+   }
+  }
   batch.frustumCulled=false;batch.count=0;S.add(batch);return batch
  })
 }
-let porchBatches,porchCheck=-1
+const porchEye=new V()
+let porchBatches,porchCheck=-1,porchLens=0
 function updatePorches(){
- if(!porchBatches||t<porchCheck)return
- porchCheck=t+.7
- for(let i=0;i<2;i++){
-  const mesh=porchBatches[i]
-  mesh.count=0
-  for(const {pose,base,key,dock=false} of porches){
-   if(dock!==(i===1))continue
-   if(base.distanceToSquared(C.position)>1150**2)continue
-   const choice=(key+skyPlan.z)%1
-   if(choice<(dock ? .49 : .24)&&mesh.count<32)mesh.setMatrixAt(mesh.count++,pose)
+ if(!porchBatches)return
+ if(t<porchCheck&&t>porchCheck-.71&&porchEye.distanceToSquared(C.position)<200**2&&abs(porchLens-C.fov)<5)return
+ porchEye.copy(C.position);porchLens=C.fov;porchCheck=t+.7
+ const fair=weather.rainfall.value<.2&&weather.night.value<.55
+ const range=1150*min(2,max(1,C.projectionMatrix.elements[5]/2.1))
+ for(const batch of porchBatches)batch.count=0
+ for(const {pose,base,key,dock,reverse,style} of porches){
+  if(base.distanceToSquared(C.position)>range*range)continue
+  const choice=(key+skyPlan.z+1)%1
+  if(dock){
+   if(fair&&choice<.49)place(1,pose)
+   continue
   }
-  mesh.visible=mesh.count>0&&weather.rainfall.value<.2&&weather.night.value<.55
-  mesh.instanceMatrix.needsUpdate=true
+  // Keep the side addition clear. Put the firewood by the sheltered wall.
+  place(style===2||style===5?3:style===4||key<.45?2:4,pose)
+  place(fair&&choice<.24?0:key<.52?4:2,reverse)
+ }
+ for(const mesh of porchBatches){
+  mesh.visible=mesh.count>0
+  if(mesh.visible)mesh.instanceMatrix.needsUpdate=true
+ }
+ function place(i,pose){
+  const batch=porchBatches[i]
+  if(batch.count<batch.instanceMatrix.count)batch.setMatrixAt(batch.count++,pose)
  }
 }
 function chimneySmoke(){
@@ -5321,12 +5510,14 @@ function cottages(){
  const siding=[0xffce70,0xab422b,0x508da6,0xfff2db,0x8fa5a2,0x69987b]
  const roofing=[0x374647,0x343637,0x6a4839,0x8c402e,0x38434b,0x414342]
  for(let style=0;style<siding.length;style++){
-  let points=[],colors=[],wall=siding[style],roof=roofing[style],trim=0xf3e7cd,window=0x203e4a
+  let points=[],colors=[],finish=[],rooms=[],wall=siding[style],roof=roofing[style],trim=0xf3e7cd,window=0x203e4a
   function part(x,y,z,w,h,d,color,tilt=0){
    let g=new T.BoxGeometry(w,h,d).toNonIndexed().rotateX(tilt).translate(x,y,z)
    points.push(...g.attributes.position.array)
    let c=new T.Color(color)
-   for(let i=0;i<36;i++)colors.push(c.r,c.g,c.b)
+   const surface=color===wall||color===0x975c38?1:color===roof?2:0
+   // Keep room lighting uniform within each pane, including on sloped sites.
+   for(let i=0;i<36;i++){colors.push(c.r,c.g,c.b);finish.push(surface);rooms.push(x,y,z)}
   }
   function wing(x,z,w,d,h){
    let rise=d*[.29,.72,.34,.39,.2,.46][style]
@@ -5337,7 +5528,7 @@ function cottages(){
    for(let sign of [-1,1]){
     let end=x+sign*w/2
     points.push(end,h,z-sign*d/2,end,h+rise,z,end,h,z+sign*d/2)
-    for(let i=0;i<3;i++)colors.push(paint.r,paint.g,paint.b)
+    for(let i=0;i<3;i++){colors.push(paint.r,paint.g,paint.b);finish.push(1);rooms.push(end,h,z)}
    }
    for(let side of [-1,1]){
     let slope=Math.atan2(2*rise,d)
@@ -5351,7 +5542,26 @@ function cottages(){
     }
     part(x+side*(w/2+.2),h-5,z,.6,7,8,trim)
     part(x+side*(w/2+.6),h-5,z,.4,6,7,window)
-    part(x,h-7,z+side*(d/2+.4),4,10,1,0x563729)
+    // A side wing has no porch of its own.
+    if(w<=20)continue
+    // Set the entry on the veranda, with a transom and a brass handle.
+    const face=z+side*(d/2+.44),doorH=min(9,h-4.9)
+    part(x,3.7+doorH/2,face,4.6,doorH,1,trim)
+    part(x,3.64+doorH/2,face+side*.39,3.89,doorH-.42,.41,0x674331)
+    part(x,2+doorH,face+side*.65,2.86,2.06,.21,window)
+    part(x+1.42,7,face+side*.79,.39,.44,.41,0xc99b52)
+    for(const s of [-1,1]){
+     part(x+s*(w*.5-.46),h*.5+1,face-side*.31,.93,h-2,.63,trim)
+     part(x+s*w*.28,h-9.55,face+side*.61,7.51,.47,1.16,trim)
+    }
+    part(x-3.25,10.8,face+side*.62,1.31,2.18,1.42,0x293537)
+    part(x-3.25,10.84,face+side*.73,1.35,1.3,1.55,0xdba95e)
+    if(style===1||style===5){
+     const gable=x+side*(w/2+1)
+     part(gable,h+rise*.35,z,.5,4.9,4.7,trim)
+     part(gable+.3*side,h+rise*.35,z,.26,4.01,3.81,window)
+     part(gable+.48*side,h+rise*.35,z,.22,4.1,.32,trim)
+    }
    }
   }
   let h=[17,14,23,16,14,20][style]
@@ -5392,7 +5602,15 @@ function cottages(){
   for(let s of [-1,1]){
    part(0,3,14*s,34,1.4,8,0x956d48)
    part(0,7,18*s,34,.6,.65,trim)
-   for(let u of [-16,-8,8,16])part(u,-10,18*s,1.1,34,1.1,trim)
+   for(let u of [-16,-8,0,8,16]){
+    part(u,5.56,18*s,.62,3.83,.66,trim)
+    if(u%16===0){
+     part(u,-10,17.35*s,1.29,25,1.29,0x684932)
+     part(u,2.38,s*14,1.23,1,8,0x664930)
+    }
+   }
+   part(0,4.43,18*s,33,.32,.49,trim)
+   for(let u of [-12,-4,4,12])part(u,5.64,18*s,.28,2.55,.32,trim)
   }
   let g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(points,3))
@@ -5400,7 +5618,28 @@ function cottages(){
   g.computeVertexNormals()
   let sites=lots.filter(([a,,c],i)=>i%siding.length===style&&!siteClear(a,c))
   let walls=new T.MeshLambertMaterial({vertexColors:true})
-  lightWindows(g,walls)
+  lightWindows(g,walls,true)
+  g.setAttribute('roomCentre',new T.Float32BufferAttribute(rooms,3))
+  g.setAttribute('finish',new T.Float32BufferAttribute(finish,1))
+  const windows=walls.onBeforeCompile
+  walls.customProgramCacheKey=()=> 'cedarCabin'
+  walls.onBeforeCompile=shader=>{
+   windows(shader)
+   shader.vertexShader='attribute vec3 roomCentre;attribute float finish;varying vec4 sidingPoint;\n'+shader.vertexShader.replace('room=position;', 'room=roomCentre;').replace('#include <begin_vertex>','#include <begin_vertex>\n sidingPoint=vec4(position,finish);')
+   shader.fragmentShader='varying vec4 sidingPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    // Butt joints under the clapboards, raised seams on the metal roofs.
+    vec3 local=sidingPoint.xyz;
+    float course=sidingPoint.w>1.5?local.x*.47:local.y*.81;
+    float aa=max(.025,fwidth(course));
+    float seam=1.-smoothstep(.035,.075+aa,abs(fract(course)-.5));
+    float detail=1.-smoothstep(.16,.74,aa);
+    if(sidingPoint.w>.5){
+     float tint=sin(floor(course)*19.21+floor(room.x*.001));
+     diffuseColor.rgb*=1.+detail*(.055*tint-.36*seam+.085*(fract(course)-.5));
+    }
+   `)
+  }
   // Give the camera a local bounding sphere instead of submitting every
   // island's windows and walls to both the main and reflection passes.
   const blocks=new Map()
@@ -5414,7 +5653,7 @@ function cottages(){
    if(!blocks.has(key))blocks.set(key,[])
    blocks.get(key).push(pose)
    hearths.push(new V(-8,h+11.6,-4).applyMatrix4(pose))
-   if(style!==4)porches.push({pose,base:new V(a,b,c),key:abs(a*.73+c*.11)%1})
+   porches.push({pose,style,reverse:pose.clone().multiply(new T.Matrix4().makeRotationY(PI)),base:new V(a,b,c),key:abs(a*.73+c*.11)%1})
    for(let side of [-1,1]){
     let w=style===1?26:32
     for(let j of [-1,1]){
@@ -9027,7 +9266,7 @@ function mansion(site,index){
   scene.body.position.copy(scene.origin)
   if(index===1){heart=heartGarden(scene.body);heart()}
  }
- const {tier,tube,mesh,triangle}=shipyard()
+ const yard=shipyard(),{tier,tube,mesh,triangle}=yard
  let stone=[0x676363,0x8b7466,0x363c44][index%3],wood=0x925638,trim=index%2?0xf0e3c5:0xe5ece9
  const panes=[0x193948,0x234453,0x305364,0x375969],frame=0x233139
  const upperX=index%2?-24:17
@@ -9068,7 +9307,14 @@ function mansion(site,index){
   const bays=Math.round((2*w-4)/7),pitch=(2*w-4)/bays
   for(let i=0;i<bays;i++){
    const dx=-w+2+pitch*(i+.5)
-   const tint=panes[(Math.floor(i/2)*3+y+index+(x>0?1:0))%4]
+   const room=Math.floor(i/2)*3+y+index+(x>0?1:0)
+   const tint=panes[room%4]
+   if(room%3===1){
+    // Partly drawn linen shades, at a consistent height across paired windows.
+    const drop=1.8+3.5*(room%2)
+    tier(y+12.52-drop,drop,pitch*.5-.28,z+18.02,z+18.14,0x998a73,0,x+dx)
+    tier(y+12.37-drop,.16,pitch*.5-.25,z+18.04,z+18.22,0x4f4339,0,x+dx)
+   }
    tier(y+.7,11.8,pitch*.5-.24,z+17,z+18,tint,0,x+dx)
    if(i)tier(y,13,.27,z+17,z+18.5,frame,0,x+dx-pitch*.5)
   }
@@ -9085,7 +9331,38 @@ function mansion(site,index){
  tier(6,.7,26,18,33,0x32b8be,0,-16)
  tier(5,2,26,33,34,0x1d4455,0,-16)
  const party=[0,2,4].includes(index)
- if(!party)for(let i=0;i<3;i++)tier(6,1.4,3,21,31,0xffead2,0,21+i*9)
+ // Leave the dinner terrace and the path to the sliding doors clear.
+ garden(yard,-59,6,18,4)
+ garden(yard,58,6,28,4)
+ if(index%2){
+  // Cedar soaking tub, two hoop bands and a small stepped entry.
+  const x=-52,z=26
+  tube([x,6,z],[x,10.2,z],6.2,0x99532d,22)
+  for(const h of [6.7,9.3])tube([x,h,z],[x,h+.28,z],6.27,frame,22)
+  tube([x,10.2,z],[x,10.7,z],6.46,0xc08b59,22)
+  tube([x,10.7,z],[x,10.79,z],5.75,0x478485,22)
+  for(let i=0;i<3;i++)tier(6,1+i,2.85,16+i*1.6,17.62+i*1.6,wood,0,x)
+  airDrift(scene.body,x,10.8,z,.42)
+ }else{
+  deckChair(yard,-56,6,25,0xd9b574)
+  deckChair(yard,-48,6,25,0x3c7677)
+  porchCoffee(yard,-52,6,28)
+ }
+ if(!party){
+  parasol(yard,29,6,24,0x347885)
+  for(const x of [20,38]){
+   tier(6,1.22,3,21,31,wood,0,x)
+   tier(7.22,.6,2.88,21,30.8,0xf4e4cb,.17,x)
+   tier(7.82,.92,2.54,21.28,23.4,index===1?0x388082:0xc86643,.26,x)
+  }
+  porchCoffee(yard,29,6,29)
+ }
+ // Ladder rails wrap down over the coping, leaving the water unobstructed.
+ for(const x of [-37,-33]){
+  tube([x,6,16.4],[x,9,16.4],.19,trim)
+  tube([x,9,16.4],[x,9,20],.19,trim)
+  tube([x,9,20],[x,6.6,20],.19,trim)
+ }
  for(let x=-63;x<=63;x+=9)if(!party||x<=11||x>=49)tube([x,6,35],[x,10,35],.23,frame)
  tube([-63,10,35],[party?11:63,10,35],.33,frame)
  if(party)tube([49,10,35],[63,10,35],.33,frame)
@@ -9129,8 +9406,21 @@ function mansion(site,index){
  house.geometry.setAttribute('lamp',new T.BufferAttribute(levels,1))
  house.material.onBeforeCompile=shader=>{
   shader.uniforms.night=weather.night
-  shader.vertexShader='attribute float lamp;varying float lightLevel;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n lightLevel=lamp;')
-  shader.fragmentShader='uniform float night;varying float lightLevel;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=night*lightLevel*vec3(1.,.53,.21);\n #include <opaque_fragment>')
+  facadeLight(shader)
+  shader.vertexShader='attribute float lamp;varying float lightLevel;varying vec3 suite;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n lightLevel=lamp;suite=position;')
+  shader.fragmentShader='uniform float night,skyTick;varying float lightLevel;varying vec3 suite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   if(lightLevel>0.){
+    float level=mod(suite.y-6.,15.);
+    float horizon=smoothstep(3.,11.,level);
+    outgoingLight+=vec3(.052,.082,.096)*horizon*(1.-night);
+    // An occasional passer-by behind the ground floor glazing.
+    float centre=mod(skyTick*3.3+floor(suite.z)*.8,165.)-73.;
+    vec2 d=vec2(suite.x-centre,level-5.9);
+    float silhouette=min(length(d)-.89,length((d+vec2(0.,3.1))*vec2(.71,.37))-1.);
+    float shade=suite.y<19.?smoothstep(-.24,.24,silhouette):1.;
+    outgoingLight+=night*lightLevel*vec3(1.,.53,.21)*(.18+.82*shade)*(.64+.48*horizon);
+   }
+   #include <opaque_fragment>`)
  }
  scene.body.updateMatrix()
  for(let [x,y,z] of [[-39,13,16],[-14,13,16],[27,13,13],[43,13,13],[index%2?-24:17,28,15]])
@@ -9321,7 +9611,9 @@ function otterFur(actor){
     vec3 mottling=texture2D(grain,p.xy*.036+p.z*.021).rgb;
     vec3 locks=texture2D(grain,flow+mottling.r*.009).rgb;
     float strands=texture2D(grain,flow*vec2(3.,1.7)+locks.r*.007).g;
-    diffuseColor.rgb*=.24+.49*locks.r+.58*strands+.52*mottling.b;
+    float slick=1.-smoothstep(-.38,.34,p.y+.35*mottling.g);
+    diffuseColor.rgb*=(.24+.49*locks.r+.58*strands+.52*mottling.b)*(1.-.23*slick);
+    diffuseColor.rgb+=vec3(.024,.029,.032)*slick*smoothstep(.54,.83,strands);
     diffuseColor.rgb+=vec3(.22,.202,.173)*smoothstep(.68,.94,locks.g)*strands;
    }
   `)
@@ -12040,7 +12332,7 @@ function guardHairs(body,big,otter=false,first=0,end=body.count){
    let shade=otter?.85+.28*noise():(.56+.48*noise())*(1+.24*normal.y)
    for(let side of [-1,1,0]){
     let p=side?root.clone().addScaledVector(across,side):tip
-    let f=shade*(otter?1:side===0?1.54:.84)
+    let f=shade*(otter?(side?.93:1.23):side===0?1.54:.84)
     vertices.push(p.x,p.y,p.z);colors.push(color.r*f,color.g*f,color.b*f)
     normals.push(normal.x,normal.y,normal.z)
    }
@@ -12290,6 +12582,16 @@ function dressSubject({actor,name},restore,updates){
   const wrist=actor.paws[0]+1
   fur(mesh,wrist,wrist+11,true)
   fur(mesh,wrist+11,mesh.count,true)
+  for(const side of [-1,1]){
+   const pads=fittings(body,add=>{
+    add(1.1,4.23,side*2.29,.68,.43,.125,0x392521)
+    for(let i=0;i<5;i++){
+     const h=.14*sin(.88*i)
+     add(.35+.4*i,4.68+h,side*1.51,.156,.22,.095,0x634437)
+    }
+   })
+   follow(pads,mesh,wrist+(side>0?11:0))
+  }
   if(actor.pup.visible){
    // A loose ribbon of bull kelp crosses the mother's hip, then fans
    // into the surface. Keep the face and the pup's forepaws clear.
@@ -12423,20 +12725,33 @@ function dressSubject({actor,name},restore,updates){
      add(side*(ex+.04),ey,ez,.027,.033,.047,0xdceaf2)
      if(whale){
       add(side*.43,3.84,-7,.23,.11,.67,ink,side*.12)
-      for(let i=0;i<10;i++){
-       const z=-15.4+.83*i
-       const f=smooth(-15.65,-10.8,z),w=2.03+1.93*f,h=1.14+2.3*f
-       const a=.36+.035*sin(i*7+side)
-       add(side*w*cos(a),h*sin(a)-.24,z,.24,.22,.28,0x545961)
-       if(i<7)add(side*w*.39,h*.92-.26,z,.19,.17,.22,0x646a6c)
+      // Follow the same elliptical sections as the skin, including the
+      // steep taper at the tip of the jaw.
+      const seed=member.body.userData.rakeSeed*11+side
+      const jaw=(z,a)=>{
+       const rows=member.body.userData.rostrum
+       const i=rows.findIndex(row=>row[0]>=z)
+       const l=rows[i-1],r=rows[i],f=(z-l[0])/(r[0]-l[0])
+       const at=k=>l[k]+f*(r[k]-l[k])
+       return [side*at(2)*cos(a),at(1)+at(3)*sin(a)]
       }
-      // Small irregular encrustations around the lower lip.
-      for(let i=0;i<14;i++){
-       const f=i/14,z=-14.1+f*3.65
-       const a=.69+.13*cos(i*3.84+side)
-       const size=.085+.052*cos(i*2.7)
-       const x=side*(3.22+.82*f)*cos(a),y=-.28-(2.1+1.52*f)*sin(a)
-       add(x,y,z,size*1.46,size,size*1.34,i%3?0xa4997f:0x797570)
+      for(let i=0;i<11;i++){
+       const z=-15.42+.79*i
+       const [x,y]=jaw(z,.34+.048*sin(i*7+seed))
+       const size=.21+.055*cos(seed+i*2.1)
+       add(x,y,z,size,size,size*1.18,0x485761)
+       if(i<8){
+        const [u,v]=jaw(z,1.16+.12*sin(i+seed))
+        add(u,v,z,.18,.15,.22,0x566368)
+       }
+      }
+      for(let i=0;i<17;i++){
+       const z=-14.63+Math.floor(i/4)*.94+.22*cos(i*2+seed)
+       const a=-.61+.14*cos(i*3.84+seed)
+       const size=.105+.052*cos(i*2.7+seed)
+       const [x,y]=jaw(z,a)
+       add(x,y,z,size*1.28,size,size*1.14,i%3?0xb3aa91:0x938476)
+       add(x+side*size*.84,y-size*.6,z,size*.44,size*.4,size*.51,0x504d43)
       }
      }else if(!orca){
       add(side*1.26,-.85,-15.78,.095,.072,1.04,0x172c39)

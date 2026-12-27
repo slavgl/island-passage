@@ -154,11 +154,14 @@ function eagleCatch(bird){
  const catchGroup=new T.Group(),fish=salmon(),feet=shipyard()
  for(const side of [-1,1]){
   feet.tube([side*.57,-.75,.31],[side*.79,-2.01,-.54],.166,0xd7a328)
-  for(const d of [-.22,.22]){
-   feet.tube([side*.79,-2.01,-.54],[side*.79+d,-2.29,-1.19],.096,0xeab438)
-   feet.tube([side*.79+d,-2.29,-1.19],[side*.79+d,-2.64,-1.07],.074,0x382c22)
+  for(const d of [-.28,0,.28]){
+   const u=side*.79+d,v=d?-1.12:-1.35
+   feet.tube([side*.79,-2.01,-.54],[u,-2.2,v],.106,0xeab438)
+   feet.tube([u,-2.2,v],[u,-2.47,v-.05],.081,0x392c22)
+   feet.tube([u,-2.47,v-.05],[u,-2.72,v+.17],.055,0x211e1c)
   }
-  feet.tube([side*.79,-2.01,-.54],[side*.79,-2.42,-.12],.094,0x39281e)
+  feet.tube([side*.79,-2.01,-.54],[side*.81,-2.29,-.03],.119,0xdf9b21)
+  feet.tube([side*.81,-2.29,-.03],[side*.81,-2.67,-.24],.075,0x251f1e)
  }
  fish.position.set(0,-2.31,-.66)
  catchGroup.add(feet.mesh(),fish);bird.body.add(catchGroup);catchGroup.visible=false
@@ -417,9 +420,19 @@ function coastalFinds(){
 // A shared broad light field keeps shade aligned across the bank and sea.
 const cloudField=`
  float cloudCover(vec2 world,float seconds){
-  vec2 q=world-vec2(23.,-11.)*seconds;
+  // Slow banks and a thinner, faster trailing layer. All passes use the
+  // same world coordinates so a clearing travels across the shoreline.
+  vec2 q=world-vec2(28.,-13.)*seconds;
   float fold=sin(q.y*.0034+sin(q.x*.0015)*1.7);
-  return smoothstep(-.22,.57,.53*fold+.42*sin(q.x*.0023+q.y*.0016)+.18*cos(q.x*.006-q.y*.004));
+  float curl=sin(q.x*.006-q.y*.004+1.2*fold);
+  float fringe=sin(.014*q.x+.008*q.y+2.3*curl-.093*seconds);
+  float mass=.48*fold+.39*sin(q.x*.0023+q.y*.0016)+.23*curl+.1*fringe;
+  return smoothstep(-.31,.54,mass);
+ }
+ vec3 patchLight(float shade,float night,float rain,float mist,float dusk){
+  float sun=(1.-night)*(1.-.68*rain)*(1.-.76*mist);
+  vec3 warm=vec3(1.12,1.09,1.04)+vec3(.09,.027,0.)*dusk;
+  return mix(vec3(1.),mix(warm,vec3(.60,.68,.79),shade),sun);
  }
 `
 // Depth-tested curtains sample the moving air in world space, so ridges

@@ -147,6 +147,11 @@ function buildSwimmingSeal(actor){
    add(s*1.27,.33,1.95,.52,.474,.41,0x47362a)
    add(s*1.29,.34,2.05,.445,.412,.42,0x091019)
    add(s*1.21,.49,2.42,.081,.068,.062,white)
+   add(s*1.32,.14,2.39,.132,.032,.032,0x648090)
+   for(let j=0;j<9;j++){
+    const dx=(j%3-1)*.215,dy=(Math.floor(j/3)-1)*.143
+    add(s*(.65+dx),-.61+dy,2.22+Math.sqrt(1-(dx/.96)**2-(dy/.74)**2),.047,.042,.033,0x59493c)
+   }
    for(let j=0;j<12;j++){
     const root=[s*(.55+(j%4)*.17),-.64+.14*sin(j*5),3.1]
     const length=1.82+.34*sin(j*5.13+s)
@@ -154,7 +159,7 @@ function buildSwimmingSeal(actor){
     for(let k=1;k<=5;k++){
      const f=k/5
      const next=[root[0]+s*length*f,root[1]+(.05*j-.2)*f-.45*f*f,3.1+.52*sin(f*2.56)+.24*f*cos(j)]
-     whiskers.tube(prev,next,.014-.0017*k,j%2?0xdad3ba:0xadab99,4);prev=next
+     whiskers.tube(prev,next,.018-.00265*k,j%2?0xdad3ba:0xadab99,4);prev=next
     }
    }
   }
@@ -182,7 +187,7 @@ function buildSwimmingSeal(actor){
   const f=clock%12,peek=smooth(.3,2.4,f)*(1-smooth(8.2,10.3,f))
   const p=actor.body.position
   const blink=1-.96*max(0,cos(clock*1.46))**104
-  for(const i of eyes)for(let j=i;j<i+3;j++){
+  for(const i of eyes)for(let j=i;j<i+4;j++){
    blinkPose.fromArray(original,j*16)
    blinkPose.elements[5]*=blink
    blinkPose.elements[13]=.34+(blinkPose.elements[13]-.34)*blink

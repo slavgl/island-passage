@@ -22,6 +22,52 @@ function deckChair(yard,x,y,z,paint){
   tier(y+2.82,.34,.55,z-2,z+2.04,paint,0,x+s*2)
  }
 }
+// Patio fittings share the host's geometry and lighting.
+function porchCoffee({tier,tube},x,y,z){
+ const oak=0xa96f47
+ tier(y+2.22,.32,1.57,z-1.17,z+1.17,oak,.06,x)
+ for(const s of [-1,1]){
+  tier(y,2.23,.17,z-.96,z+.96,0x61402f,0,x+s*1.19)
+  const u=x+s*.73,v=z+.28*s,c=s>0?0xf4dfbf:0x2d7976
+  tube([u,y+2.54,v],[u,y+3.31,v],.41,c,9)
+  tube([u,y+3.31,v],[u,y+3.33,v],.33,0x432515,9)
+  tube([u+s*.31,y+2.85,v],[u+s*.66,y+3.07,v],.12,c,5)
+ }
+}
+function logStack({tier,tube},x,y,z){
+ tier(y,.44,4.42,z-1.48,z+1.53,0x604937,0,x)
+ for(const s of [-1,1])tier(y,4.7,.23,z-1.3,z+1.33,0x855235,0,x+s*4.2)
+ for(let j=0;j<3;j++)for(let i=0;i<6-j;i++){
+  const u=x+(i-2.5+j*.5)*1.29,h=y+1.09+j*1.09,v=z+1.53+.18*cos(i*8+j)
+  tube([u,h,z-1.34],[u,h,v],.68,0x563e32,6)
+  tube([u,h,v],[u,h,v+.08],.54,[0xb7784e,0xd2a36b,0xe0bc8c][(i+j*2)%3],6)
+ }
+}
+function kayakRack({tier,tube,bridge},x,y,z,paint){
+ for(const s of [-1,1]){
+  tier(y,3.7,.25,z-.56,z+.17,0x66412d,0,x+s*4.8)
+  tier(y+1.22,.4,.24,z-.49,z+2.99,0x986348,0,x+s*4.8)
+ }
+ let last
+ for(const u of [-1,-.83,-.53,-.28,0,.28,.53,.83,1]){
+  const h=y+2.52+.77*u**4,w=1.32-1.29*u*u
+  const ring=Array.from({length:10},(_,j)=>[x+u*9.6,h+.83*w*cos(j*PI/5),z+1.41+w*sin(j*PI/5)])
+  if(last)bridge(last,ring,paint)
+  last=ring
+ }
+ tier(y+3.45,.3,2.33,z+.74,z+2.08,0x292e33,.13,x)
+ tube([x-7,y+.53,z+1.3],[x+7,y+.53,z+1.3],.11,0xe9c38c)
+ for(const s of [-1,1])tier(y+.38,.29,1.36,z+.65,z+1.95,0x365f67,.12,x+s*6)
+}
+function parasol({tube,triangle},x,y,z,color){
+ tube([x,y,z],[x,y+.4,z],1.76,0x424544,10)
+ tube([x,y,z],[x,y+13,z],.15,0xe8d8af)
+ for(let i=0;i<12;i++){
+  const hem=j=>[x+1.55*cos(j*PI/6),y+3.2+.63*(j%2),z+1.55*sin(j*PI/6)]
+  triangle([x,y+12.62,z],hem(i),hem(i+1),i%2?color:0xffefcf)
+ }
+ tube([x,y+6,z],[x,y+6.49,z],1.18,0x9f653e,12)
+}
 function tender(yard,x,z){
  const {bridge,tube,cap}=yard
  const ring=(y,w)=>[[-3,-8],[-4,-1],[-3,5],[0,9],[3,5],[4,-1],[3,-8]].map(([a,b])=>[x+w*a,y+.014*b*b,z+b])
@@ -288,8 +334,9 @@ function hauloutPortrait(site,restore,updates){
     vec2 cell=vec2(furPos.z,3.23*atan(furPos.x,furPos.y-2.77))*.91+peltSeed;
     cell+=vec2(hair-.5,speck-.5)*.15;
     vec3 pattern=texture2D(grain,(floor(cell)+.5)/256.).rgb;
-    float radius=.045+pattern.z*.24;
-    float dist=length(fract(cell)-.5-(pattern.xy-.5)*.54);
+    float radius=.035+pattern.z*(.22+.075*sin(peltSeed));
+    cell.y+=.08*sin(3.*cell.x+peltSeed);
+    float dist=length((fract(cell)-.5-(pattern.xy-.5)*.54)*vec2(.88,1.18));
     float spot=1.-smoothstep(radius*.48,radius+.095,dist);
     float halo=1.-smoothstep(.0,.086,abs(radius+.04-dist));
     float fade=smoothstep(-10.,-6.,furPos.z)*smoothstep(.05,.43,pattern.y);
@@ -314,7 +361,7 @@ function hauloutPortrait(site,restore,updates){
      const v=(l%5)*.13,b=-.05-.2*Math.floor(l/5),a=.6+v
      const mid=[s*(a+.89),b+.03,-4.58+v*.43]
      wires.tube([s*a,b,-4.09+v*.27],mid,.025,0xd9c9ae,4)
-     wires.tube(mid,[s*(2.75+v*1.46),b-.52+.33*sin(l*8),-4.86+v*1.9],.015,0xe0d7c6,4)
+     wires.tube(mid,[s*(2.75+v*1.46),b-.41+.39*sin(l*8+s),-4.86+v*1.9],.015,0xe0d7c6,4)
     }
     mouth.tube([0,-.91,-4.01],[s*1.26,-.79,-3.63],.053,0x2f2320)
    }
@@ -334,6 +381,8 @@ function hauloutPortrait(site,restore,updates){
     add(0,.01,-.07,.382,.342,.36,0x0d1115)
     add(.086,.132,-.395,.067,.058,.043,0xfff8de)
     add(-.091,-.119,-.389,.069,.021,.022,0x70828d)
+    add(.021,-.21,-.329,.196,.028,.028,0x495363)
+    add(.161,.062,-.383,.023,.026,.021,0xe2e8e8)
    })
    eye.geometry=photoSphere;eye.position.set(s*1.64,.42,-2.24);face.add(eye);eyes.push(eye)
   }
@@ -478,9 +527,121 @@ function windMotion(material,mode,wrist={value:0}){
 // buttress roots and broken limbs with a single bounded instanced draw.
 const trunkSources=[]
 const trunkView={x:Infinity,y:0,z:0,angle:0,zoom:0,reach:0}
+// Curved sprays, arranged around the trunk in world space. The same
+// silhouettes remain behind them as the lens moves away from the shore.
+const crowns=[]
+function createCrowns(){
+ const canvas=document.createElement('canvas')
+ canvas.width=512;canvas.height=256
+ const g=canvas.getContext('2d')
+ let seed=1327
+ const roll=()=> (seed=seed*16807%2147483647)/2147483647
+ const stroke=(x,y,u,v,w,c)=>{
+  g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+ }
+ stroke(3,128,246,128,5,'#61533a')
+ for(let i=0;i<46;i++){
+  const x=12+4.8*i,s=i%2?1:-1,l=(.56+.43*roll())*(1-i/53)
+  stroke(x,128,x+54*l,128+s*109*l,2,'#3d522e')
+  for(let j=0;j<40;j++){
+   const t=roll(),u=x+54*l*t,v=128+s*109*l*t
+   const shade=.39+.38*roll()+.23*t
+   const c='rgb('+[88,142,99].map(k=>Math.floor(k*shade)).join(',')+')'
+   stroke(u,v,u+7+23*roll()*l,v+s*(roll()-.27)*27*l,2+3*roll(),c)
+  }
+ }
+ for(let j=0;j<42;j++){
+  const a=j*2.4,r=roll()*93,x=384+r*cos(a),y=128+r*sin(a)
+  for(let i=0;i<65;i++){
+   const u=x+roll()*52-26,v=y+roll()*44-22
+   g.fillStyle=['#354526','#748442','#505c30','#84904b','#596932'][i%5]
+   g.beginPath();g.ellipse(u,v,4+roll()*6,2+roll()*3,roll()*PI,0,2*PI);g.fill()
+  }
+ }
+ // Reserve an opaque swatch for the branch wood in the same draw.
+ g.fillStyle='#ffffff';g.fillRect(0,0,16,16)
+ const texture=new T.CanvasTexture(canvas)
+ texture.colorSpace=T.SRGBColorSpace
+ const needles=new T.MeshBasicMaterial({map:texture,alphaTest:.45,side:T.DoubleSide,vertexColors:true})
+ needles.onBeforeCompile=shader=>{
+  for(const key of ['weatherTime','breeze','gustDir','rainfall','dusk','night'])shader.uniforms[key]=weather[key]
+  shader.fragmentShader='uniform float night,rainfall,dusk;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   diffuseColor.rgb/=max(.52,diffuseColor.a);
+   diffuseColor.rgb*=mix(vec3(1.),vec3(.88,.69,.55),dusk)*(1.-rainfall*.32)*mix(vec3(1.),vec3(.1,.17,.31),night);
+  `)
+  shader.vertexShader='uniform float weatherTime,breeze; uniform vec2 gustDir;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   vec3 anchor=instanceMatrix[3].xyz;
+   float front=dot(anchor.xz,vec2(.015,-.007))-weatherTime*1.19;
+   float wave=sin(front)*.56+.44*sin(weatherTime*2.37+4.2*position.x+8.*position.z+anchor.x);
+   vec2 axis=normalize(instanceMatrix[0].xz);
+   transformed.xz+=vec2(dot(axis,gustDir),dot(vec2(-axis.y,axis.x),gustDir))*
+     (.006+.037*breeze)*wave*position.y*position.y;
+   #include <project_vertex>
+  `)
+ }
+ for(let type=0;type<3;type++){
+  const broad=type===2,pine=type===1,points=[],uv=[],colors=[]
+  if(broad){
+   // Crooked, tapering arbutus forks. Vary the colour around each
+   // stem to catch the illuminated strips of peeling bark.
+   const stem=(p,q,r,s)=>{
+    const ring=(v,w,j)=>[v[0]+w*cos(j*PI/3),v[1],v[2]+w*sin(j*PI/3)]
+    for(let j=0;j<6;j++){
+     const light=.72+.23*cos(j*2.1)+.08*sin(q[1]*21.)
+     const a=ring(p,r,j),b=ring(p,r,j+1),c=ring(q,s,j),d=ring(q,s,j+1)
+     for(const point of [a,b,c,b,d,c]){
+      points.push(...point);uv.push(.016,.97)
+      colors.push(.215*light,.108*light,.052*light)
+     }
+    }
+   }
+   const fork=[.032,.204,-.014]
+   stem([0,-.054,0],[-.017,.088,.009],.041,.027)
+   stem([-.017,.088,.009],fork,.027,.023)
+   for(let i=0;i<5;i++){
+    const a=i*2.4,elbow=[.086*cos(a),.35+.05*sin(a),.081*sin(a)]
+    const bend=[.13*cos(a+.46),.47+.051*cos(a),.13*sin(a+.46)]
+    stem(fork,elbow,.014,.011);stem(elbow,bend,.011,.008)
+    for(const s of [-1,1])stem(bend,[.21*cos(a+s*.53),.61+.12*cos(a+s),.21*sin(a+s*.53)],.008,.002)
+   }
+  }
+  const count=broad?30:pine?41:66
+  for(let j=0;j<count;j++){
+   const t=j/count,a=j*2.4+.59*roll(),h=(broad?.42:pine?.39:.21)+t*(broad?.41:pine?.54:.72)
+   const reach=(.74+.45*roll())*(broad?.32-.17*t:pine?.23-.16*t:.225*Math.pow(1-t,.74))
+   const tilt=broad?.071:pine?.008:-.077*roll()
+   const width=broad?.109:.064*(1.26-.84*t)
+   const shade=(.32+.65*t)*(.81+.39*roll())
+   const vertex=(f,k)=>{
+    const r=reach*f,w=width*k,y=h+tilt*f+(.012+rollBias)*f*f-.021*Math.abs(k)
+    points.push(r*cos(a)-w*sin(a),y,r*sin(a)+w*cos(a))
+    uv.push((broad?.51:.035)+(broad?.48:.45)*f,.5+k*.46)
+    const s=shade*(.68+.5*f)
+    colors.push(s,s,s)
+   }
+   const rollBias=.026*roll()
+   for(const k of [-1,1]){
+    vertex(0,0);vertex(0,k*.84);vertex(.52,0)
+    vertex(.52,0);vertex(0,k*.84);vertex(.52,k)
+    vertex(.52,0);vertex(.52,k);vertex(1,k*.85)
+    vertex(.52,0);vertex(1,k*.85);vertex(1,0)
+   }
+  }
+  const geo=new T.BufferGeometry()
+  for(const [key,array,size] of [['position',points,3],['uv',uv,2],['color',colors,3]])
+   geo.setAttribute(key,new T.Float32BufferAttribute(array,size))
+  geo.computeVertexNormals()
+  const mesh=new T.InstancedMesh(geo,needles,(handheld?1:2)*(broad?22:pine?32:78))
+  mesh.layers.set(1);mesh.count=0;mesh.frustumCulled=false
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  crowns.push(mesh);S.add(mesh)
+ }
+}
 let trunkBatch
 function registerTrunks(mesh){
  if(!trunkBatch){
+  createCrowns()
   const yard=shipyard()
   const ring=(y,r)=>Array.from({length:9},(_,i)=>{
    const a=i*2*PI/9,w=r*(1+.16*sin(i*4))
@@ -501,6 +662,15 @@ function registerTrunks(mesh){
     for(const s of [-1,1])yard.triangle([0,y,0],tip,
      [limb[0]-s*.03*sin(a),limb[1]-.028,limb[2]+s*.03*cos(a)],0x192e22,0x48613a,0x284837)
    }
+  }
+  // The upper trunk is visible through gaps between mature fir boughs.
+  yard.bridge(neck,ring(.89,.0018),0x483c31)
+  for(let j=0;j<8;j++){
+   const a=j*2.4
+   const length=.039+.008*sin(j*4)
+   const knee=[.027*cos(a),.003,.027*sin(a)]
+   yard.tube([0,.034,0],knee,.007,0x43392b,4)
+   yard.tube(knee,[length*cos(a+.22),-.046,length*sin(a+.22)],.004,0x414029,3)
   }
   const model=yard.mesh()
   model.material.onBeforeCompile=shader=>{
@@ -536,24 +706,43 @@ function updateTrunks(){
     abs(trunkView.zoom-zoom)<.015)return
  Object.assign(trunkView,{x:eye.x,y:eye.y,z:eye.z,angle:heading,zoom,reach})
  let count=0
+ const candidates=crowns.map(()=>[])
  for(const mesh of trunkSources){
   const {center,radius}=mesh.boundingSphere
   if(center.distanceToSquared(eye)>(reach+radius)**2)continue
   const data=mesh.instanceMatrix.array,col=mesh.instanceColor.array
   for(let i=0;i<mesh.count;i++){
-   if(col[3*i]%8>=4)continue
+   const species=col[3*i]%8
    const j=i*16,x=data[j+12],y=data[j+13],z=data[j+14],h=data[j+5]
    const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,d2=dx*dx+dy*dy+dz*dz
-   if(h<29||d2>=reach*reach)continue
+   if(h<(species===4||species===5?17:29)||d2>=reach*reach)continue
    const depth=-(dx*view[2]+dy*view[6]+dz*view[10])
    if(depth< -h||abs(dx*view[0]+dy*view[4]+dz*view[8])>1.06*depth/zoom+h*.42)continue
    const blend=1-smooth(.54,1,d2/(reach*reach)),w=h*blend,a=x*.35+z*.82
+   if(d2<reach*reach*.67){
+    const type=species>=4?2:species===2?1:0
+    if(species<6&&col[3*i]!==13)candidates[type].push({x,y,z,h,a,d2,width:data[j]})
+   }
+   if(species>=4||count===trunkBatch.instanceMatrix.count)continue
    const m=trunkBatch.instanceMatrix.array,k=count*16
    m[k]=m[k+10]=cos(a)*w;m[k+2]=sin(a)*w;m[k+8]=-m[k+2];m[k+5]=h
    m[k+12]=x;m[k+13]=y;m[k+14]=z;m[k+15]=1
-   if(++count===trunkBatch.instanceMatrix.count)break
+   count++
   }
-  if(count===trunkBatch.instanceMatrix.count)break
+ }
+ for(const [index,mesh] of crowns.entries()){
+  const list=candidates[index].sort((a,b)=>a.d2-b.d2)
+  const n=mesh.count=min(list.length,mesh.instanceMatrix.count)
+  // Taper before the edge of the pool to avoid swapping entire trees.
+  const limit=list[n]?.d2??reach*reach*.67
+  for(let i=0;i<n;i++){
+   const {x,y,z,h,a,d2,width}=list[i]
+   const w=max(.01,(.39*h+.74*width)*(1-smooth(.55,1,d2/max(1,limit))))
+   const m=mesh.instanceMatrix.array,k=i*16
+   m[k]=m[k+10]=cos(a)*w;m[k+2]=sin(a)*w;m[k+8]=-m[k+2];m[k+5]=h
+   m[k+12]=x;m[k+13]=y;m[k+14]=z;m[k+15]=1
+  }
+  mesh.instanceMatrix.needsUpdate=n>0
  }
  trunkBatch.count=count
  trunkBatch.instanceMatrix.needsUpdate=count>0
@@ -608,7 +797,7 @@ function groundPlants(anchors){
 }
 function forestFloor(group){
  let yard,n=0
- for(let i=4;i<group.length&&n<(handheld?18:25);i+=9){
+ for(let i=4;i<group.length&&n<(handheld?26:40);i+=9){
   const [x,y,z,h,young,,dry=0]=group[i]
   if(young||y<14||y>105||h<24)continue
   yard??=shipyard()
@@ -644,18 +833,32 @@ function forestFloor(group){
    yard.bridge(ring(1,-4),lip,0x58574b);yard.bridge(lip,cap,0x76745a);yard.cap(cap,0x667342)
   }
   if(n++%2){
-   const top=[x+4,y+h*.58,z+2]
+   const top=[x+4,y+h*(.38+.24*abs(sin(a))),z+2]
+   for(let j=0;j<6;j++){
+    const s=j*PI/3
+    yard.triangle([top[0]+r*cos(s),top[1]-.6,top[2]+r*sin(s)],
+     [top[0]+r*cos(s+1),top[1]-.6,top[2]+r*sin(s+1)],
+     [top[0]+r*cos(s),top[1]+.4+2.4*abs(sin(a+j)),top[2]+r*sin(s)],0x705545,0x867462,0xc1a077)
+   }
    tube(foot,top,r,0x847568)
    for(let j=0;j<3;j++){
     const k=.53+.08*j
-    tube([x+4*k,y+h*.58*k,z+2*k],[x+4*k+r,y+h*.58*k,z+2*k+r*.46],r*.26,0x241e18,6)
+    const level=y+(top[1]-y)*k
+    tube([x+4*k,level,z+2*k],[x+4*k+r,level,z+2*k+r*.46],r*.26,0x241e18,6)
    }
    for(let j=0;j<6;j++){
     const k=.38+j*.117
-    tube([x+4*k,y+h*.58*k,z+2*k],[x+4+8*sin(j*3),y+h*.58*k+4,z+2+9*cos(j*3)],r*.31,0x948878,4)
+    const level=y+(top[1]-y)*k
+    tube([x+4*k,level,z+2*k],[x+4+8*sin(j*3),level+4,z+2+9*cos(j*3)],r*.31,0x948878,4)
    }
   }else{
    tube([x,y+1,z],[x+21*sin(a),y-3,z+21*cos(a)],r,bark)
+   // Moss cushions and small shelf fungi on decomposing wood.
+   for(let j=0;j<6;j++){
+    const t=2.8*j,u=x+t*sin(a),v=z+t*cos(a),h=y+1-t*.19+r*.79
+    tube([u,h,v],[u+2.6*sin(a),h-.34,v+2.6*cos(a)],r*(.24+.13*cos(j)),j%2?0x53632d:0x425329,5)
+    if(j%2)yard.triangle([u,h-r*.4,v],[u+r*1.55,h-r*.61,v+.43],[u+.46,h-r*.5,v+1.3],0x674332,0xc4986c,0x886542)
+   }
    for(let j=1;j<4;j++){
     const u=x+4*j*sin(a),v=z+4*j*cos(a)
     tube([u,y+1-j*.76,v],[u+6*cos(j),y+3-j,v+6*sin(j)],r*.42,0x87654b,5)
@@ -1312,6 +1515,15 @@ function liveaboard(home,site,side){
   tier(13,2.8,1.5,8,8.1,ivory)
   tier(13.25,2.3,1.2,8.1,8.2,glass)
   tier(13,6,1,-12,-10,0x794536,0,4)
+  // Side rails, a rain barrel and a little breakfast nook.
+  for(const s of [-1,1]){
+   for(let j=0;j<4;j++)tube([7.47*s,3,-14+j*4],[7.47*s,5.61,-14+j*4],.11,ivory,4)
+   tube([7.47*s,5.61,-14],[7.47*s,5.61,-2],.13,ivory)
+  }
+  tube([5.91,2.59,10],[5.91,6,10],1.36,0x496957,10)
+  tube([5.91,6,10],[5.91,6.28,10],1.41,iron,10)
+  tube([6.92,6.14,10],[6.92,12,8.53],.19,iron)
+  porchCoffee(yard,.32,2.59,13)
   garden(yard,3.6,2.59,14.8,3);deckChair(yard,-3.6,2.59,12,0xebae45)
  }else{
   const ring=(h,w)=>[[-w,h,-18],[w,h,-18],[w,h,13],[w*.75,h,19],[-w*.75,h,19],[-w,h,13]]
@@ -1328,12 +1540,20 @@ function liveaboard(home,site,side){
    tube([5*s,12,0],[5*s,18,0],.14,iron)
    for(let j=0;j<4;j++)tube([s*7,1.35,-11+7*j],[s*7,3.3,-11+7*j],.47,ivory)
   }
+  deckChair(yard,-2.63,12,-4,paint)
+  porchCoffee(yard,1.3,12,-4)
+  for(const x of [-2.32,2.32]){
+   tube([x,12,5],[x,12.69,5],1.31,ivory,10)
+   tube([x,12.69,5],[x,12.89,5],1.17,0x253e45,10)
+  }
   tier(18,.45,5.35,-9,1,side>0?0xd89337:paint)
   for(let j=-4;j<=4;j+=2)tube([j,2.6,18],[j,5.7,18],.12,ivory)
   tube([-4,5.7,18],[4,5.7,18],.16,ivory)
   deckChair(yard,-2.6,2.6,13,paint)
   tube([3,2.6,14],[3,6,14],.28,iron)
   tube([3,6,14],[3,6.3,14],1.68,teak)
+  tube([3,6.31,14],[3,7.34,14],.44,0x318674)
+  for(let j=0;j<4;j++)tube([3,7.25,14],[3+.64*cos(3*j),8.24+.24*sin(j),14+.33*sin(j)],.27,0x648340,4)
  }
  const f=home?8.23:9.1
  tier(2.6,7.7,1.63,f-.2,f+.15,home?ivory:teak)
@@ -1343,7 +1563,7 @@ function liveaboard(home,site,side){
   tier(5.61,5,.12,f+.26,f+.32,ivory,0,4*s)
   for(let j=-11;j<=4;j+=5)tier(5.77,4.4,.17,j,j+3.92,glass,0,(home?7.12:6.08)*s)
  }
- const m=yard.mesh();lightWindows(m.geometry,m.material)
+ const m=yard.mesh();lightWindows(m.geometry,m.material,true)
  m.name=home?'Floating home':'Houseboat'
  return m
 }
@@ -1539,16 +1759,19 @@ function bearSkin(index){
   normals[v]=normal.x;normals[v+1]=normal.y;normals[v+2]=normal.z
  }
  for(let v=0;v<normals.length;v+=3){
-  if(colors[v+1]>.14||xyz[v+1]<2.5)continue
+  if(xyz[v+1]<2.5)continue
+  const muzzle=colors[v+1]>.14
   normal.fromArray(normals,v);root.fromArray(xyz,v)
   width.set(normal.z,0,-normal.x).normalize().multiplyScalar(.065*k)
-  tip.copy(root).addScaledVector(normal,k*(.19+.11*sin(v*7.4)))
-  tip.y-=k*(.19+.1*cos(v));tip.x-=k*(.11+.13*sin(v))
+  const shoulder=smooth(2,6,(root.x-x0)/k)*(1-smooth(7,11,(root.x-x0)/k))*smooth(9,15,(root.y-3)/k)
+  const length=k*(muzzle?.43:1+.86*shoulder)*(1+.26*cos(root.z*2.3+root.x))
+  tip.copy(root).addScaledVector(normal,length*(.19+.11*sin(v*7.4)))
+  tip.y-=length*(.19+.1*cos(v));tip.x-=length*(.11+.13*sin(v))
   const start=xyz.length/3,id=4*v/3
   for(const dir of [-1,1,0]){
    const site=dir?edge1.copy(root).addScaledVector(width,dir):tip
    xyz.push(site.x,site.y,site.z);normalData.push(normal.x,normal.y,normal.z)
-   colors.push(colors[v]*(dir?.91:1.52),0,0)
+   colors.push(colors[v]*(dir?.91:1.52),colors[v+1],colors[v+2])
    for(let j=0;j<4;j++){weights.push(weights[id+j]);joints.push(joints[id+j])}
   }
   faces.push(start,start+1,start+2)
@@ -1583,6 +1806,7 @@ function dressBear(mesh,restore,updates,paint){
     vec3 fibres=texture2D(grain,hair*vec2(.12,.031)).rgb;
     vec3 fine=texture2D(grain,hair*vec2(.33,.11)).rgb;
     vec3 muzzle=tanFur*(1.-vColor.b*.74);
+    muzzle+=vec3(.18,.126,.077)*smoothstep(.61,.86,fine.r)*(1.-vColor.b);
     diffuseColor.rgb=mix(coat,muzzle,vColor.g)*vColor.r*(.35+.81*fibres.r+.54*fine.b);
    `)
   }

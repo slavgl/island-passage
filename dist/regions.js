@@ -224,13 +224,17 @@ function waterfront([a,b,name,style]){
    garden(yard,s*12,5,-2,4)
    garden(yard,s*35,5,-12,4)
   }
+  logStack(yard,-5.4,5,-2.35)
+  porchCoffee(yard,5.2,5,-1.5)
+  // Rack runs along the central boardwalk.
+  kayakRack(yard,0,5,-14,0xeb9026)
   tender(yard,34,24)
   tube([34,4,37],[31,3,38],.13,trim)
   dockBox(34,24,8,18)
   airDrift(body,-15,30,-19,1.17)
  }
  const buildings=mesh()
- lightWindows(buildings.geometry,buildings.material)
+ lightWindows(buildings.geometry,buildings.material,true)
  body.add(buildings)
  dockHands(scene,residential,fishing?0xe99e29:0x27837b)
  const workers=scene.animate
@@ -877,8 +881,11 @@ function seabird(eagle){
      const xx=x+(u-x)*f,zz=z+(w-z)*f,yy=y+(v-y)*f+.08*sin(f*PI)
      const row=[-1,0,1].map(k=>[s*(xx+dx*k*breadth),yy-abs(k)*.058,zz+dz*k*breadth])
      if(previous)for(let i=0;i<2;i++){
-      yard.triangle(previous[i],previous[i+1],row[i],color)
-      yard.triangle(previous[i+1],row[i+1],row[i],color)
+      const edge=color===white||color===0xeae8de?0xc7c9c2:0x231e20
+      const light=color===white||color===0xeae8de?white:0x514135
+      const middle=f>.9?color:light
+      yard.triangle(previous[i],previous[i+1],row[i],i?middle:edge,i?edge:middle,i?middle:edge)
+      yard.triangle(previous[i+1],row[i+1],row[i],i?edge:middle,i?edge:middle,i?middle:edge)
      }
      previous=row
     }
@@ -901,6 +908,10 @@ function seabird(eagle){
    if(eagle)vane(yard,10.3,.4,-2.1+f*3.2,18.9-4.8*(f-.32)**2,.85-.79*f,
     -2.65+6*f,.79,j%2?0x2b2421:0x342a26)
    else vane(yard,11,1,-1.4+f*2,17.4-f*3,-.24,2.45+.96*f,.67,black)
+  }
+  if(eagle)for(let j=0;j<10;j++){
+   const f=j/9,x=1.4+f*9.43,y=.87+.34*sin(f*4.2)+.054*sin(j*3.5)
+   vane(yard,x,y,-1.1,x+.44+.36*f,y-.22,2.03+.29*cos(j*2.4),.74,j%3?0x594532:0x493827)
   }
   for(let j=0;j<5;j++)vane(tailYard,.15,.12,1.6,j*.62,eagle?.36-.085*j:.12,7-j*j*.061,.58,j%2?white:0xeae8de)
   if(!eagle){
@@ -1038,8 +1049,13 @@ function killerWhale(smaller,pale=false){
    eye*=1.+.09*marking+.035*side*marking;
    eye+=.16*smoothstep(-8.,-5.,z)*smoothstep(1.1,1.9,y);
    bib+=.54*sin(z*.65+.6*marking)*smoothstep(-6.,4.,z);
-   saddle+=.14*side*marking+.08*sin(1.6*z+marking);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.216,.24),1.-smoothstep(.68,1.,saddle));
+   // A saddle may be open or closed. One side can have a much deeper incursion.
+   float notch=abs(z-3.57-.42*(3.8-y)-.48*side*marking);
+   float opening=smoothstep(-.22,.67,marking+.29*side);
+   saddle+=opening*(1.-smoothstep(.12,.86,notch))*smoothstep(2.35,3.9,y);
+   saddle+=.14*side*marking+.08*sin(1.6*z+marking)+.044*sin(7.7*z+3.*y);
+   eye+=.12*side*sin(2.4*z+marking*7.)*smoothstep(-8.,-5.,z);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.18,.216,.24)*(.95+.22*marking),1.-smoothstep(.68,1.,saddle));
    float pale=max(1.-smoothstep(.93,1.,eye),smoothstep(-.09,.05,bib));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.96,.89),pale);
   `).replace('#include <opaque_fragment>',`
@@ -1075,7 +1091,7 @@ function killerWhale(smaller,pale=false){
  for(const f of levels){
   const y=3+10*height*f
   const front=-3.35+3.9*f+f*f*(smaller?2.23:.92)
-  const aft=3.4-2.47*Math.sqrt(f)+f*f*(smaller?1.85:.54)-(f===notch?.28:0)
+  const aft=3.4-2.47*Math.sqrt(f)+f*f*(smaller?1.85:.54)-(f===notch?.08+.48*abs(variation):0)
   const next=Array.from({length:14},(_,i)=>{
    const a=i*PI/7
    return [(.81*(1-f)**.68+.025)*cos(a)+.54*variation*f*f,y,(front+aft)/2+max(.025,(aft-front)/2)*sin(a)]
@@ -1144,6 +1160,7 @@ function marineMammal(kind){
  [[-16,0,0,0],[-15.6,.03,1.9,1.01],[-14,-.24,3.25,2.12],[-11,-.31,3.94,3.42],
  [-7,-.14,4.28,4.08],[-3,-.2,4.27,4.27],[1,-.18,3.81,3.98],[5,.21,3.07,3.34],
  [7,.34,2.62,3.04],[10,.1,1.77,2.42],[14,.06,1,1.5],[16,.09,.87,.56],[17,.08,0,0]]
+ if(!small)m.userData.rostrum=body
  loft(body,32,([z,y,w,h],c,s)=>{
   const belly=smooth(.31,.74,-s)*smooth(0,10,12-z)
   const flank=small?.48*smooth(-.6,.1,s)*(1-smooth(.14,.41,s+.23*cos(z*.35))):0
@@ -1200,6 +1217,10 @@ function marineMammal(kind){
      float x=abs(hidePos.x);
      float band=abs(hidePos.z-16.+.31*sin(x*2.+flukeSeed*21.)-.021*x*x);
      float white=1.-smoothstep(.78,1.56,band+.1*x+.62*(mottling-flukeSeed));
+     float edge=sin(hidePos.x*3.26+flukeSeed*17.)*.23+.32*sin(hidePos.x*1.47+flukeSeed*9.);
+     float island=length(vec2((x-3.9-.9*sign(hidePos.x))*1.6,hidePos.z-16.2+edge));
+     white*=smoothstep(.09,.62+flukeSeed,island);
+     white*=.63+.37*smoothstep(.02,.38,abs(edge)+mottling*.2);
      float lower=1.-smoothstep(.06,.28,hidePos.y);
      diffuseColor.rgb=mix(vec3(.032,.053,.064),vec3(.82,.83,.74),white*(.12+.88*lower));
     }
