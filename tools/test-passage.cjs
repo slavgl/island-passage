@@ -307,6 +307,43 @@ test('Waiting at the terminal does not consume the quiet departure window',()=>{
   assert.deepEqual(events[1],[roll<.35?'pod':'flight',194])
  }
 })
+test('Only a tutorial departure delays photo invitations for the first 15 seconds',()=>{
+ const quiet=vm.runInNewContext(source.slice(source.indexOf('function quietDeparture('),source.indexOf('function showLookout('))+';quietDeparture')
+ assert.equal(quiet(true,true,14.99),true)
+ assert.equal(quiet(true,true,15),false)
+ assert.equal(quiet(false,true,3),false)
+ assert.equal(quiet(true,false,3),false)
+ const {context:c,events,at}=crossingSchedule(0)
+ c.plan.departure=1;c.plan.tutorial=true;c.logbook.started=true;c.speed=14
+ at(120);at(134.5)
+ assert.deepEqual(events,[])
+ at(135)
+ assert.deepEqual(events,[['pod',135]])
+})
+
+test('Guided pauses accept only the highlighted control and its keyboard equivalent',()=>{
+ const target={contains:el=>el==='control'||el==='horn',getBoundingClientRect:()=>({left:10,top:10,width:20,height:20})}
+ const ctx={key:e=>e.key,lever:target,$:()=>({contains:el=>el==='horn'}),abs:Math.abs}
+ vm.runInNewContext(source.slice(source.indexOf('function lessonInput('),source.indexOf('function guardLesson(')),ctx)
+ const gesture=(name,type,key)=>ctx.lessonInput({name,target},{target,type,key})
+ assert.equal(gesture('orbit','pointerdown'),true)
+ assert.equal(gesture('orbit','wheel'),false)
+ assert.equal(gesture('orbit','keydown','ArrowLeft'),true)
+ assert.equal(gesture('zoom','keydown','ArrowLeft'),false)
+ assert.equal(gesture('zoom','wheel'),true)
+ assert.equal(gesture('zoom','keydown','+'),true)
+ assert.equal(gesture('zoom','click'),false)
+ for(const [name,code] of Object.entries({power:'ArrowUp',slow:'ArrowDown',stop:'Space',steer:'ArrowLeft',photo:'Enter',landscape:'KeyB',selfie:'KeyB'})){
+  const allowed=e=>ctx.lessonInput({name,target},e)
+  assert.equal(allowed({type:'keydown',code,key:code}),true)
+  for(const key of ['m','h','p','c','Escape'])assert.equal(allowed({type:'keydown',key,code:key}),false)
+  for(const el of ['sea','horn','settings','chart'])assert.equal(allowed({type:'click',target:el}),false)
+  assert.equal(allowed({type:'wheel',target:'control'}),false)
+  assert.equal(allowed({type:'pointerdown',target:'control',clientX:20,clientY:20}),true)
+ }
+ assert.equal(ctx.lessonInput({name:'stop',target},{type:'pointerdown',target:'control',clientX:20,clientY:90}),false)
+})
+
 test('First three departures reserve two safe wildlife passes, even in free roam',()=>{
  for(const [i,pair] of [['orca','whale'],['whale','dolphin'],['dolphin','orca']].entries()){
   const {context:c,at}=crossingSchedule(.5)

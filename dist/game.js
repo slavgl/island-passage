@@ -1891,6 +1891,7 @@ const washGLSL=`
 `
 const washUniforms={washPath:{value:washPath},washCount}
 function seaLevel(px,pz,clock=t){
+ clock+=ambientOffset
  let h=0
  for(const [kx,kz,w,a] of swells)h+=a*sin(px*kx+pz*kz-clock*w)
  return h*swellGain()*(.24+.76*seaExposure(px,pz))+crossingWave(px,pz)
@@ -3947,7 +3948,7 @@ function updateWake(dx,dz){
  }
  wakeGeometry.setDrawRange(0,(i/wakeCols-1)*(wakeCols-1)*6)
  vertices.needsUpdate=profile.needsUpdate=true
- foam.material.uniforms.clock.value=t
+ foam.material.uniforms.clock.value=t+ambientOffset
 }
 let x,z,yaw,speed,power,turn,mode=0,t=0,ambientOffset=0,pause=false,keys={},notice=0,brake=false
 let sailing=sailings[0],route=sailing.points,goal=route.length-1,arrival=course(route[goal-1],route[goal])
@@ -10284,8 +10285,8 @@ function clearTagTop(bounds,x,y,half,pad){
  }
  return top
 }
-function smallPhotoTags(bounds){
- const allowed=controlsLive()&&logbook.started&&intro<=.01&&t>=incidentUntil&&!highlight?.danger&&(!mission||leg!==goal)
+function smallPhotoTags(bounds,quiet){
+ const allowed=!quiet&&controlsLive()&&logbook.started&&intro<=.01&&t>=incidentUntil&&!highlight?.danger&&(!mission||leg!==goal)
  // Limit terrain ray checks on mobile. Reproject every frame and verify
  // visibility again on tap through the normal photo selection path.
  if(!allowed){pinItems=[];pinRefresh=0}
@@ -10323,12 +10324,16 @@ function smallPhotoTags(bounds){
   pin.hidden=true;pin.subject=null;photoPins.delete(key);freePins.push(pin)
  }
 }
+function quietDeparture(tutorial,tips,elapsed){
+ return tutorial&&tips&&elapsed<15
+}
 function showLookout(){
+ const quiet=quietDeparture(plan?.tutorial,controlTips,logbook.elapsed)
  const cues=[],occupied=[]
  const now=performance.now()
  if(!failed&&!secured&&intro<=.01&&t>=incidentUntil&&$('panel').hidden){
   if(highlight?.danger)cues.push(highlight)
-  else{
+  else if(!quiet){
    if(timber?.body.visible){
     const p=timber.body.position,d=hullToPoint(p.x-x,p.z-z,yaw)
     if(d<1100)cues.push({ship:timber,d})
@@ -10443,7 +10448,7 @@ function showLookout(){
   if(lookouts.some(tag=>photoGroup(tag.subject)===photoGroup(cue.ship)))continue
   placeLookout(cue,occupied,bounds)
  }
- smallPhotoTags(bounds)
+ smallPhotoTags(bounds,quiet)
  const selected=discoveryMarkers(photoPins.values(),innerWidth)
  for(const pin of photoPins.values()){
   const target=selected.get(pin)||null
@@ -10580,7 +10585,7 @@ function beginEncounters(p){
  const sequence=[['orca','whale'],['whale','dolphin'],['dolphin','orca']][plan.departure-1]
  p.featured=sequence?.slice(plan.featuredDone||0)
  if(p.featured?.length){
-  p.due=lead+4+Math.random()*4
+  p.due=lead+(plan.tutorial?5:4)+Math.random()*4
   p.flightAfter=p.due+30
   p.patrolAfter=t+120
   p.challengeAfter=t+difficulty.crossing
@@ -10882,8 +10887,11 @@ function stop(){
 const viewport=$('sea'),fingers=new Map()
 let orbit=0,elevation=0,zoom=1,angleView=0,pitchView=0,zoomView=1,dragged=false,pinchSpan=0
 let departureView=null
+function viewLesson(name){
+ return name==='orbit'||name==='zoom'
+}
 function canOrbit(){
- return R&&!opening&&controlsLive()&&(mode===0||mode===2)&&(intro===1||intro<.1)&&
+ return R&&(!coaching||viewLesson(coaching.name))&&!opening&&controlsLive()&&(mode===0||mode===2)&&(intro===1||intro<.1)&&
   !(mode===0&&leg===goal&&berthFrame(x,z).distance<515)
 }
 function customView(){return abs(orbit)>.0001||abs(elevation)>.0001||abs(zoom-1)>.0001}
@@ -10892,7 +10900,10 @@ function centreView(immediate=false){
  if(immediate){angleView=pitchView=0;zoomView=1;departureView=null}
 }
 function zoomBy(factor){
+ const before=zoom
  zoom=max(.62,min(2.4,zoom*factor))
+ if(coaching?.name==='zoom'&&zoom!==before)coaching.settle=performance.now()+450
+ if(abs(Math.log(zoom))>.055)completeLesson('zoom')
 }
 function spanBetween(){
  const [a,b]=fingers.values()
@@ -10913,15 +10924,18 @@ viewport.onpointermove=e=>{
  dragged=true
  finger.x=e.clientX;finger.y=e.clientY
  if(fingers.size===2){
+  if(coaching?.name==='orbit')return
   let span=spanBetween()
   zoomBy(span/pinchSpan);pinchSpan=span
  }else{
+  if(coaching?.name==='zoom')return
   // A thumb rarely follows an exact axis. Ignore drift on nearly
   // straight swipes but allow diagonal drags to move both axes.
   if(abs(dy)<abs(dx)*.24)dy=0
   else if(abs(dx)<abs(dy)*.24)dx=0
   orbit=angleDiff(orbit+dx*PI/min(820,innerWidth*.8))
   elevation=min(61*rad,max(-29*rad,elevation+dy*1.65/min(650,innerHeight*.72)))
+  if(Math.hypot(orbit,elevation)>.09)completeLesson('orbit')
  }
 }
 viewport.onpointerup=viewport.onpointercancel=viewport.onlostpointercapture=e=>fingers.delete(e.pointerId)
@@ -10981,7 +10995,9 @@ function restart(approach=false,rewinding=false){
    if(departuresMade>0)completeLesson('returning')
    completeLesson('guidedControls')
   }
-  beginPassage();arrangeTraffic()
+  beginPassage()
+  plan.tutorial=departuresMade===0&&teaching()
+  arrangeTraffic()
  }
  exhaust?.reset()
  seed=1+Math.floor(Math.random()*2147483646)
@@ -11492,8 +11508,65 @@ const wheelTravel=150
 let hubStart=0
 const touchTips=matchMedia('(pointer:coarse)')
 function teaching(){return controlTips&&!lessons.has('returning')}
+// A spotlight is an input boundary as well as a visual cue. The neutral
+// label lives on a pointer-transparent rail, so hit-test it on the lever.
+function lessonInput(step,event){
+ const {name,target}=step
+ if(name==='orbit'||name==='zoom'){
+  if(event.type==='keydown')return name==='orbit'?['ArrowLeft','ArrowRight'].includes(event.key):['+','=','-','_'].includes(event.key)
+  return event.target===target&&(event.type==='pointerdown'||name==='zoom'&&event.type==='wheel')
+ }
+ if(event.type==='keydown'){
+  const code=key(event)
+  if(name==='steer')return code==='ArrowLeft'||code==='ArrowRight'
+  if(name==='power')return code==='ArrowUp'
+  if(name==='slow')return code==='ArrowDown'
+  if(name==='stop')return event.code==='Space'
+  return event.code==='Enter'||event.code==='Space'||(name!=='photo'&&event.code==='KeyB')
+ }
+ if(event.type==='wheel'||event.type==='contextmenu')return false
+ if(name==='stop'){
+  if(!lever.contains(event.target))return false
+  const box=target.getBoundingClientRect()
+  return abs(event.clientX-box.left-box.width/2)<=22&&abs(event.clientY-box.top-box.height/2)<=22
+ }
+ return target.contains(event.target)&&!$('horn').contains(event.target)
+}
+function guardLesson(event){
+ if(!coaching)return
+ const allowed=lessonInput(coaching,event)
+ if(allowed&&event.type==='keydown'){
+  if(viewLesson(coaching.name)){
+   if(coaching.name==='orbit'){
+    orbit=angleDiff(orbit+(event.key==='ArrowLeft'?-.36:.36))
+    completeLesson('orbit')
+   }else zoomBy(['-','_'].includes(event.key) ? .8 : 1.25)
+   event.preventDefault()
+   event.stopImmediatePropagation()
+   return
+  }
+  if(!['photo','selfie','landscape','stop'].includes(coaching.name)){
+   event.preventDefault()
+   return
+  }
+  if(!event.repeat){
+   if(coaching.name==='stop')stop()
+   else coaching.target.click()
+  }
+ }else if(allowed&&coaching.name==='stop'){
+  if(event.type==='pointerdown'||event.type==='click')stop()
+ }else if(allowed)return
+ event.preventDefault()
+ event.stopImmediatePropagation()
+}
+for(const type of ['pointerdown','click','dblclick','contextmenu','wheel','keydown'])
+ addEventListener(type,guardLesson,{capture:true,passive:false})
 function showCoach(name,target,title,text){
  clearSoftTip()
+ // Drop an in-progress pinch, wheel drag or held key without changing power.
+ releaseControls()
+ dragged=false
+ orbit=angleView;elevation=pitchView;zoom=zoomView
  coaching={name,target,initial:throttle}
  coach.dataset.step=name
  $('coachTitle').textContent=title
@@ -11502,6 +11575,12 @@ function showCoach(name,target,title,text){
 }
 function positionCoach(){
  const {target,name}=coaching
+ if(viewLesson(name)){
+  const note=$('coachNote')
+  note.style.left='50%'
+  note.style.top=max(note.offsetHeight/2+12,innerHeight*.26)+'px'
+  return true
+ }
  const r=target.getBoundingClientRect(),ring=$('coachRing')
  if(!r.width||!r.height){hideCoach();return false}
  const pad=name==='stop'?10:5
@@ -11519,14 +11598,22 @@ function updateControlHints(){
  voyageShelf.showUnlocks()
  if(throttle)completeLesson('power')
  if(abs(steering)>.04)completeLesson('steer')
- if(customView())completeLesson('look')
  if(mission&&leg>1)completeLesson('buoys')
  const neutral=lever.classList.contains('ready')
  if(neutral&&!throttle)completeLesson('stop')
  if(coaching){
   const {name,initial,target}=coaching
   if((name==='slow'&&throttle<initial-.025)||(name==='stop'&&!throttle))completeLesson(name)
-  if(lessons.has(name)||target.hidden||target.disabled||!target.isConnected)hideCoach()
+  // Let fingers lift and the last wheel movement settle before changing steps.
+  if(viewLesson(name)&&lessons.has(name)){
+   if(!fingers.size&&performance.now()>=(coaching.settle||0)){
+    hideCoach()
+    if(lessons.has('orbit')&&lessons.has('zoom')){
+     centreView()
+     logbook.cameraTipAfter=max(logbook.cameraTipAfter||0,logbook.elapsed+10)
+    }
+   }
+  }else if(lessons.has(name)||target.hidden||target.disabled||!target.isConnected)hideCoach()
  }
  if(!teaching()||!controlsLive()||scopeArmed||rescuing()||highlight?.danger||
    !$('impactWarning').hidden||!$('discoveryPopup').hidden||incident?.signal){
@@ -11555,14 +11642,19 @@ function updateControlHints(){
  }
  // Introduce the free camera in a quiet stretch, outside the wildlife lesson.
  // If the player closes before flipping, offer the other view later.
- if(!coaching&&R&&!intro&&elapsed>=38&&elapsed>=(logbook.cameraTipAfter||0)&&
+ if(!coaching&&R&&!intro&&elapsed>=28&&!fingers.size&&
     !pod.length&&!incident&&!flight.body.visible&&!softTip&&canOrbit()&&
     $('msg').hidden&&$('handling').hidden&&$('dockTip').hidden&&
     (!mission||berthFrame(x,z).distance>1250)){
   const action=touch?'Tap':'Click'
-  if(!lessons.has('landscape')&&logbook.lastCameraTip!=='landscape'){
+  const cameraDue=elapsed>=38&&elapsed>=(logbook.cameraTipAfter||0)
+  if(!lessons.has('orbit')){
+   showCoach('orbit',viewport,'Look around',touch?'Drag one finger across the water to orbit your ferry.':'Drag across the water or use the left and right arrows to orbit your ferry.')
+  }else if(!lessons.has('zoom')){
+   showCoach('zoom',viewport,'Take a closer look',touch?'Spread two fingers apart or pinch together to zoom.':'Scroll over the water or press + or - to zoom.')
+  }else if(cameraDue&&!lessons.has('landscape')&&logbook.lastCameraTip!=='landscape'){
    showCoach('landscape',$('binoculars'),'Frame your own view',action+' the camera, then choose any part of the scenery.')
-  }else if(!lessons.has('selfie')&&logbook.lastCameraTip!=='selfie'){
+  }else if(cameraDue&&!lessons.has('selfie')&&logbook.lastCameraTip!=='selfie'){
    showCoach('selfie',$('binoculars'),'Your ferry in the frame',action+' the camera, then choose your ferry for a selfie.')
   }
  }
@@ -11592,8 +11684,6 @@ function updateControlHints(){
  }
  if(mission&&leg===1&&elapsed>=4&&!pointer.hidden&&suggest('buoys','Follow the numbered buoys to your destination.')){
   pointer.classList.add('teachBuoy')
- }else if(R&&elapsed>=28&&!pod.length&&canOrbit()){
-  suggest('look',touch?'Drag to look around. Pinch to zoom.':'Drag to look around. Scroll to zoom.')
  }
  return false
 }
@@ -11689,7 +11779,10 @@ function setThrottle(value){
 }
 function moveLever(e){
  let box=throttleRail.getBoundingClientRect(),offset=.6-(e.clientY-box.top)/box.height
- setThrottle(abs(offset)<.09?0:offset>0?offset/.6:offset*.45/.4)
+ let value=abs(offset)<.09?0:offset>0?offset/.6:offset*.45/.4
+ if(coaching?.name==='power')value=max(0,value)
+ if(coaching?.name==='slow')value=max(0,min(coaching.initial,value))
+ setThrottle(value)
 }
 lever.onpointerdown=e=>{
  if(!controlsLive()||leverId!==null)return
@@ -12361,6 +12454,30 @@ function tightPass(x,z,yaw){
  const bank=side=>dry(x+130*side*a,z+130*side*b)||dry(x+245*side*a,z+245*side*b)
  return bank(-1)&&bank(1)
 }
+// Keep every route position, encounter lifetime and collision forecast fixed.
+// Only the surface, hull attitude, passengers and local poses use wall time.
+function animateLesson(dt){
+ changeWeather(dt)
+ const clock=t+ambientOffset
+ boat.position.set(x,0,z)
+ rideSea(boat,yaw,79,23,t,reduceMotion.matches ? .28 : 1)
+ boat.rotation.z+=heel
+ reactOnDeck(dt)
+ water.material.uniforms.t.value=t
+ for(const ship of traffic)if(ship.body.visible){
+  floatCraft(ship,t)
+  ship.body.userData.stroke?.(clock)
+ }
+ for(const [i,b] of birds.entries())if(b.body.visible){
+  const stroke=b.eagle?eagleStroke(clock+i,.32,b.wrist):.09+.32*sin(clock*9+i)
+  b.wings.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*stroke)
+ }
+ for(const entry of pod)if(entry.body.visible&&!entry.dove){
+  const age=t-entry.start
+  const phase=entry.kind==='dolphin'?age*2*PI/2.25-PI:age*PI/14*(entry.kind==='whale'?4:5)
+  swimStroke(entry,phase+.42*sin(clock*2+entry.orbit),age,entry.breach)
+ }
+}
 function frame(now){
  requestAnimationFrame(frame)
  if(graphicsLost||document.hidden)return
@@ -12396,13 +12513,15 @@ function frame(now){
   return
  }
  if(!intro&&!coaching)adaptResolution(dt*1000)
- t+=dt
- if(R)changeWeather(dt)
  if(!coaching&&notice>0&&(notice-=dt)<=0)$('msg').hidden=true
  let adjustment=(keys.ArrowUp||0)-(keys.ArrowDown||0)
  if(!keys.ArrowUp&&!keys.ArrowDown)brakeHeld=false
  if(adjustment&&!brakeHeld&&!secured&&leverId===null)setThrottle(throttle+adjustment*dt*.58)
- if(logbook.waitingForPower){if(R)renderScene(dt);return}
+ if(logbook.waitingForPower){
+  t+=dt
+  if(R){changeWeather(dt);renderScene(dt)}
+  return
+ }
  // Let the released wheel unwind at a fixed rate. Both the rim and
  // rudder follow the same input, including when the player grabs it again.
  if(wheelId===null){
@@ -12413,20 +12532,14 @@ function frame(now){
  let steer=steering
  drawWheel(steer)
  if(updateControlHints()){
-  // Animate the environment without advancing traffic, encounters or deadlines.
-  t-=dt;ambientOffset+=dt
-  if(intro===1){
-   boat.position.set(x,0,z)
-   rideSea(boat,yaw,79,23,t,reduceMotion.matches ? .28 : 1)
-   guidance(0)
-  }
-  if(R){
-   reactOnDeck(dt)
-   water.material.uniforms.t.value=t
-  }
+  ambientOffset+=dt
+  if(intro===1)guidance(0)
+  if(R)animateLesson(dt)
   renderScene(dt)
   return
  }
+ t+=dt
+ if(R)changeWeather(dt)
  // Gentle corrections around centre, with full authority at the end stops.
  steer*=.68+.32*steer*steer
  let gas=throttle
@@ -14560,7 +14673,7 @@ function floatForRender(object,absolute=false){
  const fade=1-smooth(520,1350,Math.hypot(p.x-c.x,p.z-c.y))
  floatingPos.push(p);floatingY.push(p.y)
  if(absolute)p.y*=fade
- else p.y+=fade*seaLevel(p.x,p.z,seaUniforms.seaTime.value)
+ else p.y+=fade*seaLevel(p.x,p.z,water.material.uniforms.t.value)
 }
 function placeFloaters(){
  for(const entry of pod)floatForRender(entry.body)
@@ -14568,7 +14681,7 @@ function placeFloaters(){
  for(const scene of coastScenes)if(scene.paws||scene.swimmingPair||scene.discovery)floatForRender(scene.body)
  for(const ship of traffic){
   if(!ship.body.visible)continue
-  if(photoOrbit)floatCraft(ship,seaUniforms.seaTime.value)
+  if(photoOrbit)floatCraft(ship,water.material.uniforms.t.value)
   const {position:p,rotation:r}=ship.body,centre=seaUniforms.seaCentre.value
   const fade=1-smooth(520,1350,Math.hypot(p.x-centre.x,p.z-centre.y))
   if(fade<1){
@@ -14592,13 +14705,13 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  if(graphicsLost)return
  if(!R){overhead();if(harbourLoading)revealHarbour();return}
  let dx=sin(yaw),dz=-cos(yaw)
- const clock=t+(photoOrbit?.motion||0)+(flareCamera?.time||0)
+ const clock=t+ambientOffset+(photoOrbit?.motion||0)+(flareCamera?.time||0)
  function animateCrew(body,crew){
   if(!crew?.visible)return
   const distance=body.position.distanceToSquared(boat.position)
   if(distance>1600**2&&!photoOrbit&&!flareCamera?.active)return
   const bearing=body===trouble.body?Math.atan2(body.position.x-boat.position.x,body.position.z-boat.position.z)-body.rotation.y:0
-  crew.userData.pose(clock,body.rotation.z,body.rotation.x,distance<780**2?clock-hornAt:10,bearing)
+  crew.userData.pose(clock,body.rotation.z,body.rotation.x,distance<780**2?clock-ambientOffset-hornAt:10,bearing)
  }
  if(trouble.body.visible)animateCrew(trouble.body,trouble.body.getObjectByName('Crew'))
  for(const ship of traffic)if(ship.body.visible){
@@ -14744,7 +14857,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   }
   dockStaff.position.set(berth.position.x,0,berth.position.z);dockStaff.rotation.y=-arrival
   dockStaff.visible=berthFrame(x,z).distance<700
-  if(dockStaff.visible)dockStaff.userData.pose(t,0,0,secured?(arrivalView?.elapsed??5):10)
+  if(dockStaff.visible)dockStaff.userData.pose(clock,0,0,secured?(arrivalView?.elapsed??5):10)
  }else if(dockStaff)dockStaff.visible=false
  if(!opening&&!shooting&&!photoOrbit&&!binoculars&&(mode===0||mode===2)){
   const range=C.position.distanceTo(cameraPivot.set(x,42,z))
@@ -14777,7 +14890,8 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  water.position.set(centre.x,0,centre.y)
  markBows(centre)
  water.material.uniforms.lensPower.value=photoOrbit?smooth(0,1,photoOrbit.seaBlend||0)*(.44+.56*smooth(.6,2.2,photoOrbit.zoom)):0
- seaUniforms.seaTime.value=water.material.uniforms.t.value
+ seaUniforms.seaTime.value=water.material.uniforms.t.value+ambientOffset
+ if(coaching)foam.material.uniforms.clock.value=t+ambientOffset
  seaUniforms.harbourLight.value=opening&&!shooting?1:0
  updatePorches()
  seaUniforms.seaGain.value=swellGain()
@@ -14817,7 +14931,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  for(const ferry of mooredFerries){
   const berth=ferry.parent
   const spec=ferry.userData.ferry
-  rideSea(ferry,-berth.rotation.y,spec.length*.7,spec.width*.74,seaUniforms.seaTime.value,.58,0,berth.position)
+  rideSea(ferry,-berth.rotation.y,spec.length*.7,spec.width*.74,water.material.uniforms.t.value,.58,0,berth.position)
   ferry.rotation.y=0
  }
  placeFloaters()
@@ -14840,7 +14954,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   entry.visible=o.visible
   if(!o.visible)continue
   const {x:u,z:v}=o.position
-  const level=seaLevel(u,v,seaUniforms.seaTime.value)*(1-smooth(520,1350,Math.hypot(u-centre.x,v-centre.y)))
+  const level=seaLevel(u,v,water.material.uniforms.t.value)*(1-smooth(520,1350,Math.hypot(u-centre.x,v-centre.y)))
   if(o.userData.mirrorLine&&o.position.y>level-14)o.userData.mirrorLine.value=level
   else o.visible=false
  }
