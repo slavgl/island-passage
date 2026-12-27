@@ -945,7 +945,7 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
 #freePort[aria-pressed=true]{color:#072b37;background:#ffda91}
 #freePort:disabled{opacity:.5}
 #startJourney:disabled{opacity:.48;cursor:default}
-@media(min-width:610px) and (max-height:800px){
+@media(min-width:610px) and (max-height:800px), (min-width:540px) and (orientation:landscape) and (max-height:540px){
  #departures[open]{display:grid;width:min(95vw,850px);grid-template-columns:1fr 1fr;gap:6px 18px;align-items:center;padding:16px}
  #departures #portMap{grid-area:1/1/7/2;max-width:calc(94dvh - 35px);justify-self:center}
  #departures :is(h2,#portPair,#portActions,.bottomline,.scenes,#startJourney){grid-column:2;margin:0}
@@ -1029,6 +1029,68 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 @keyframes guideSlide{50%{transform:translateY(-14px)}}
 @keyframes guideIn{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
 @media(prefers-reduced-motion:reduce){#coach *,#coachRing:after,#scope.teachFlip #scopeFlip,#scope.teachCapture #scopeShot,#finder.teachShot #shutter,.teachBuoy{animation:none!important}}
+#success .reportCover{display:contents}
+/* Short landscape screens. Keep the camera centred between thumb controls. */
+@media (orientation:landscape) and (min-width:540px) and (max-height:540px){
+ :root{--edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));--gate:min(calc(100vw - 184px - 2 * var(--edge)),calc(150dvh - 96px))}
+ main.harbour{--home:max(224px,34vw);background:linear-gradient(90deg,#03202feb,transparent 66%)}
+ main.harbour header,#welcomeActions,#byline{left:calc(var(--edge) + var(--home)/2);width:var(--home);transform:translateX(-50%)}
+ main.harbour header{top:4dvh;flex-direction:row;gap:7px;justify-content:center;padding:0}
+ main.harbour header svg{width:min(13dvh,54px)}
+ main.harbour h1{font-size:clamp(19px,3.1vw,30px)}
+ main.harbour header small{font-size:9px;letter-spacing:1.6px;margin-top:3px}
+ #welcomeActions{display:grid;grid-template-columns:1fr;gap:1.6dvh;bottom:auto;top:54%;transform:translate(-50%,-50%)}
+ #welcomeActions button,#welcomeActions #welcomeLink{width:100%;margin:0;padding:0;min-height:0;height:clamp(38px,11.6dvh,54px);font-size:clamp(16px,4.8dvh,21px)}
+ #welcomeActions #welcomeLink{height:34px;font-size:14px}
+ #byline{bottom:max(2dvh,env(safe-area-inset-bottom));font-size:11px}
+ #departures[open]{width:min(850px,100vw - 2 * var(--edge));min-width:0;padding:10px 14px;gap:4px 12px;grid-template-columns:minmax(0,1fr) minmax(260px,1fr)}
+ #departures #portMap{max-width:calc(94dvh - 26px)}
+ #departures h2{font-size:clamp(19px,6dvh,26px)}
+ #departures #portPair,#departures .bottomline{margin:0}
+ #departures .scenes button{height:clamp(48px,17dvh,86px);min-height:0;font-size:12px;justify-content:center}
+ #departures #startJourney{padding:6px;font-size:17px;min-height:40px}
+ aside{display:flex;flex-direction:row-reverse;align-items:flex-start;right:var(--edge);top:9px;--map-size:clamp(74px,23dvh,114px)}
+ aside .tools{width:134px}
+ footer{left:var(--edge);right:var(--edge);bottom:max(10px,env(safe-area-inset-bottom))}
+ main:not(.harbour) header,#voyage{left:var(--edge)}
+ #finder{--crop:var(--gate)}
+ #scopeFrame{width:var(--gate)}
+ #finderControls,#scopeBar,#finderControls #lensTools,#scopeLenses{display:contents}
+ #finderControls button,#scopeBar button{position:absolute;top:50%;right:calc((100vw - var(--gate))/4);translate:50% -50%}
+ #scopeBar #scopeShot{width:64px;height:64px}
+ #finderControls #cancelShot,#scopeBar #scopeExit{left:calc((100vw - var(--gate))/4);right:auto;translate:-50% -50%}
+ #finderControls #lensZoom,#scopeBar #scopeZoom{top:calc(50% - 74px);width:48px}
+ #finderControls #depthMode,#scopeBar #scopeFlip{top:calc(50% + 74px);width:48px}
+ #finder:has(#targetClue:not([hidden])){--crop:min(var(--gate),calc(150dvh - 151px))}
+ #finder #targetClue{position:static;margin:1px 0 0}
+ #finderHelp,#scopeBar span{display:block;position:absolute;top:calc(50% + var(--gate)/3 + 6px);left:0;width:100%;text-align:center;font-size:12px;pointer-events:none}
+ #print[open]{display:grid;grid-template-columns:minmax(0,1fr) max(185px,32%);grid-template-rows:auto 1fr auto auto auto;gap:5px 14px;width:min(100vw - 2 * var(--edge),150dvh + 196px);padding:15px}
+ #print .photoFrame{grid-area:1/1/6/2;width:min(100%,calc((92dvh - 48px) * var(--photo-ratio,1.5) + 14px));margin:0;place-self:center}
+ #print #exposure{width:100%;height:auto}
+ #print .topline,#print .bottomline,#print #caption,#print #printName{margin:0;min-width:0}
+ #print #printName{align-self:end;font-size:20px;white-space:normal}
+ #print #caption{white-space:normal;font-size:14px}
+ #print[open].newCapture .bottomline,#print[open]:not(.newCapture) .bottomline{display:grid;grid-template-columns:1fr;gap:6px;padding-top:8px}
+ #print .bottomline button{width:100%;min-height:40px;margin:0}
+ #success:not([hidden]){display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:6px 16px;width:min(840px,100vw - 2 * var(--edge));padding:14px}
+ #success .reportCover{display:grid;grid-area:1/1/6/2;align-content:center;gap:6px}
+ #success .ticket,#success h2,#success p,#success #watchReel{grid-column:1;margin:0}
+ #success .ticket{padding-bottom:5px}
+ #success h2{font-size:20px}
+ #success #watchReel{height:min(42dvh,20vw);padding:8px}
+ #success #watchReel span{font-size:16px}
+ #success :is(#scores,#notes,#collectionAward,#makeCard,.reportActions){grid-column:2;margin:0;align-self:center}
+ #success #collectionAward{padding:5px}
+ #success #scores>div{padding:5px 0}
+ #success .reportActions{padding-top:5px}
+ #success #viewLog,#success #again,#success #makeCard{min-height:40px;padding:6px}
+ #loss:not([hidden]){display:grid;width:min(850px,100vw - 2 * var(--edge));grid-template-columns:49% 51%}
+ #incidentFrame{height:100%;object-fit:cover;position:absolute}
+ #loss article{padding:14px}
+ #loss h2{font-size:23px;margin:6px 0}
+ #loss p{margin-bottom:8px}
+ .lossActions{padding-top:8px;gap:6px}
+}
 </style>
 <div id=loadingHarbour role=status>
 <svg viewBox="0 0 440 228" aria-hidden="true" fill="none">
@@ -1206,7 +1268,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 </section>
 <div hidden id=handling role=status></div>
 <button hidden id=landfall aria-label="Skip arrival and open Captain’s Report"><span><small>WELCOME TO</small><strong></strong><em></em><b></b></span></button>
-<section hidden id=success tabindex=-1 aria-label="Captain’s Report"><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><button id=watchReel hidden aria-haspopup="dialog"><img id=reelCover alt="" hidden><span><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5" fill="#082e3ba8" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="M14 10.5 26 18 14 25.5Z"/></svg>Voyage Highlights</span><small>0:35</small></button><button id=collectionAward hidden aria-haspopup=dialog></button><div id=scores></div><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
+<section hidden id=success tabindex=-1 aria-label="Captain’s Report"><div class="reportCover"><div class="ticket"><small>ISLAND PASSAGE<br>CAPTAIN’S REPORT</small><strong id=stamp></strong></div><h2>Welcome to Fulford!</h2><p></p><button id=watchReel hidden aria-haspopup="dialog"><img id=reelCover alt="" hidden><span><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.5" fill="#082e3ba8" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="M14 10.5 26 18 14 25.5Z"/></svg>Voyage Highlights</span><small>0:35</small></button></div><button id=collectionAward hidden aria-haspopup=dialog></button><div id=scores></div><span id=notes></span><button id=makeCard aria-haspopup="dialog"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V2m-5 5 5-5 5 5M4 11v10h16V11"/></svg>Share voyage</button><div class="reportActions"><button id=viewLog aria-haspopup="dialog"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="17" height="15" rx="1.5"/><path d="M2 7v12a2 2 0 0 0 2 2h14M5 15l5-5 4 4 3-3 5 5"/><circle cx="16.5" cy="7.3" r="1.5" fill="currentColor" stroke="none"/></svg>Journal</button><button id=again>Play again</button></div></section>
 <section hidden id=panel aria-label="Southern Gulf Islands map">
 <div>Southern Gulf Islands<button id=closemap aria-label="Close map">×</button></div>
 <div class="seaChart"><canvas id=map width=1000 height=1000 aria-label="Voyage chart"></canvas></div></section></main>

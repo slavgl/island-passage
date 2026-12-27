@@ -337,6 +337,26 @@ test('Waiting at the terminal does not consume the quiet departure window',()=>{
   assert.deepEqual(events[1],[roll<.35?'pod':'flight',194])
  }
 })
+test('orbit requires a fresh gesture relative to the view when the hint opens',()=>{
+ const done=[],ctx={viewport:{},canOrbit:()=>true,fingers:new Map(),dragged:false,orbit:2.9,elevation:0,
+  coaching:null,PI:Math.PI,rad:Math.PI/180,abs:Math.abs,min:Math.min,max:Math.max,innerWidth:800,innerHeight:400,
+  angleDiff:a=>Math.atan2(Math.sin(a),Math.cos(a)),completeLesson:name=>done.push(name)}
+ vm.runInNewContext(source.slice(source.indexOf('viewport.onpointerdown=e=>'),source.indexOf('// A label only consumes a tap')),ctx)
+ const drag=dx=>{
+  const event={pointerId:1,button:0,clientX:0,clientY:0,currentTarget:{setPointerCapture(){}}}
+  ctx.viewport.onpointerdown(event)
+  ctx.viewport.onpointermove({...event,clientX:dx})
+  ctx.viewport.onpointerup(event)
+ }
+ drag(45)
+ assert.ok(ctx.orbit>3.1)
+ assert.deepEqual(done,[])
+ ctx.coaching={name:'orbit',az:ctx.orbit,tilt:ctx.elevation}
+ drag(8) // Cross the angular seam without meeting the threshold.
+ assert.deepEqual(done,[])
+ drag(60)
+ assert.deepEqual(done,['orbit'])
+})
 test('Tutorial waits for navigation, orbit and zoom before showing photo markers',()=>{
  const ctx={}
  vm.runInNewContext(source.slice(source.indexOf('function orientationReady('),source.indexOf('function waitingForOrientation(')),ctx)

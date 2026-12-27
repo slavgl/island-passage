@@ -10924,7 +10924,7 @@ viewport.onpointermove=e=>{
   else if(abs(dx)<abs(dy)*.24)dx=0
   orbit=angleDiff(orbit+dx*PI/min(820,innerWidth*.8))
   elevation=min(61*rad,max(-29*rad,elevation+dy*1.65/min(650,innerHeight*.72)))
-  if(Math.hypot(orbit,elevation)>.09)completeLesson('orbit')
+  if(coaching?.name==='orbit'&&Math.hypot(angleDiff(orbit-coaching.az),elevation-coaching.tilt)>.09)completeLesson('orbit')
  }
 }
 viewport.onpointerup=viewport.onpointercancel=viewport.onlostpointercapture=e=>fingers.delete(e.pointerId)
@@ -11540,6 +11540,7 @@ function releaseControls(){
 function controlsLive(){return !binoculars&&!flareCamera?.active&&!graphicsLost&&!shutterBusy&&!menuOpen()&&!pause&&!failed&&!secured&&$('panel').hidden}
 const wheelTravel=150
 let hubStart=0
+const compactLandscape=matchMedia('(orientation:landscape) and (min-width:540px) and (max-height:540px)')
 const touchTips=matchMedia('(pointer:coarse)')
 function startTutorial(){
  // Migrate existing sailors once. A departure alone never completes a new tutorial.
@@ -11617,7 +11618,7 @@ function showCoach(name,target,title,text){
  releaseControls()
  dragged=false
  // Keep easing toward the player's chosen camera pose between lessons.
- coaching={name,target,initial:throttle}
+ coaching={name,target,initial:throttle,az:orbit,tilt:elevation}
  if(name==='photo')target.classList.add('lessonSubject')
  coach.dataset.step=name
  $('coachTitle').textContent=title
@@ -12440,8 +12441,10 @@ function drawScope(capture=false,dt=0){
   return renderScene(dt,capture)
  }
  const {heading,pitch,zoom}=binoculars
- const crop=capture?$('scopeFrame').getBoundingClientRect().height/innerHeight:1
- C.fov=2*Math.atan(Math.tan(26*rad)*crop/zoom)/rad
+ // Preserve the angle inside the frame across rotation, including the saved crop.
+ const gate=$('scopeFrame').getBoundingClientRect().height/innerHeight
+ binoculars.gate??=gate
+ C.fov=2*Math.atan(Math.tan(26*rad)*binoculars.gate/(capture?1:gate)/zoom)/rad
  C.near=1
  C.aspect=capture?1.5:innerWidth/innerHeight
  C.updateProjectionMatrix()
@@ -14924,7 +14927,12 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   let [u,v]=bayPoint(-35,100)
   C.position.set(a,225+portrait*74,b)
   C.lookAt(u,24,v)
-  C.fov=43+portrait*12;C.updateProjectionMatrix()
+  C.fov=43+portrait*12
+  if(compactLandscape.matches){
+   C.rotateOnWorldAxis(C.up,.53)
+   C.fov=37
+  }
+  C.updateProjectionMatrix()
  }
  if(secured&&!shooting){
   berth.visible=false
@@ -15136,7 +15144,14 @@ $('welcomeLink').onclick=()=>$('welcomeGuide').showModal()
 $('newGame').onclick=()=>showMenu(routeScreen)
 // Browsers that block autoplay resume the same context on the first gesture.
 if(opening)unlockSound()
-onresize=()=>{resize();if(tick)renderScene()}
+onresize=()=>{
+ resize()
+ if(!tick)return
+ if(coaching)positionCoach()
+ if(binoculars&&!scopeView.hidden)drawScope()
+ else if(photoOrbit?.ready&&!photoOrbit.reviewing)advancePhotoOrbit(0)
+ else renderScene()
+}
 requestAnimationFrame(frame)
 if(!R)mode=2
 let atlas;function overhead(){
