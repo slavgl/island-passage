@@ -194,15 +194,9 @@ dialog button{background:transparent;border:0;box-shadow:none;border-radius:7px}
 #weatherMenu .topline{margin-bottom:16px}
 body:has(#departures[open]) main>:not(header){visibility:hidden}
 @media(max-height:620px){dialog{padding:10px 14px}dialog h2{font-size:22px;margin:2px 0 6px}#options button{padding:6px;font-size:14px}.bottomline{margin:5px 0}}
-@media(max-height:460px) and (min-width:540px){#departures{width:min(700px,96vw)}#options{display:grid;grid-template-columns:1fr 1fr;column-gap:15px}#options button{padding:4px}#departures .scenes button{display:flex;justify-content:center;align-items:center;gap:5px;padding:5px}#departures .scenes svg{margin:0;width:18px}.bottomline{margin:0}}#difficulty{display:flex;gap:3px;background:#041d2c;border:0;border-radius:9px;padding:4px;margin:0 0 12px;min-width:0}
-#difficulty legend{padding:0;margin-bottom:8px;line-height:1}
-#difficulty label{flex:1;position:relative;color:#c8dfe2;cursor:pointer;font:600 12px system-ui;letter-spacing:0}
-#difficulty input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
-#difficulty span{display:block;padding:9px 0;text-align:center;border:1px solid transparent;border-radius:6px}
-#difficulty input:checked+span{background:#21576a;border-color:#78cfca;color:#fcf7df}
-#difficulty input:focus-visible+span{outline:2px solid #ffda91}
-@media(max-height:610px){#difficulty{margin-bottom:5px}#difficulty span{padding:6px 0}}
-@media(max-height:360px) and (min-width:540px){#departures{padding-block:6px}#departures .topline{position:absolute;top:6px;right:9px}#departures .topline small{display:none}#departures h2{font-size:18px;margin:0 0 4px}#difficulty span{padding:4px 0}}
+@media(max-height:460px) and (min-width:540px){#departures{width:min(700px,96vw)}#options{display:grid;grid-template-columns:1fr 1fr;column-gap:15px}#options button{padding:4px}#departures .scenes button{display:flex;justify-content:center;align-items:center;gap:5px;padding:5px}#departures .scenes svg{margin:0;width:18px}.bottomline{margin:0}}
+
+@media(max-height:360px) and (min-width:540px){#departures{padding-block:6px}#departures .topline{position:absolute;top:6px;right:9px}#departures .topline small{display:none}#departures h2{font-size:18px;margin:0 0 4px}}
 #success,#panel{max-height:95dvh;overflow:auto}
 #success,#success *{touch-action:pan-y}
 #success{background:#072c3df7;text-align:left;border-radius:10px;padding:18px}
@@ -271,12 +265,7 @@ main:has(#incident:not([hidden])) #handling{display:none}
 #options button:before{content:attr(data-port);text-align:center;font:700 14px/23px Georgia;color:#f2cc83;border:1px solid #d6ae6b;border-radius:50%;width:23px;flex-shrink:0}
 #options small{font-size:11px;letter-spacing:.45px}
 #options em{font:12px monospace;color:#bdd7ce}
-#difficulty{background:none;border-radius:0;padding:0;gap:0;border:0}
-#difficulty label{border-block:1px solid #94b4ac6e}
-#difficulty label:first-of-type{border-left:1px solid #94b4ac6e}
-#difficulty label:last-of-type{border-right:1px solid #94b4ac6e}
-#difficulty span{border:none;border-radius:0;padding:8px 0}
-#difficulty input:checked+span{box-shadow:inset 0 -2px #f8cd7d;color:#ffe5ac;background:#29535b}
+
 .scenes button{overflow:hidden;position:relative;border-radius:2px;isolation:isolate;min-height:78px;display:flex;align-items:flex-end;justify-content:center;padding:8px 0;font:700 12px Georgia;color:#fff6de}
 .scenes button svg{display:none}
 .scenes button canvas{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:50% 42%}
@@ -311,7 +300,7 @@ main:has(#incident:not([hidden])) #handling{display:none}
  #departures h2{font-size:23px;margin-bottom:7px}
  #options button{padding:5px 0;font-size:15px}
  #departures .scenes button{min-height:58px}
- #difficulty span{padding:6px 0}
+
 }
 @media(min-width:770px) and (min-height:540px){
  #departures{width:min(94vw,480px);padding:22px 26px 24px}
@@ -406,7 +395,7 @@ body:has(#print[open]) #finder{visibility:hidden}
 #print::backdrop{background:#00192599}
 body:has(#journal[open]) :is(#print,#postcard)::backdrop{background:#031c2bbd;backdrop-filter:saturate(.55) blur(3px)}
 @media(max-height:520px){#print{width:min(94vw,115vh);padding:9px 14px}#exposure{width:auto;height:49vh;margin:0 auto 4px}#print .bottomline{margin:0;padding:4px}#print h2{font-size:17px;margin:0}#caption{margin:0 0 4px}#print #resume{padding:6px 10px}}
-@media(max-height:590px) and (max-width:519px){#departures{padding:7px 12px}#departures h2{font-size:19px;margin-bottom:5px}#options button{padding:3px 0;font-size:14px}#options small{font-size:10px}#difficulty span{padding:4px 0}.bottomline{margin:3px 0}#departures .scenes button{min-height:51px}}
+@media(max-height:590px) and (max-width:519px){#departures{padding:7px 12px}#departures h2{font-size:19px;margin-bottom:5px}#options button{padding:3px 0;font-size:14px}#options small{font-size:10px}.bottomline{margin:3px 0}#departures .scenes button{min-height:51px}}
 .lookout,.lookout:active{
  position:absolute;left:0;top:0;height:40px;padding:0;
  border:0;background:transparent;box-shadow:none;white-space:nowrap;
@@ -439,7 +428,7 @@ body:has(#journal[open]) :is(#print,#postcard)::backdrop{background:#031c2bbd;ba
 @media(prefers-reduced-motion:reduce){.photoBadge,.photoBadge span{transition:none}}
 .lookout.noPhoto{pointer-events:none}
 
-@media(max-height:360px) and (min-width:520px){#difficulty legend{margin-bottom:3px}#departures h2{margin-bottom:3px}#options button{padding:2px 0}#difficulty span{padding:4px 0}}
+@media(max-height:360px) and (min-width:520px){#departures h2{margin-bottom:3px}#options button{padding:2px 0}}
 #options em{text-align:right;white-space:nowrap}
 #options em small{font:11px/1.25 system-ui;color:#efce94;letter-spacing:0}
 #schedule{font:11px/1.35 monospace;color:#bde1db;margin-top:2px}
@@ -459,7 +448,7 @@ body:has(#journal[open]) :is(#print,#postcard)::backdrop{background:#031c2bbd;ba
   transition:opacity .19s ease,translate .23s cubic-bezier(.2,.72,.2,1),display .23s allow-discrete,overlay .23s allow-discrete;
  }
  #success:not([hidden]){transition-duration:.48s,.42s,.23s,.23s}
- #options button,.scenes button,#difficulty span,.tools button{
+ #options button,.scenes button,.tools button{
   transition:background-color .17s,color .17s,border-color .17s,box-shadow .17s
  }
  dialog:not([open]),dialog:not([open])::backdrop,
@@ -749,10 +738,7 @@ main:has(#panel:not([hidden]))>:not(#panel){visibility:hidden;pointer-events:non
 }
 #settingsMenu{width:min(92vw,365px)}
 #settingsMenu h2{margin:0}
-#settingsMenu #difficulty{margin:12px 0}
-#settingsMenu #difficulty[hidden]{display:none}
-#settingsMenu #difficulty legend{font:500 16px system-ui;color:#f0efdf}
-#settingsMenu #difficulty span{padding:12px 0}
+
 #settingsMenu .topline{padding:2px 0 12px}
 #closeSettings{width:44px;height:44px}
 #settingsMenu :is(#sound,#controlTips,#discoveryHints){display:flex;width:100%;justify-content:space-between;align-items:center;border-radius:0;border-top:1px solid #bcdad233;min-height:49px;padding:10px 3px;font:500 16px system-ui;color:#f0efdf}
@@ -1303,11 +1289,6 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <button id=sound aria-pressed=true aria-label="Sound"><span>Sound</span><span id=soundState class=switchState>On</span></button>
 <button id=discoveryHints aria-pressed=true aria-label="Discovery Hints"><span>Discovery Hints</span><span class=switchState>On</span></button>
 <button id=controlTips>Replay Tutorial<svg viewBox="0 0 24 24" aria-hidden=true><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg></button>
-<fieldset id="difficulty"><legend>Difficulty</legend>
-<label><input type="radio" name="difficulty" value="relaxed" checked><span>Relaxed</span></label>
-<label><input type="radio" name="difficulty" value="standard"><span>Standard</span></label>
-<label><input type="radio" name="difficulty" value="challenging"><span>Challenging</span></label>
-</fieldset>
 <button id=endVoyage hidden aria-haspopup="dialog">End Voyage</button>
 <button id=installGame hidden>Install Island Passage</button>
 <small id=release>Island Passage · Local preview</small>

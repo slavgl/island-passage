@@ -3975,7 +3975,6 @@ function chooseTrip(trip){
  if(chosen!==sceneKey)applyScene(chosen)
  if(opening){opening=false;resize()}
  harbour.classList.remove("harbour")
- applyDifficulty()
  sailing=trip;mission=trip!==roam
  inbound=mission&&pendingInbound
  if(mission)route=inbound?trip.points.slice().reverse():trip.points
@@ -4008,13 +4007,11 @@ function showMenu(menu){
 }
 for(let menu of [routeScreen,settingsScreen,$('journal')])menu.onclose=()=>{releaseControls();syncSound()}
 $('welcomeSettings').onclick=()=>{
- $('difficulty').hidden=$('difficulty').disabled=false
  $('endVoyage').hidden=true
  tipsButton.hidden=false
  showMenu(settingsScreen)
 }
 $('settings').onclick=()=>{
- $('difficulty').hidden=$('difficulty').disabled=true
  $('endVoyage').hidden=false
  tipsButton.hidden=true
  if(shutterBusy||failed||secured||!$('panel').hidden)return
@@ -4089,7 +4086,7 @@ for(let trip of choices){
 }
 selectDestination(sailing)
 function showTimetable(){
- let level=selectedLevel()
+ let level=activeLevel
  $('options').querySelectorAll('button').forEach((button,i)=>{
   const stamp=button.querySelector('em small')
   if(!stamp)return
@@ -4098,9 +4095,8 @@ function showTimetable(){
  })
 }
 */
-function selectedLevel(){
- return document.querySelector('input[name=difficulty]:checked').value
-}
+// Keep navigation forgiving and untimed, independently of encounter pacing.
+const activeLevel='relaxed',encounterLevel='standard'
 // The six terminals share the same projected coordinates as the sailing chart.
 // 0 is Swartz Bay, 1–5 are the other terminals and -1 is free roaming.
 const ports=[{name:'Swartz Bay',point:swartz},...sailings.map(trip=>({name:trip.name,point:trip.points.at(-1)}))]
@@ -4191,28 +4187,15 @@ function showTimetable(){
   selectedTrip=free?roam:sailings[(fromIndex||toIndex)-1]
   if(free)info.textContent='Explore freely'
   else{
-   const {points,schedule,island}=selectedTrip
+   const {points,island}=selectedTrip
    const length=points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)
    info.textContent=distanceText(length)+' · '+island
-   const target=crossingTarget(schedule,selectedLevel())
-   if(target)info.append(Object.assign(document.createElement('small'),{textContent:'Target '+shortClock(target)}))
   }
  }
  drawPortChart()
 }
 const difficultyKey='island-passage.difficulty'
-function setGlobalDifficulty(level){
- const options=$('difficulty').querySelectorAll('input')
- const choice=Array.from(options).find(input=>input.value===level)
- if(choice)choice.checked=true
- showTimetable()
-}
-try{setGlobalDifficulty(localStorage.getItem(difficultyKey))}catch{showTimetable()}
-$('difficulty').onchange=()=>{
- if(!opening)return
- try{localStorage.setItem(difficultyKey,selectedLevel())}catch{}
- showTimetable()
-}
+showTimetable()
 function selectSceneTile(container,key){
  for(const item of container.querySelectorAll('[data-scene]'))item.setAttribute('aria-pressed',String(item.dataset.scene===key))
 }
@@ -4334,7 +4317,7 @@ function newTrip(previous=null){
   photos:previous?.photos??[],unlocks:previous?.unlocks??[],sightings:previous?.sightings??new Map(),elapsed:previous?.elapsed??0,
   nextScan:0,events:0,helped:0,requests:0,entry:null}
 }
-let activeLevel=selectedLevel(),logbook=newTrip()
+let logbook=newTrip()
 function voyageEvent(name,details={}){
  if(opening||!logbook.voyage.active)return
  const v=logbook.voyage
@@ -5300,7 +5283,7 @@ function updateBuoys(){
   const age=marker.dipAt===undefined?Infinity:t-marker.dipAt
   buoy.visible=mission&&!rescuing()&&i<goal&&(active||(i<leg&&age<.48))
   if(!buoy.visible)return
-  if(active)checkpoint.set(buoy.position.x,buoy.position.z,difficulty.radius)
+  if(active)checkpoint.set(buoy.position.x,buoy.position.z,checkpointRadius)
   const offset=active?0:-45*smooth(0,.48,age)
   buoy.position.y=offset+seaLevel(buoy.position.x,buoy.position.z)+.24*sin(phase)
   halo.visible=buoy.position.y> -30
@@ -5392,7 +5375,7 @@ function guidance(dt){
  // Buoys guide the route. Entering the berth approach from any course
  // transfers control to docking without recording unvisited buoys.
  const approach=mission?berthFrame(x,z):null
- const atBuoy=mission&&leg<goal&&Math.hypot(route[leg][0]-x,route[leg][1]-z)<=difficulty.radius
+ const atBuoy=mission&&leg<goal&&Math.hypot(route[leg][0]-x,route[leg][1]-z)<=checkpointRadius
  if(approach&&approach.distance<515&&!atBuoy)leg=goal
  const progress=!mission?distanceText(logbook.metres)+' sailed':'Checkpoint '+(leg===goal?logbook.voyage.cleared:leg)+' / '+(goal-1)
  if($('phase').textContent!==progress)$('phase').textContent=progress
@@ -8428,7 +8411,7 @@ function beginPassage(){
   recent=recent.filter(p=>p&&Array.isArray(p.spots)&&p.spots.every(Array.isArray)).slice(0,3)
  }
  // Keep the draw through placement retries and collision rewinds.
- plan={spots:[],rescue:planRescue(activeLevel,Math.random(),departuresMade+1),rescueFraction:.30+.10*Math.random()}
+ plan={spots:[],rescue:planRescue(encounterLevel,Math.random(),departuresMade+1),rescueFraction:.30+.10*Math.random()}
  // Use an existing quiet encounter for a special behaviour. Only consume
  // it once its placement succeeds, never during a crossing or feeding hunt.
  plan.special=Math.random()<.25?varied('special',['twins','lesson']):null
@@ -10566,11 +10549,8 @@ const difficultyLevels={
  standard:{radius:135,interval:23,recovery:7,crossing:75},
  challenging:{radius:125,interval:18,recovery:5,crossing:44}
 }
-let difficulty=difficultyLevels[activeLevel]
-function applyDifficulty(){
- activeLevel=selectedLevel()
- difficulty=difficultyLevels[activeLevel]
-}
+const difficulty=difficultyLevels[encounterLevel]
+const checkpointRadius=difficultyLevels[activeLevel].radius
 // Only optional encounters are paced. Traffic, alerts and collisions always run.
 let previousLead
 function sightingGap(){

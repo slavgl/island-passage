@@ -73,7 +73,6 @@ const voyageShelf=(()=>{
    recent=[]
    departuresMade=0;lessons.clear();localStorage.removeItem(lessonKey)
    controlTips=true
-   setGlobalDifficulty('relaxed')
    // Other projects on the same GitHub Pages origin share localStorage.
    for(const key of Object.keys(localStorage)){
     if(key===difficultyKey||key===tipsKey||key===hintsKey||key==='island-passage.sightings'||key.startsWith('island-passage.encounters.'))localStorage.removeItem(key)

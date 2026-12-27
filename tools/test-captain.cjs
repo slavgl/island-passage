@@ -14,7 +14,7 @@ const trip={id:1,route:'Otter Bay',inbound:true,level:'standard',mission:true,st
 test('skipping buoys permits a controlled docking without awarding checkpoints',()=>{
  const noop=()=>{},ui={dataset:{},classList:{remove:noop,toggle:noop}}
  const c={...ctx,leg:1,goal:2,route:[[0,3000],[0,1500],[0,0]],x:0,z:5,yaw:0,
-  berth:{},berthGuide:{},difficulty:{radius:150},speed:2,throttle:0,brake:true,R:false,
+  berth:{},berthGuide:{},checkpointRadius:160,speed:2,throttle:0,brake:true,R:false,
   secured:false,holdTime:0,logbook:{voyage:{cleared:0}},$:()=>ui,rescuing:()=>false,
   berthPosition:noop,stableCue:noop,course:()=>0,releaseControls:noop,setThrottle:noop,
   voyageEvent:noop,mooringSound:noop,captainReport:noop,voyageShelf:{save:noop},beginArrival:noop}

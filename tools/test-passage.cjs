@@ -99,6 +99,23 @@ test('mobile sailing stays sharp at 30 Hz, backs off under load and recovers',()
  for(let i=0;i<3400;i++)screen.adaptResolution(16)
  assert.equal(ratio,initial)
 })
+test('Untimed navigation uses forgiving checkpoints with Standard wildlife and rescue odds',()=>{
+ const ctx={}
+ vm.runInNewContext([
+  source.slice(source.indexOf('function crossingTarget('),source.indexOf('// Timetable seconds')),
+  source.slice(source.indexOf('const activeLevel='),source.indexOf('// The six terminals')),
+  source.slice(source.indexOf('const difficultyLevels='),source.indexOf('// Only optional encounters')),
+  source.slice(source.indexOf('function planRescue('),source.indexOf('function rescueReady(')),
+  'this.radius=checkpointRadius;this.pace=difficulty;this.target=crossingTarget({standard:180,traffic:40},activeLevel);this.rescue=(roll,n)=>planRescue(encounterLevel,roll,n)'
+ ].join('\n'),ctx)
+ assert.equal(ctx.target,undefined)
+ assert.equal(ctx.radius,160)
+ assert.deepEqual([ctx.pace.interval,ctx.pace.recovery,ctx.pace.crossing],[23,7,75])
+ assert.equal(ctx.rescue(0,3),false)
+ assert.equal(ctx.rescue(.249,4),true)
+ assert.equal(ctx.rescue(.25,4),false)
+})
+
 const startIncident=source.slice(source.indexOf('function planRescue('),source.indexOf('function updateIncident('))
 
 // A straight stretch of open water with no traffic. Exercise every incident
