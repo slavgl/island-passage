@@ -400,3 +400,16 @@ test('binoculars cap close-up detail and release temporary fittings when looking
  assert.deepEqual(removed,[0,1,2])
  assert.equal(binoculars.details.size,0)
 })
+
+test('gold markers stay on visible discoveries, skip hazards and share a screen limit',()=>{
+ const ctx={voyageShelf:{opportunity:actor=>actor.name}}
+ const choose=vm.runInNewContext(section('function discoveryMarkers(', 'function flagDiscovery(')+';discoveryMarkers',ctx)
+ const pin=name=>({subject:{name},eligible:true})
+ const a=pin('A'),b=pin('B'),c=pin('C')
+ b.compact=true;b.targetName='B'
+ const pins=[{...pin('hazard'),eligible:false},{...pin('hidden'),hidden:true},a,pin('A'),b,c]
+ assert.deepEqual([...choose(pins,390).values()],['B'])
+ assert.deepEqual([...choose(pins,1200).values()],['B','A'])
+ b.subject.name=null
+ assert.deepEqual([...choose(pins,1200).values()],['A','C'])
+})

@@ -141,7 +141,7 @@ test('live berth feedback uses the same rounded precision as the report',()=>{
  }
 })
 
-test('tracking matches the encounter and scene without awarding a pose',()=>{
+test('a discovery hint matches the encounter and scene without awarding a pose',()=>{
  const weather={night:{value:0},rainfall:{value:0},mistLevel:{value:0},dusk:{value:1}}
  const ctx={weather,pod:[],bloom:{value:0},traffic:[],dockedSubjects:[]}
  const moments=fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')
@@ -168,4 +168,27 @@ test('tracking matches the encounter and scene without awarding a pose',()=>{
  assert.equal(track('Guiding Light','Lighthouse',{}),true)
  assert.equal(track('Summer Memories','Beach campers',{castle:{kids:{visible:false}}}),false)
  for(const [name] of entries)assert.equal(track(name,'Unrelated',{}),false,name)
+})
+
+test('automatic discovery hints respect saved unlocks, the scene and the setting',()=>{
+ const saved=fs.readFileSync(require.resolve('../dist/saved.js'),'utf8')
+ const moments=fs.readFileSync(require.resolve('../dist/moments.js'),'utf8')
+ const ctx={indexReady:false,hintsEnabled:true,discovered:new Set(),photoSlots:new Set(['Catamaran']),
+  trouble:{},patrolShip:{},timber:{},weather:{night:{value:0},rainfall:{value:0},mistLevel:{value:0},dusk:{value:1}}}
+ const hint=vm.runInNewContext(moments+saved.slice(saved.indexOf(' const challenges=new Map()'),saved.indexOf(' const labelMeasure='))+';opportunity',ctx)
+ const boat={kind:'Catamaran'},whale={kind:'whale'}
+ assert.equal(hint(boat),null)
+ ctx.indexReady=true
+ assert.equal(hint(boat),'Catamaran')
+ ctx.discovered.add('Catamaran')
+ assert.equal(hint(boat),null)
+ ctx.hintsEnabled=false
+ assert.equal(hint(whale),null)
+ ctx.hintsEnabled=true
+ assert.equal(hint(whale),'Golden Breach')
+ ctx.weather.dusk.value=0
+ assert.equal(hint(whale),null)
+ ctx.weather.dusk.value=1
+ ctx.discovered.add('Golden Breach')
+ assert.equal(hint(whale),null)
 })
