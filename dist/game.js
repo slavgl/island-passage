@@ -11598,7 +11598,7 @@ function showCoach(name,target,title,text){
  // Drop an in-progress pinch, wheel drag or held key without changing power.
  releaseControls()
  dragged=false
- orbit=angleView;elevation=pitchView;zoom=zoomView
+ // Keep easing toward the player's chosen camera pose between lessons.
  coaching={name,target,initial:throttle}
  if(name==='photo')target.classList.add('lessonSubject')
  coach.dataset.step=name
@@ -11662,7 +11662,6 @@ function updateControlHints(){
    if(!fingers.size&&performance.now()>=(coaching.settle||0)){
     hideCoach()
     if(lessons.has('orbit')&&lessons.has('zoom')){
-     centreView()
      logbook.cameraTipAfter=max(logbook.cameraTipAfter||0,logbook.elapsed+10)
     }
    }
@@ -11851,6 +11850,8 @@ const intermission=$('intermission')
 function interruptVoyage(){
  releaseControls()
  if(!logbook.usedThrottle||failed||secured||pause||collision||menuOpen()||photoOrbit||coaching||!$('panel').hidden)return
+ $('pausedRoute').textContent=mission?originName()+' → '+destinationName():'Roam Around · '+originName()
+ $('pausedStats').textContent=distanceText(logbook.metres)+' sailed · '+clockText(logbook.elapsed)+' at sea'
  intermission.showModal()
  syncSound()
 }

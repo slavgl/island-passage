@@ -661,10 +661,30 @@ body:has(#welcomeGuide[open]) main.harbour>*{opacity:0}
 #welcomeGuide li svg{width:30px;flex:none;margin-top:3px;color:#ffde9d}
 #welcomeGuide li:nth-child(3) svg{width:34px;margin:1px -2px 0}
 #welcomeGuide strong{display:block;color:#fff1cd;font:700 18px Georgia;margin-bottom:2px}
-#intermission{padding:16px;background:#092e3c;border:1px solid #96c7c4}
-#intermission::backdrop{background:#011b29aa}
-#resumeVoyage{padding:14px 28px;border:0;background:#ffdf9f;color:#113e45;font:bold 21px Georgia}
 body:has(#coach[data-step=photo]:not([hidden])) .lookout:not(.lessonSubject){visibility:hidden}
+body:has(#intermission[open]) :is(main,#scope){opacity:0}
+#intermission{
+ width:min(90vw,390px);padding:24px clamp(16px,5vw,30px) 28px;text-align:center;
+ background:linear-gradient(154deg,#124451fa,#062634fa 80%);border:1px solid #efd398b5;border-radius:7px;
+ box-shadow:inset 0 0 0 5px #092834,inset 0 0 0 6px #acdcd741,0 14px 56px #03162188
+}
+#intermission::backdrop{background:linear-gradient(#02192870,#041c2aa8);backdrop-filter:blur(3px) saturate(.68)}
+#intermission .bearing{display:flex;align-items:center;justify-content:center;gap:14px;color:#ffdfa0}
+#intermission .bearing svg{width:58px;height:58px}
+#intermission h2{margin:6px 0 14px;font:normal clamp(29px,8vw,36px)/1.12 Georgia,serif;color:#fff0cc}
+#pausedRoute{font:600 clamp(13px,3.65vw,16px)/1.4 system-ui;color:#e7f5ee;text-wrap:balance}
+#pausedStats{margin:5px 0 22px;font:500 14px/1.4 system-ui;color:#a8d8d5;font-variant-numeric:tabular-nums}
+#resumeVoyage{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;border:1px solid #fff0c6;border-radius:4px;background:#ffdf9f;color:#113e45;font:bold 20px Georgia,serif}
+#resumeVoyage svg{width:14px;fill:currentColor}
+#resumeVoyage:focus-visible{outline:2px solid #98d7ca;outline-offset:3px}
+#resumeVoyage:hover{background:#ffeac0}
+#resumeVoyage:active{background:#edc581}
+@media(max-height:400px){
+ #intermission{padding-block:14px 18px}
+ #intermission .bearing svg{width:36px;height:36px}
+ #intermission h2{font-size:26px;margin:3px 0 6px}
+ #pausedStats{margin:3px 0 12px}
+}
 #guideDone{background:#ffdf9f;color:#113e45;border:1px solid #fff0c6;border-radius:4px;width:100%;padding:12px;font:bold 20px Georgia}
 @media(max-height:760px),(max-width:355px){
  #welcomeGuide{--gutter:18px;padding-bottom:15px}
@@ -1246,7 +1266,13 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <div id=cardActions><a id=saveCard download="Island-Passage.jpg">Save postcard</a><button id=shareCard hidden>Share</button></div>
 <p id=cardStatus role=status></p>
 </dialog>
-<dialog id=intermission aria-label="Voyage paused"><button id=resumeVoyage>Resume voyage</button></dialog>
+<dialog id=intermission aria-labelledby=pauseTitle aria-describedby="pausedRoute pausedStats">
+ <div class=bearing aria-hidden=true><svg viewBox="0 0 72 72"><use href="#ferryMark"/></svg></div>
+ <h2 id=pauseTitle>Voyage paused</h2>
+ <div id=pausedRoute></div>
+ <div id=pausedStats></div>
+ <button id=resumeVoyage autofocus><svg viewBox="0 0 14 18" aria-hidden=true><path d="M1 2Q1 0 3 1L13 8Q14 9 13 10L3 17Q1 18 1 16Z"/></svg>Resume Voyage</button>
+</dialog>
 <dialog id=welcomeGuide aria-labelledby=welcomeTitle aria-describedby=welcomeIntro>
 <form method=dialog>
 <button id=closeGuide aria-label="Close welcome guide">×</button>
