@@ -6503,14 +6503,16 @@ function breachSpray(kind){
  let seed=kind==='whale'?381:kind==='orca'?728:153
  const noise=()=> (seed=seed*16807%2147483647)/2147483647
  // Uneven fans of spray break away in sequence on both sides.
- const fans=kind==='whale'?32:kind==='orca'?22:12
+ const fans=kind==='impact'?38:kind==='whale'?32:kind==='orca'?22:12
  for(let i=0;i<fans;i++){
   const side=i%2?1:-1,z=(noise()-.5)*45
   const height=(3+noise()**2*19)*(1-abs(z)/50),drift=6+noise()*15
   const delay=(noise()*.115+.003*(z+23))*(kind==='whale' ? .52 : kind==='Bald eagle' ? .32 : 1)
   for(let j=0;j<72;j++){
    const lift=height*(.21+noise()**2)*(kind==='whale' ? 1.26 : 1)
-   points.push(side*(5+noise()*4),z+noise()*6-3,delay+noise()*.08)
+   // Vent along the contact edge and out past both bow shoulders.
+   const origin=kind==='impact'?8+noise()*8:5+noise()*4
+   points.push(side*origin,z+noise()*6-3,delay+noise()*.08)
    motion.push(lift,side*drift*(.54+.67*noise()),noise()*10-5)
   }
  }
@@ -6548,7 +6550,7 @@ function breachSpray(kind){
    }`
  })
  const spray=new T.Points(geo,mat)
- spray.add(surfaceWash(age))
+ spray.add(surfaceWash(kind==='impact'?{value:0}:age))
  spray.frustumCulled=false;spray.visible=false;S.add(spray)
  return spray
 }
@@ -10907,6 +10909,7 @@ function restart(approach=false,rewinding=false){
  waveUntil=braceUntil=-1;gesture.value.set(0,0,0,0)
  walkTime=0;stroll.value.set(0,0,0,0)
  for(let marker of markers)marker.dipAt=undefined
+ harbour.classList.remove('impacting')
  collision=null;if(impactSpray)impactSpray.visible=false
  answerShip=null;hornAt=-10
  if(!approach&&!rewinding){beginPassage();arrangeTraffic()}
@@ -11257,14 +11260,14 @@ function makeSound(ctx){
    play('blow',(animal.calf?.106:.23)/(1+(d/970)**2),pan,(animal.calf?1.27:1.05)+.08*Math.random())
   }
  }
- function strike(metal,strength){
+ function strike(metal,strength,pan=0){
   let gain=.21+.56*strength
-  call(0,0,[1,.57,.35,.12],gain*.56,[[0,0,146],[.018,1,92],[.13,.68,53],[.65,0,32]])
-  call(0,0,null,gain*.72,[[0,0,1730],[.025,1,1100],[.22,.59,490],[.85,0,170]])
-  call(.11,0,null,gain*.42,[[0,0,320],[.22,1,1520],[.7,.38,910],[1.56,0,360]])
+  call(0,pan,[1,.57,.35,.12],gain*.56,[[0,0,146],[.018,1,92],[.13,.68,53],[.65,0,32]])
+  call(0,pan,null,gain*.72,[[0,0,1730],[.025,1,1100],[.22,.59,490],[.85,0,170]])
+  call(.11,pan*.55,null,gain*.42,[[0,0,320],[.22,1,1520],[.7,.38,910],[1.56,0,360]])
   for(let i=0;i<5;i++){
    let f=metal?[193,321,566,815,1320][i]:128+Math.random()*240
-   call(.03+i*(metal?.009:.085),0,metal?[1,.18]:null,gain*(metal?.062:.45),
+   call(.03+i*(metal?.009:.085),pan*.8,metal?[1,.18]:null,gain*(metal?.048:.29),
     [[0,0,f],[.018,1,f],[.18,.4,f*.97],[metal?1.26:.39,0,f*.92]])
   }
  }
@@ -11627,9 +11630,27 @@ function contactPoint(X,Z,A,ship,pier){
  }
  return {fore,side}
 }
-const impactSpray=R?new T.InstancedMesh(new T.PlaneGeometry(1,1),
- new T.MeshBasicMaterial({map:beaconGlow,color:0xe1f7ff,transparent:true,depthWrite:false}),520):null
-if(impactSpray){impactSpray.visible=false;impactSpray.frustumCulled=false;S.add(impactSpray)}
+// Two staggered fans share the sea displacement and foam of breaking water.
+const impactSpray=R?breachSpray('impact'):null
+function impactWater(hit){
+ const spray=impactSpray
+ const {age,strength,fore,cx,cz}=hit
+ spray.visible=strength>0&&age<1.95
+ if(!spray.visible)return
+ const end=abs(fore)>108
+ const energy=Math.sqrt(strength)
+ spray.position.set(cx,.45,cz)
+ spray.rotation.y=-yaw+(end?0:PI/2)
+ spray.scale.set(1.12+2.25*energy,(hit.ship?2.65:1.9)*energy,.34+.36*energy)
+ const uniforms=spray.material.uniforms
+ uniforms.age.value=age/(.71+.9*energy)
+ uniforms.spraySize.value=1.35+1.65*energy
+ const wash=spray.children[0]
+ wash.rotation.y=PI/2
+ wash.scale.set(1.6,1,.85)
+ wash.material.uniforms.age.value=age/1.95
+ wash.material.uniforms.strength.value=1.65*energy
+}
 function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  $('impactWarning').hidden=true;forecastAt=0;shoreSince=null
  let {fore,side}=contactPoint(X,Z,A,ship,reason==='Pier collision')
@@ -11637,16 +11658,18 @@ function gameOver(reason,X=x,Z=z,A=yaw,ship=null){
  let strength=swimming?0:.14+.86*min(1,Math.hypot(speed*sin(A)-(ship?ship.pace*sin(ship.heading)/metresPerKnotSecond:0),
   speed*cos(A)-(ship?ship.pace*cos(ship.heading)/metresPerKnotSecond:0))/22)
  let cx=x+sin(A)*fore+cos(A)*side,cz=z-cos(A)*fore+sin(A)*side
- let drops=Array.from({length:impactSpray?.count||0},(_,i)=>{
-  let theta=Math.random()*2*PI,r=(14+Math.random()*93)*strength
-  return [cos(theta)*r,sin(theta)*r,(24+Math.random()*115)*strength,Math.random()*.19,i%6===0?11+Math.random()*12:1.4+Math.random()*3.7]
- })
- collision={age:0,fore,side,cx,cz,strength,drops,ship,velocity:speed,
-  other:ship?.body.position.clone(),attitude:boat.rotation.clone()}
+ const weight=ship?min(1,ship.length*ship.width/(halfLength*halfBeam)):1
+ strength*=.43+.57*Math.sqrt(weight)
+ collision={age:0,fore,side,cx,cz,strength,ship,weight,velocity:speed,
+  other:ship?.body.position.clone(),otherRotation:ship?.body.rotation.clone(),attitude:boat.rotation.clone(),
+  startY:boat.position.y,eye:C.position.clone(),view:C.quaternion.clone(),fraction:1}
+ harbour.classList.add('impacting')
+ braceUntil=t+2.4
  failed=true;keys={};power=turn=rudder=0;highlight=null
  $('handling').hidden=true;berthGuide.visible=false
  voyageEvent('collision',{cause:ship?.kind||reason,seconds:Math.round(logbook.elapsed)})
- if(!swimming&&!muted)sound?.strike(!!ship||reason==='Pier collision',strength)
+ if(!swimming&&!muted)sound?.strike(!!ship||reason==='Pier collision',strength,
+  max(-.72,min(.72,new V(cx,12,cz).project(C).x)))
  $('impact').textContent=ship?({Kayak:'Kayak collision',Log:'Struck a floating log'}[ship.kind]||ship.kind+' collision'):reason
  $('lostRoute').textContent=mission?originName()+' → '+destinationName():'Roam Around · '+originName()
  $('lostTime').textContent=clockText(logbook.elapsed)
@@ -11684,13 +11707,6 @@ function photographImpact(hit){
  C.fov=38;C.near=1;C.aspect=canvas.width/canvas.height
  C.lookAt(target);C.updateProjectionMatrix()
  try{
-  // Turn each spray billboard to face this camera just for the still.
-  let m=new T.Matrix4(),p=new V(),q=new T.Quaternion(),scale=new V()
-  for(let i=0;i<impactSpray.count;i++){
-   impactSpray.getMatrixAt(i,m);m.decompose(p,q,scale)
-   impactSpray.setMatrixAt(i,m.compose(p,C.quaternion,scale))
-  }
-  impactSpray.instanceMatrix.needsUpdate=true
   R.setDrawingBufferSize(canvas.width,canvas.height,1)
   renderScene(0,true)
   canvas.getContext('2d').drawImage(R.domElement,0,0)
@@ -11702,41 +11718,42 @@ function photographImpact(hit){
 function animateImpact(dt){
  let hit=collision
  hit.age+=dt;t+=dt
- let {age,fore,side,cx,cz,strength,ship,other,attitude}=hit
- let impulse=strength*(1-Math.exp(-age*10)),rock=impulse*Math.exp(-age*1.65)
- let sway=side/33,along=fore/115
- speed=hit.velocity*(1-smooth(0,.35,age))
+ const {age,fore,side,cx,cz,strength,ship,other,attitude,weight,otherRotation}=hit
+ const sway=side/33,along=fore/115
+ const impulse=strength*(1-Math.exp(-age*14))
+ const rock=impulse*Math.exp(-age*1.86)*(reduceMotion.matches ? .28 : 1)
+ const roll=rock*sin(age*7.1),pitch=rock*sin(age*8.7)
+ speed=hit.velocity*(1-smooth(0,.24+.24*strength,age))
  updateInstruments(0,Infinity)
- let recoil=impulse*(14+7*sin(age*5)*Math.exp(-age))
- let rx=(x-cx)/115,rz=(z-cz)/115
- boat.position.set(x+rx*recoil,rock*5*sin(age*9),z+rz*recoil)
- boat.rotation.set(attitude.x-.12*along*rock*sin(age*8),attitude.y+sway*along*.09*impulse,
-  attitude.z+.25*sway*rock*sin(age*7),'YXZ')
+ // The hull takes the load, rebounds, then settles back into the swell.
+ const recoil=impulse*(9+19*sin(age*4.7)*Math.exp(-age*1.85))
+ const normal=Math.hypot(x-cx,z-cz)||1,rx=(x-cx)/normal,rz=(z-cz)/normal
+ boat.position.set(x+rx*recoil,0,z+rz*recoil)
+ if(R)rideSea(boat,yaw,79,23,t,reduceMotion.matches ? .28 : 1)
+ const settle=smooth(0,1.1,age)
+ boat.position.y=hit.startY*(1-settle)+boat.position.y*settle-4*pitch
+ boat.rotation.set(attitude.x*(1-settle)+boat.rotation.x*settle-.155*along*pitch,
+  attitude.y+sway*along*.062*impulse,attitude.z*(1-settle)+boat.rotation.z*settle+.21*sway*roll,'YXZ')
  if(ship){
-  let push=recoil*(ship.kind==='Ferry'?.63:2.3)
+  const push=recoil*(1.65-1.21*weight)
+  const flank=rx*cos(ship.heading)+rz*sin(ship.heading)
   ship.body.position.set(other.x-rx*push,other.y+rock*3*sin(age*8),other.z-rz*push)
-  ship.body.rotation.z=rock*.29*sin(age*8)
-  ship.body.rotation.y=-ship.heading+impulse*.15*sin(ship.heading-yaw)
-  ship.wake.visible=false
+  ship.body.rotation.z=otherRotation.z-flank*roll*(.39-.24*weight)
+  ship.body.rotation.y=otherRotation.y+impulse*(.19-.14*weight)*sin(ship.heading-yaw)
+  if(ship.wake)ship.wake.visible=false
  }
  if(R){
-  let pose=new T.Matrix4(),scale=new V(),point=new V()
-  impactSpray.visible=age<1.62
-  impactSpray.material.opacity=.53*(1-smooth(.43,1.62,age))
-  hit.drops.forEach(([vx,vz,vy,delay,size],i)=>{
-   let u=age-delay,height=u*(vy-95*u)
-   let r=u>0&&height>=0?size*strength:0
-   pose.compose(point.set(cx+vx*u,height+2,cz+vz*u),C.quaternion,scale.set(r,r*(1+abs(vy-190*u)*.007),1))
-   impactSpray.setMatrixAt(i,pose)
-  })
-  impactSpray.instanceMatrix.needsUpdate=true
+  impactWater(hit)
+  reactOnDeck(dt)
   updateWake(sin(yaw),-cos(yaw));water.material.uniforms.t.value=t
   changeWeather(dt)
-  if(age>=.32&&!hit.captured){hit.captured=true;photographImpact(hit)}
+  if(age>=.24+.19*strength&&!hit.captured){hit.captured=true;photographImpact(hit)}
  }
  if(sound&&!muted)sound.update()
  renderScene(dt)
- if(age>=1.85){
+ if(age>=(strength?1.75+.6*strength:1.1)){
+  if(impactSpray)impactSpray.visible=false
+  harbour.classList.remove('impacting')
   collision=null;speed=0;$('loss').hidden=false
   ;($('rewind').hidden?$('sailAgain'):$('rewind')).focus({preventScroll:true})
   syncSound()
@@ -12138,11 +12155,30 @@ function observe(dt){
  if(incident){incident.start+=dt;incident.end+=dt}
  updateLife(dt)
  water.material.uniforms.t.value=t
+ // The camera holds course and position. Move the wake past the stern
+ // instead of piling new samples on top of each other at the same point.
+ const dx=sin(yaw),dz=-cos(yaw),travel=speed*metresPerKnotSecond*dt
+ for(const sample of track){sample.x-=dx*travel;sample.z-=dz*travel}
+ updateWake(dx,dz)
+ const motion=reduceMotion.matches ? .28 : 1
+ rideSea(boat,yaw,79,23,t,motion)
+ boat.rotation.z+=heel
  if(binoculars.selfie){
-  rideSea(boat,yaw,79,23,t,reduceMotion.matches ? .28 : 1)
-  boat.rotation.z+=heel
-  reactOnDeck(dt)
+  const swell=motion*(1-weather.rainfall.value*.75)
+  boat.rotation.x+=.012*swell*sin(t*1.85)
+  boat.rotation.z+=.022*swell*sin(t*1.41+.7)
+  if(!reduceMotion.matches&&t>=(binoculars.greetAt??0)){
+   const side=sin(yaw-binoculars.az)
+   const guests=deckGuests.filter(g=>g!==walker&&g.x*side>=0)
+   const guest=guests[Math.floor(Math.random()*guests.length)]
+   if(guest){
+    greeting.value.set(guest.x,guest.z,Math.atan2(side*360-guest.x,360*cos(yaw-binoculars.az)-guest.z))
+    waveUntil=t+2.2
+   }
+   binoculars.greetAt=t+7
+  }
  }
+ reactOnDeck(dt)
  drawScope(false,dt)
  if(sound&&audio.state==='running'&&!muted)sound.update()
 }
@@ -14474,10 +14510,21 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
    }
   }
  }
- if(collision&&mode!==1){
-  let jolt=collision.strength*Math.exp(-collision.age*5)
-  C.rotateZ(.032*jolt*sin(collision.age*33))
-  C.translateY(6*jolt*sin(collision.age*44))
+ if(collision&&mode!==1&&collision.strength&&!reduceMotion.matches){
+  const {age,strength,side,fore,cx,cz,eye,view}=collision
+  const blend=smooth(.025,1.18,age)
+  const focus=new V(x+(cx-x)*.45,33,z+(cz-z)*.45)
+  const bearing=Math.atan2(x-eye.x,eye.z-z)
+  const direction=abs(side)>8?-Math.sign(side):(sin(bearing-yaw)<0?-1:1)
+  const arc=bearing+direction*cos(bearing-yaw)*.74*blend
+  const radius=max(320,270/C.aspect**.55)
+  C.position.set(focus.x-sin(arc)*radius,215+48*strength,focus.z+cos(arc)*radius).lerp(eye,1-blend)
+  protectCamera(C.position,collision,dt)
+  C.lookAt(focus);C.quaternion.slerp(view,1-blend)
+  const jolt=strength*Math.exp(-age*5.8)
+  C.rotateZ(.047*(side/33)*jolt*sin(age*22))
+  C.rotateX(.038*(fore/115)*jolt*sin(age*25))
+  C.translateZ(-11*jolt*sin(age*18))
  }
  }
  if(opening&&!shooting){
@@ -14637,7 +14684,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }else{R.render(S,C);drawSunFlare(ambientDt,shooting)}
  resetFloaters()
  if(opening&&harbourLoading)revealHarbour()
- if(binoculars||shooting||opening||photoOrbit||secured||flareCamera?.active)return
+ if(collision||binoculars||shooting||opening||photoOrbit||secured||flareCamera?.active)return
  scanWildlife()
  showPointer()
  showLookout()
