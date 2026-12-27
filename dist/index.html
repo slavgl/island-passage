@@ -83,8 +83,6 @@ footer{align-items:flex-end;gap:0;--wheel:clamp(184px,22vw,224px);--height:clamp
  .controlHint[hidden]{opacity:0}
  @starting-style{.controlHint:not([hidden]){opacity:0}}
 }
-#startHint{right:0;bottom:calc(var(--height) + 45px)}
-#startHint:after{right:30px}
 #helmHint{left:0;bottom:calc(var(--wheel) + 10px)}
 #helmHint:after{left:calc(var(--wheel) / 2 - 7px)}
 #orbitHint{left:50%;transform:translateX(-50%);bottom:calc(max(var(--wheel),var(--height)) + 12px);width:max-content;max-width:95%;text-align:center}
@@ -117,8 +115,6 @@ footer{align-items:flex-end;gap:0;--wheel:clamp(184px,22vw,224px);--height:clamp
 #handle{position:absolute;left:2px;top:60%;transform:translateY(-50%);width:42px;height:30px;z-index:1;display:grid;place-items:center;border:1px solid #ffeac4;border-radius:6px;background:linear-gradient(#fff0bf,#c38b43 12%,#efc07a 20%,#ffda93 47%,#edb966 79%,#9b5b21 88%,#edb766);box-shadow:0 2px 4px #0009}
 #th{color:#432b13;text-shadow:0 1px #ffebbc;font:800 13px/1 system-ui;font-variant-numeric:tabular-nums}
 @media(max-height:450px) and (min-width:480px){
- #startHint{right:92px;bottom:calc(var(--height) - 44px)}
- #startHint:after{right:-14px;top:calc(50% - 7px);border-color:transparent transparent transparent #dce5da8c}
 }
 
 
@@ -706,7 +702,8 @@ body:has(#coach[data-step=photo]:not([hidden])) .lookout:not(.lessonSubject){vis
 #direction.roaming :is(#swapPorts,#arrivalPort){display:none}
 #direction.roaming>div:first-child{display:flex;align-items:center;justify-content:center;gap:9px}
 @media(max-width:360px){#direction{gap:3px}#direction>div{font-size:14px}}
-#options button[data-port="∞"]{justify-content:flex-start;min-height:40px}
+#options button[data-port=""]::before{display:none}
+#options button[data-port=""]{justify-content:flex-start;min-height:40px}
 #options [hidden]{display:none}
 @media(max-height:740px){#direction{margin-bottom:4px}#departures .topline{top:6px}#options button{padding-block:5px}}
 @media(max-height:539px) and (min-width:610px){
@@ -948,7 +945,7 @@ body.observing main,body:has(#print[open]) #scope{visibility:hidden;pointer-even
 #scope:not([hidden]){position:fixed;inset:0;z-index:12;touch-action:none;cursor:grab;color:#fff5d6;background:radial-gradient(ellipse closest-side,#0000 68%,#00142155 105%,#001421e8 165%),linear-gradient(transparent 74%,#001421c9);user-select:none}
 #scopeHint{position:fixed;left:0;right:0;margin:auto;top:clamp(140px,26dvh,215px);z-index:8;display:none;width:min(280px,82vw);text-wrap:balance;text-align:center;padding:7px 4px;background:#062d3ade;color:#ffe4ae;border:1px solid #ffdfa26b;border-radius:5px;font:600 clamp(12px,1.2vw,14px)/1.3 system-ui;pointer-events:none}
 .scopeArmed #scopeHint{display:block}
-.scopeArmed :is(#startHint,#helmHint,#orbitHint,#photoHint){visibility:hidden}
+.scopeArmed :is(#helmHint,#orbitHint,#photoHint){visibility:hidden}
 @media(max-height:540px){.scopeArmed #scopeHint{top:12px;width:min(260px,44vw)}}
 @media(prefers-reduced-motion:no-preference){.scopeArmed #scopeHint{animation:scopeHintIn .2s ease-out}}
 @keyframes scopeHintIn{from{opacity:0;transform:translateY(-3px)}}
@@ -974,7 +971,7 @@ body.observing main,body:has(#print[open]) #scope{visibility:hidden;pointer-even
 @media(max-height:520px){#scopeBar span{display:none}#scopeBar #scopeShot{width:48px;height:48px}#scopeFrame{width:min(92vw,86dvh)}}
 /* The spotlight follows the real control, so it remains operable. */
 #coach{position:fixed;inset:0;z-index:85;pointer-events:none;overflow:hidden}
-#coachRing{position:absolute;border:2px solid #ffda8d;box-shadow:0 0 0 150vmax #03192487;outline:1px solid #ffefbb70;animation:ringPulse 2.6s ease-in-out infinite}
+#coachRing{box-sizing:border-box;position:absolute;border:2px solid #ffda8d;box-shadow:0 0 0 150vmax #03192487;outline:1px solid #ffefbb70;animation:ringPulse 2.6s ease-in-out infinite}
 /* Leave the whole scene clear for the camera gestures. */
 #coach:is([data-step=orbit],[data-step=zoom]) #coachRing{display:none}
 body:has(#coach:not([hidden]):is([data-step=orbit],[data-step=zoom])) main{
@@ -1173,7 +1170,6 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
  <path d="M12 24h7q5-1 9-7v16q-4-5-9-6h-7zM17 27h4l2 8h-4z" fill="#ffdc92"/>
  <path d="M28 16v18m4-12q2 3 0 6m4-9q4 6 0 12" stroke="#ffdc92" stroke-width="2" stroke-linecap="round" fill="none"/>
 </svg></button>
-<div id="startHint" class="controlHint" hidden>Slide the throttle up to start<span class="shortcuts"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> for power<br><kbd>Space</kbd> for neutral</span></div>
 <div id="speedReadout" title="Speed in knots"><span id="spd">0.0</span> kn</div>
 <div id="lever" role="slider" tabindex="0" aria-label="Throttle" aria-orientation="vertical" aria-valuemin="-45" aria-valuemax="100" aria-valuenow="0">
 <div id="rail"><span>FWD</span><span id="neutral">N</span><span>REV</span><i id="powerTrack"></i><i id=ceilingMark hidden></i><i id="handle"><span id=th>0%</span></i></div></div>
@@ -1347,7 +1343,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <button id=pickTo><small>TO</small><span id=toPort>Choose port</span></button>
 </div>
 <div id=portMap role=group aria-label="Ferry terminals"><canvas id=portChart width=900 height=900 aria-hidden=true></canvas></div>
-<div id=portActions><span id=portInfo role=status></span><button id=freePort aria-pressed=false>∞  Roam Around</button></div>
+<div id=portActions><span id=portInfo role=status></span><button id=freePort aria-pressed=false>Roam Around</button></div>
 <div class="bottomline"><small>SCENE</small></div>
 <div class="scenes"><button data-scene="morning" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 15h23M8 20h19M3 25h17M4 10h22a6 6 0 0 0-8-4A7 7 0 0 0 5 10"/></svg><span>Foggy <br>Morning</span></button><button data-scene="storm" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 15a5 5 0 0 1 3-9 7 7 0 0 1 13 2 4 4 0 0 1 3 8H5M9 19l-3 6m10-6-3 6m10-6-3 6"/></svg><span>Stormy <br>Day</span></button><button data-scene="sunset" aria-pressed="true"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M2 18h26M6 22h18M10 26h10M7 18a8 8 0 0 1 16 0M15 2v4M4 7l3 3m19-3-3 3"/></svg><span>Serene <br>Sunset</span></button><button data-scene="night" aria-pressed="false"><span>Starry <br>Night</span></button></div>
 <button id="startJourney" disabled>Start the Voyage</button>

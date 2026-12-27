@@ -4070,7 +4070,7 @@ for(let trip of choices){
   const length=trip.points.reduce((sum,[a,b],i,p)=>i?sum+Math.hypot(a-p[i-1][0],b-p[i-1][1]):0,0)
   row.innerHTML='<span>'+trip.name+'<small>'+trip.island+'</small></span><em>'+distanceText(length)+'<small></small></em>'
  }
- row.dataset.port=trip===roam?'∞':sailings.indexOf(trip)+1
+ row.dataset.port=trip===roam?'':sailings.indexOf(trip)+1
  row.onclick=()=>selectDestination(trip)
  $('options').append(row)
 }
@@ -4269,24 +4269,20 @@ function syncTipsButton(){
  tipsButton.setAttribute('aria-pressed',String(controlTips))
  tipsButton.querySelector('.switchState').textContent=controlTips?'On':'Off'
 }
-function showThrottleTip(waiting){
- const visible=controlTips&&waiting&&(lessons.has('power')||lessons.has('returning'))
- $('startHint').hidden=!visible
- if(visible)$('lever').setAttribute('aria-describedby','startHint')
- else $('lever').removeAttribute('aria-describedby')
-}
 syncTipsButton()
 tipsButton.onclick=()=>{
  controlTips=!controlTips
  if(controlTips){
   completeLesson('guidedControls')
-  lessons.delete('returning')
+  // Only a completed guide needs a replay. Preserve unfinished steps.
+  if(lessons.delete('returning')){
+   for(const step of ['power','steer','orbit','zoom','buoys','photo','shutter','landscape','selfie','slow','stop'])lessons.delete(step)
+  }
   try{localStorage.setItem(lessonKey,JSON.stringify([...lessons]))}catch{}
  }
  syncTipsButton()
  try{localStorage.setItem(tipsKey,controlTips?'on':'off')}catch{}
  if(!opening){
-  showThrottleTip(intro===1||logbook.waitingForPower)
   if(!controlTips){
    for(const id of ['orbitHint','helmHint','photoHint','stopHint'])$(id).hidden=true
   }
@@ -4318,7 +4314,6 @@ function reset(approach=false){
  $('orbitHint').hidden=true
  $('helmHint').hidden=true
  $('helm').removeAttribute('aria-describedby')
- showThrottleTip(!approach)
  arrivalView=null;secured=false;holdTime=0;failed=false;leg=approach?goal:1
  ;[x,z]=route[approach?goal-1:0]
  yaw=approach?arrival:course(route[0],route[1])
@@ -11005,7 +11000,7 @@ function restart(approach=false,rewinding=false){
  collision=null;if(impactSpray)impactSpray.visible=false
  answerShip=null;hornAt=-10
  if(!approach&&!rewinding){
-  // A rewind or docking retry keeps the current lesson progress.
+  // Start Over rolls fresh encounters but retains lessons from this crossing.
   beginPassage()
   plan.tutorial=startTutorial()
   if(plan.tutorial)plan.rescue=false
@@ -11534,10 +11529,7 @@ function startTutorial(){
   syncTipsButton()
  }
  completeLesson('guidedControls')
- if(!teaching())return false
- for(const step of ['power','steer','orbit','zoom','buoys','photo','shutter','landscape','selfie','slow','stop'])lessons.delete(step)
- try{localStorage.setItem(lessonKey,JSON.stringify([...lessons]))}catch{}
- return true
+ return teaching()
 }
 function finishTutorial(){
  if(!plan?.tutorial||!teaching()||logbook.practice||!logbook.usedThrottle)return
@@ -11622,11 +11614,14 @@ function positionCoach(){
   note.style.top=max(note.offsetHeight/2+12,innerHeight*.26)+'px'
   return true
  }
- const r=target.getBoundingClientRect(),ring=$('coachRing')
+ // The photo button has a larger invisible touch area around the visible badge.
+ const badge=name==='photo'?target.querySelector('.photoBadge'):null
+ const r=(badge||target).getBoundingClientRect(),ring=$('coachRing')
  if(!r.width||!r.height){hideCoach();return false}
- const pad=name==='stop'?10:5
+ const pad=badge?3:name==='stop'?10:5
+ const radius=badge?'calc('+getComputedStyle(badge).borderTopLeftRadius+' + '+pad+'px)':name==='steer'?'50%':'8px'
  Object.assign(ring.style,{left:r.left-pad+'px',top:r.top-pad+'px',width:r.width+2*pad+'px',
-  height:r.height+2*pad+'px',borderRadius:name==='steer'?'50%':name==='photo'?'24px':'8px'})
+  height:r.height+2*pad+'px',borderRadius:radius})
  const note=$('coachNote'),half=note.offsetHeight/2
  const above=r.top-2*half>22
  const middle=above?min(innerHeight*(name==='power' ? .33 : .49),r.top-half-20):max(innerHeight*.51,r.bottom+half+20)
@@ -11815,7 +11810,6 @@ function setThrottle(value){
  throttle=max(-.45,min(1,value))
  if(throttle&&logbook.waitingForPower){
   logbook.waitingForPower=false
-  showThrottleTip(false)
   if(logbook.voyage.active){voyageEvent('voyage-resumed');voyageShelf.save()}
  }
  // The scoring clock can also start from motion. Count only a player's
@@ -12640,7 +12634,6 @@ function frame(now){
    const from={angle:angleView,pitch:pitchView,zoom:zoomView}
    centreView(true)
    departureView=from
-   showThrottleTip(false)
   }
   intro=max(0,intro-dt*.65)
   if(!intro)departureView=null

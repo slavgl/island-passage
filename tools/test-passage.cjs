@@ -573,15 +573,30 @@ test('sun exposure eases independently of frame rate and holds during capture',(
  assert.equal(ctx.adaptSun(1,0,.01),0)
 })
 
-test('Interrupted lessons restart while completed voyages switch guidance off',()=>{
- const lessons=new Set(['welcome','guidedControls','power','orbit','discovery'])
- const ctx={lessons,completeLesson:k=>lessons.add(k),departuresMade:4,
-  plan:{tutorial:true},mission:true,logbook:{usedThrottle:true},controlTips:true,
-  syncTipsButton(){},lessonKey:'lessons',tipsKey:'tips',localStorage:new Map()}
- ctx.localStorage.setItem=ctx.localStorage.set
- vm.runInNewContext(source.slice(source.indexOf('function startTutorial('),source.indexOf('function lessonInput(')),ctx)
+test('Tutorial steps survive Start Over, new voyages and browser reloads',()=>{
+ const storage=new Map()
+ storage.setItem=storage.set
+ storage.getItem=storage.get
+ function loadGuide(){
+  const ctx={localStorage:storage,opening:true,$:()=>({setAttribute(){},querySelector:()=>({})}),
+   plan:{tutorial:true},mission:true,logbook:{usedThrottle:true}}
+  const init=source.slice(source.indexOf('const tipsKey='),source.indexOf('let coaching=null'))
+  const tutorial=source.slice(source.indexOf('function startTutorial('),source.indexOf('function lessonInput('))
+  vm.runInNewContext(init+tutorial+';this.steps=lessons;this.toggle=tipsButton.onclick',ctx)
+  return ctx
+ }
+ let ctx=loadGuide()
  assert.equal(ctx.startTutorial(),true)
- assert.deepEqual([...lessons],['welcome','guidedControls','discovery'])
+ for(const step of ['welcome','power','steer','orbit','discovery'])ctx.completeLesson(step)
+ ctx.toggle()
+ assert.equal(ctx.startTutorial(),false)
+ ctx.toggle()
+ for(let attempt=0;attempt<3;attempt++){
+  if(attempt===2)ctx=loadGuide()
+  assert.equal(ctx.startTutorial(),true)
+  assert.deepEqual([...ctx.steps],['guidedControls','welcome','power','steer','orbit','discovery'])
+  assert.equal(ctx.steps.has('zoom'),false)
+ }
  ctx.mission=false
  ctx.finishTutorial()
  assert.equal(ctx.teaching(),true)
@@ -591,7 +606,13 @@ test('Interrupted lessons restart while completed voyages switch guidance off',(
  assert.equal(ctx.teaching(),true)
  ctx.logbook.practice=false
  ctx.finishTutorial()
- assert.equal(ctx.localStorage.get('tips'),'off')
+ assert.equal(storage.get('island-passage.controlTips'),'off')
  assert.equal(ctx.startTutorial(),false)
+ ctx=loadGuide()
+ assert.equal(ctx.startTutorial(),false)
+ ctx.toggle()
+ assert.deepEqual([...ctx.steps],['guidedControls','welcome','discovery'])
+ assert.equal(loadGuide().startTutorial(),true)
+ ctx.toggle()
  assert.equal(ctx.teaching(),false)
 })
