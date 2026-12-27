@@ -489,7 +489,8 @@ main.framing{visibility:hidden}
 #finder{position:fixed;inset:0;z-index:5;overflow:hidden;cursor:grab;touch-action:none;--crop:min(94vw,calc(150dvh - 342px))}
 #finder.approaching{visibility:hidden;pointer-events:none}
 #finder:active{cursor:grabbing}
-#crop{width:var(--crop);aspect-ratio:3/2;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #fff7dcad,0 0 0 150vmax #031b26ca;pointer-events:none}
+#crop,#scopeFrame{box-shadow:0 0 0 1px #fff7dcad,0 0 0 150vmax #031b26ca;}
+#crop{width:var(--crop);aspect-ratio:3/2;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
 /* #finder.wide #crop{aspect-ratio:5/2} */
 #crop:before{content:"";position:absolute;inset:33.333% 0;border-block:1px solid #fff5}
 #crop:after{content:"";position:absolute;inset:0 33.333%;border-inline:1px solid #fff5}
@@ -546,8 +547,9 @@ main.framing>*{pointer-events:none!important;visibility:hidden}
 #trim[data-quality=Acceptable]{color:#f9f0d7}
 #trim[data-quality=Excellent]{color:#ffda84}
 #stopHint{margin:5px auto 0;max-width:245px;font:13px/1.4 system-ui;color:#fff2d2}
-#photoHint{position:fixed;left:50%;top:56%;transform:translate(-50%,-50%);width:max-content;max-width:80vw;text-align:center;background:#0b3f4ac9}
-#photoHint:after{display:none}
+#photoHint,#scopeHint{position:fixed;max-width:80vw;text-align:center;background:#0b3f4ac9}
+#photoHint{left:50%;top:56%;transform:translate(-50%,-50%);width:max-content}
+#photoHint:after,#scopeHint:after{display:none}
 #discoveryHint:not([hidden]){display:block;color:#c2e7e2;font:13px/1.35 system-ui;max-width:235px;margin:9px auto 0}
 #loss{width:min(92vw,448px);padding:0;background:#f7eed9;color:#123e43;border:0;border-radius:3px;text-align:left;box-shadow:0 0 0 100vmax #011923a8,0 16px 60px #001821aa;z-index:40;max-height:94dvh;overflow:auto;touch-action:pan-y}
 main.impacting>:not(#loss){opacity:0!important;pointer-events:none!important;transition:opacity .18s ease-out}
@@ -942,8 +944,8 @@ main:has(:is(#loss,#success,#panel):not([hidden])) #discoveryPopup{display:none}
  #departures .scenes button{min-height:52px}
 }
 body.observing main,body:has(#print[open]) #scope{visibility:hidden;pointer-events:none}
-#scope:not([hidden]){position:fixed;inset:0;z-index:12;touch-action:none;cursor:grab;color:#fff5d6;background:radial-gradient(ellipse closest-side,#0000 68%,#00142155 105%,#001421e8 165%),linear-gradient(transparent 74%,#001421c9);user-select:none}
-#scopeHint{position:fixed;left:0;right:0;margin:auto;top:clamp(140px,26dvh,215px);z-index:8;display:none;width:min(280px,82vw);text-wrap:balance;text-align:center;padding:7px 4px;background:#062d3ade;color:#ffe4ae;border:1px solid #ffdfa26b;border-radius:5px;font:600 clamp(12px,1.2vw,14px)/1.3 system-ui;pointer-events:none}
+#scope:not([hidden]){position:fixed;inset:0;z-index:12;touch-action:none;cursor:grab;color:#fff5d6;user-select:none}
+#scopeHint{left:0;right:0;margin:auto;top:clamp(140px,26dvh,215px);z-index:8;display:none;width:max-content;text-wrap:balance}
 .scopeArmed #scopeHint{display:block}
 .scopeArmed :is(#helmHint,#orbitHint,#photoHint){visibility:hidden}
 @media(max-height:540px){.scopeArmed #scopeHint{top:12px;width:min(260px,44vw)}}
@@ -952,10 +954,11 @@ body.observing main,body:has(#print[open]) #scope{visibility:hidden;pointer-even
 #binoculars[aria-pressed=true]{background:#ffdfa2;color:#103745}
 .scopeArmed #sea{cursor:crosshair}
 .scopeArmed .lookout{pointer-events:none!important}
+.scopeArmed .lookout:not(.danger),.scopeArmed .lookout.danger .photoBadge svg{visibility:hidden}
 #scopeFrame,#scopeBar{transition:opacity .24s ease-out}
 #scope.approaching #scopeFrame,#scope.approaching #scopeBar{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#scopeFrame,#scopeBar{transition:none}}
-#scopeFrame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,96dvh);aspect-ratio:1.5;border:1px solid #fff5d68f;box-sizing:border-box;pointer-events:none;display:grid;place-items:center}
+#scopeFrame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,96dvh);aspect-ratio:1.5;box-sizing:border-box;pointer-events:none;display:grid;place-items:center}
 #scopeLenses{display:flex;gap:6px;align-items:center}
 #scopeBar #scopeFlip{width:44px;height:48px;padding:0;display:grid;place-items:center}
 #scopeFlip svg{width:26px;height:26px}
@@ -994,6 +997,7 @@ body:has(#coach:not([hidden]):is([data-step=orbit],[data-step=zoom])) :is(main,m
 .bearing:after{transform:scaleX(-1)}
 #coachNote strong{display:block;color:#ffe2aa;font:bold clamp(19px,5.7vw,25px)/1.16 Georgia,serif;text-wrap:balance}
 #coachNote p{margin:7px auto 0;text-wrap:balance}
+#scope.teachFlip #scopeFlip{color:#ffdf9f;background:#20444c}
 #scope.teachFlip #scopeFlip,#scope.teachCapture #scopeShot{border-color:#ffdb90;animation:guidePulse 2.6s ease-in-out infinite}
 #scope:is(.teachFlip,.teachCapture) #scopeBar span{display:block;color:#ffe3a3;font-weight:600;text-wrap:balance;text-align:center}
 @media(max-height:520px){#scope:is(.teachFlip,.teachCapture) #scopeBar span{position:fixed;bottom:calc(100% + 8px);background:#082d3ee8;padding:5px 10px;border-radius:5px}}
@@ -1103,7 +1107,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 </button>
 -->
 <button id=settings aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="m10 2-.6 2.6-2 .9L5 4.2 2.9 8l2.2 1.8v4.4L2.9 16 5 19.8l2.4-1.3 2 .9L10 22h4l.6-2.6 2-.9 2.4 1.3 2.1-3.8-2.2-1.8V9.8L21.1 8 19 4.2l-2.4 1.3-2-.9L14 2Z"/><circle cx="12" cy="12" r="3.5"/></svg></button>
-</div><div id=scopeHint role=status>Tap your ferry for a selfie, or tap anywhere else to look around.</div></aside>
+</div><div id=scopeHint class=controlHint role=status></div></aside>
 <button type=button id=discoveryPopup aria-live=polite aria-atomic=true title="Dismiss discovery" hidden>
 <svg class=goldFrame aria-hidden=true fill="none" stroke="currentColor"><rect width="100%" height="100%" rx="3" pathLength="1"/></svg>
 <svg class=compassRose aria-hidden=true viewBox="0 0 160 54" fill="none" stroke="currentColor">

@@ -11577,7 +11577,7 @@ function guardLesson(event){
    event.stopImmediatePropagation()
    return
   }
-  if(!['photo','selfie','landscape','stop'].includes(coaching.name)){
+  if(!['photo','landscape','stop'].includes(coaching.name)){
    event.preventDefault()
    return
   }
@@ -11692,7 +11692,7 @@ function updateControlHints(){
   }
  }
  // Introduce the free camera in a quiet stretch, outside the wildlife lesson.
- // If the player closes before flipping, offer the other view later.
+ // Either first view completes this prompt. The flip button introduces the other.
  if(!coaching&&R&&!intro&&elapsed>=9&&!fingers.size&&lessons.has('steer')&&
     (!mission||lessons.has('buoys'))&&
     !pod.length&&!incident&&!flight.body.visible&&!softTip&&canOrbit()&&
@@ -11704,10 +11704,8 @@ function updateControlHints(){
    showCoach('orbit',viewport,'Look around',touch?'Drag one finger across the water to orbit your ferry.':'Drag across the water or use the left and right arrows to orbit your ferry.')
   }else if(!lessons.has('zoom')){
    showCoach('zoom',viewport,'Take a closer look',touch?'Spread two fingers apart or pinch together to zoom.':'Scroll over the water or press + or - to zoom.')
-  }else if(cameraDue&&!lessons.has('landscape')&&logbook.lastCameraTip!=='landscape'){
-   showCoach('landscape',$('binoculars'),'Frame your own view',action+' the camera, then choose any part of the scenery.')
-  }else if(cameraDue&&!lessons.has('selfie')&&logbook.lastCameraTip!=='selfie'){
-   showCoach('selfie',$('binoculars'),'Your ferry in the frame',action+' the camera, then choose your ferry for a selfie.')
+  }else if(cameraDue&&!lessons.has('landscape')&&!lessons.has('selfie')&&!logbook.lastCameraTip){
+   showCoach('landscape',$('binoculars'),'Frame your own view',action+' the camera to take a free photo or a ferry selfie.')
   }
  }
  if(coaching){
@@ -12214,14 +12212,11 @@ function scopeMagnification(value){
  else binoculars.zoom=max(1,min(10,value))
  $('scopeZoom').textContent=+binoculars.zoom.toFixed(1)+'\u00d7'
 }
-const defaultScopeHint=$('scopeHint').textContent
 function teachCameraAim(active){
  const step=coaching?.name
- const guided=active&&(step==='landscape'||step==='selfie')
+ const guided=active&&step==='landscape'
  const action=touchTips.matches?'Tap':'Click'
- $('scopeHint').textContent=guided
-  ?step==='selfie'?action+' your ferry to frame a selfie.':action+' the water, shore or sky to frame a free photo.'
-  :defaultScopeHint
+ $('scopeHint').textContent=action+' the water, shore or sky for a photo, or your ferry for a selfie.'
  if(guided){
   logbook.lastCameraTip=step
   logbook.cameraTipAfter=logbook.elapsed+30
