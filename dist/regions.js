@@ -1376,6 +1376,7 @@ function landingWaterfront(yard,index){
 }
 
 function landingVillage(dock,index){
+ const parking=parkingLot(dock)
  const {centre}=landings[index]
  const yard=shipyard(),{tier,triangle,tube,mesh}=yard
  landingWaterfront(yard,index)
@@ -1410,12 +1411,34 @@ function landingVillage(dock,index){
     part(s*offset,19,-19.9,8.5,10,1,chalk)
     part(s*offset,20,-20.5,7,8,.56,glass)
     part(s*offset,20,-20.87,.42,8,.36,chalk)
+    part(s*offset,25.6,-20.88,7,.38,.37,chalk)
+    part(s*offset,18.68,-20.35,9.2,.52,2,chalk)
    }
    part(s*(w-2),15,-30,1.15,15,1.15,chalk)
+   tube([x+s*(w-2),25,v-30],[x+s*(w-6),29.55,v-30],.44,chalk)
+   part(s*4,15,-20.22,.83,14.4,1,chalk)
+   // Cedar benches and slatted planter boxes at the village shops.
+   if(!i){
+    const b=s*16
+    for(let k=-1;k<=1;k++)part(b,16.78,-25+k*.95,12,.43,.81,timber)
+    for(let k=0;k<2;k++)part(b,17.65+k,-23.75,12,.76,.46,timber)
+    for(const k of [-4,4])part(b+k,15.15,-25,.67,1.74,3.1,iron)
+    part(s*26,15.18,-28,5.5,3.5,5.5,timber)
+    for(const y of [15.68,18.16])part(s*26,y,-28,5.72,.36,5.72,iron)
+    for(let k=0;k<13;k++){
+     const a=k*2.4
+     const foot=[x+s*26,18.52,v-28],tip=[foot[0]+3*cos(a),20+2*sin(k*1.41),foot[2]+3*sin(a)]
+     triangle(foot,tip,[tip[0]+sin(a),tip[1]+1.4,tip[2]-cos(a)],k%2?0x759649:0x417345)
+    }
+   }
   }
   part(0,14,-26,w*2,1.26,13,timber)
   part(0,15,-20,7.4,14,1.1,iron)
   part(0,22,-20.75,5,6,.49,glass)
+  part(2.71,19.3,-21,.37,2,.59,0xecbd76)
+  part(0,15.31,-22.4,9.3,.18,3.26,0x453c36)
+  part(0,28.56,-20,8.5,.91,1.6,chalk)
+  for(let j=-2;j<=2;j++)part(0,h+5+j*.68,-20.8,4.68,.25,.48,chalk)
   part(0,29.6,-26,2*w+3,1.11,14,i%2?roof:0x377775)
   part(0,h+2,-19.9,6,6,.76,chalk);part(0,h+2.7,-20.4,4.7,4.6,.51,glass)
   part(w*.57,h-1,10,4,16,4,0x834a34)
@@ -1428,12 +1451,12 @@ function landingVillage(dock,index){
    g.fillText(shops[index],384,86,724)
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
    const sign=new T.Mesh(new T.PlaneGeometry(61,10),new T.MeshBasicMaterial({map}))
-   sign.rotation.y=PI;sign.position.set(x,34,v-33.2);dock.add(sign)
+   sign.rotation.y=PI;sign.position.set(x,34,v-34.3);dock.add(sign)
   }
   const car=palette[(index+i+3)%6]
-  part(-side*(w+11),13,-5,8,4,18,car)
-  part(-side*(w+11),17,-4,7,3,10,glass)
-  part(-side*(w+11),20,-4,7.3,.69,10,car)
+  const pad=14.7+9*smooth(565,805,v)
+  part(-side*(w+11),5,-5,13,pad-5,23,0x777673)
+  parking.add(x-side*(w+11),pad,v-5,(index+i)%4,car,i%2===1)
  }
  for(let v=350;v<700;v+=78){
   const u=centre(v)+37
@@ -1441,13 +1464,14 @@ function landingVillage(dock,index){
   tube([u,41,v],[u-6,41,v],.52,iron)
   tier(39.4,1.5,2.4,v-1.65,v+1.65,0xeab46e,0,u-6)
  }
+ parking.finish()
  const village=mesh()
  lightWindows(village.geometry,village.material)
  dock.add(village)
 }
 
 // A broad loading apron, Quay Market, passenger concourse and highway.
-function tsawwassen({block,lanes,label,hall,parked}){
+function tsawwassen({block,lanes,label,hall,parked,kiosk,bus}){
  const paving=0x535a5d,line=0xf5ebd2,blue=0x17638b,glass=0x214659,ochre=0xe9b750
  block(0,7,705,950,16,600,paving)
  for(const u of [-340,-172,0,172,340]){
@@ -1472,19 +1496,10 @@ function tsawwassen({block,lanes,label,hall,parked}){
  }
  hall(381,615,157,94,35)
  label('PASSENGER TERMINAL',381,38,567,143,14)
- for(let i=0;i<5;i++){
-  const u=326+24*i
-  block(u,22,695,12,13,42,line)
-  block(u,24,695,12.3,5,42.3,glass)
-  block(u,18,695,12.4,3,42.4,blue)
- }
+ for(let i=0;i<5;i++)bus(326+24*i,695,12,42)
  // Split gables and clerestory above the market's waterfront windows.
  hall(86,462,75,88,37)
- for(let u of [66,106]){
-  for(let side of [-1,1])for(let i=0;i<12;i++)
-   block(u+side*(i*1.75+.8),70-i,462,2,2.6,99,blue)
-  block(u,56,411,28,7,2,glass)
- }
+ for(const u of [66,106])block(u,56,414,38,9,2,glass)
  label('QUAY MARKET',86,36,410,73,10)
  hall(-254,466,91,84,34)
  hall(-270,470,39,45,70)
@@ -1493,13 +1508,7 @@ function tsawwassen({block,lanes,label,hall,parked}){
  for(let u of [-285,-278,-256])block(u,107,472,1,28,1,glass)
  label('TSAWWASSEN',-254,36,423,88,13)
  for(const u of [-460,460])for(let i=0;i<11;i++)block(u,10,420+i*56,32,14,30,0x82827b,.2*i)
- for(let i=0;i<10;i++){
-  const u=-148+i*18
-  block(u,16,966,5,2,55,line)
-  block(u,22,966,6,12,13,line)
-  block(u,25,966,6.2,5,13.4,glass)
-  block(u,34,944,6,3,1,i===8?0xcb4034:0x4fc684)
- }
+ for(let i=0;i<10;i++)kiosk(-148+i*18,966,i===8)
  block(-67,37,966,187,3,44,blue)
  label('VEHICLE CHECK-IN',-67,40,943,126,12)
  // A low operations building at the departure end of the apron.

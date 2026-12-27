@@ -359,3 +359,44 @@ test('binoculars allow passing traffic at departure but hold an approaching boat
  sim.advanceFleet(.05)
  assert.ok(!crossing.waiting)
 })
+
+test('binoculars only take over after a tap, never after a drag or a second button press',()=>{
+ const button={},view={},taps=[]
+ const ctx={R:true,controlsLive:()=>true,photoOrbit:null,collision:null,dragged:false,intro:1,
+  binoculars:null,viewport:view,aimScope:(x,y)=>taps.push([x,y]),$:()=>button,
+  document:{body:{classList:{toggle(){}}}},pressed:false}
+ button.setAttribute=(k,v)=>{if(k==='aria-pressed')ctx.pressed=v}
+ vm.runInNewContext(section('let scopeArmed=', 'function leaveScope(')+
+  section('viewport.onclick=e=>{',' let chosen=null,best=Infinity')+'}',ctx)
+ button.onclick()
+ assert.equal(ctx.pressed,'true')
+ assert.equal(ctx.binoculars,null)
+ ctx.dragged=true
+ view.onclick({clientX:240,clientY:310})
+ assert.deepEqual(taps,[])
+ button.onclick()
+ assert.equal(ctx.pressed,'false')
+ button.onclick()
+ ctx.dragged=false
+ view.onclick({clientX:122,clientY:195})
+ assert.deepEqual(taps,[[122,195]])
+})
+
+test('binoculars cap close-up detail and release temporary fittings when looking away',()=>{
+ const binoculars={refresh:0,zoom:4,details:new Map()}
+ const items=Array.from({length:6},(_,i)=>({actor:{i},r:30,aim:{
+  distanceTo:()=>500+i*20,project:()=>({x:0,y:0})}}))
+ const removed=[],updated=[]
+ const ctx={binoculars,max:Math.max,t:1,C:{updateMatrixWorld(){}},subjects:()=>items,
+  dressSubject({actor},restore,updates){
+   restore.push(()=>removed.push(actor.i))
+   updates.push(()=>updated.push(actor.i))
+  }}
+ vm.runInNewContext(section('function scopeDetails(', 'function drawScope('),ctx)
+ ctx.scopeDetails(.01,false)
+ assert.deepEqual(updated,[0,1,2])
+ ctx.subjects=()=>[]
+ ctx.scopeDetails(0,true)
+ assert.deepEqual(removed,[0,1,2])
+ assert.equal(binoculars.details.size,0)
+})

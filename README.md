@@ -232,4 +232,4 @@ Embedded in `dist/index.html` as MP3 data.
 
 ### Binoculars
 
-Tap the binoculars below the map or press B. Orbit and zoom as usual, then tap where you want to look. Drag to pan, then pinch, scroll or tap the magnification button to cycle from 1x to 10x. The shutter saves the framed landscape as a still in the Photo Journal. Other traffic and wildlife keep moving while your ferry and voyage timer pause. Close or press Escape to return to sailing with your previous throttle setting.
+Tap the binoculars below the map or press B. Keep sailing, orbiting and zooming until you tap where you want to look. Tap the binoculars again to cancel. Drag to pan, then pinch, scroll or tap the magnification button to cycle from 1x to 10x. The shutter saves the framed landscape as a still in the Photo Journal. Other traffic and wildlife keep moving while your ferry and voyage timer pause. Close or press Escape to return to sailing with your previous throttle setting.

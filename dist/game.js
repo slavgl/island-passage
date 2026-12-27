@@ -1434,15 +1434,17 @@ function shoreAnchor([u,v]){
  return {u,v,y:(a[1]+b[1])/2,angle}
 }
 function trimScenery(){
+ updateParking()
  updateTrunks()
- const branchRange=930*min(1.82,max(1,C.projectionMatrix.elements[5]/2.1))
+ const detailScale=binoculars?min(2.4,Math.sqrt(binoculars.zoom)):1
+ const branchRange=930*min(binoculars?2.65:1.82,max(1,C.projectionMatrix.elements[5]/2.1))
  const tideOffset=-1.6+1.6*cos(t*.012+tidePhase*1.5)
  const limit=2.85/(weather.density.value*cos(Math.atan(Math.tan(C.fov*PI/360)*Math.hypot(1,C.aspect))))
  for(let tile of sceneryTiles){
   if(tile.userData.spray&&weather.rainfall.value<.01){tile.visible=false;continue}
   if(tile.userData.tidal)tile.position.y=tideOffset
   const {center,radius}=tile.userData.worldBounds||tile.boundingSphere
-  const range=tile.userData.boughs?branchRange:tile.userData.range??Infinity
+  const range=tile.userData.boughs?branchRange:(tile.userData.range??Infinity)*detailScale
   tile.visible=(C.position.x-center.x)**2+(C.position.z-center.z)**2<(min(limit,range)+radius)**2
  }
 }
@@ -2698,6 +2700,10 @@ function ferryKit(boat,deckGuests=[]){
    part(s*2.29,1.14,6.57,.67,.16,.12,red)
    part(s*2.21,1.38,-6.64,.54,.19,.12,tall?white:rubber)
    if(tall)part(s*2.33,2.21,-6.69,1.13,.14,.09,trim)
+   // Raked windshield surround and wipers at the base of the glass.
+   const edge=part(s*2.52,(h+top)/2,(rake+front)/2,.21,Math.hypot(top-h,rake-front),.23,paint)
+   edge.rotation.x=Math.atan2(rake-front,top-h);edge.rotation.z=s*.15
+   part(s*1.16,h+.1,front+.04,2.02,.077,.13,trim).rotation.y=.065
    // Painted rear pillars follow the slope of the hatch.
    const post=part(s*2.54,(h+top)/2,(back+lip)/2-.16,.34,Math.hypot(top-h,back-lip),.43,paint)
    post.rotation.x=Math.atan2(lip-back,top-h);post.rotation.z=s*.15
@@ -4771,6 +4777,78 @@ function hitsPier(X,Z,A){
  return false
 }
 const mooredFerries=[],pierLights=[]
+// Share the ferry's coachwork across terminals. Each row type uses one
+// instanced draw, including lights, tyres and the separately tinted paint.
+const parkingModels=new Map(),parkingBatches=[]
+const motorPaint=new T.MeshLambertMaterial({vertexColors:true})
+motorPaint.onBeforeCompile=shader=>{
+ shader.uniforms.night=weather.night
+ shader.vertexShader='attribute float saloon;varying float sheen;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+  vColor = saloon==8. ? instanceColor : color;
+  sheen = saloon==7. ? smoothstep(17.9,21.,position.y) : 0.;`)
+ shader.fragmentShader='uniform float night;varying float sheen;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  outgoingLight+=sheen*vec3(.062,.118,.151)*(1.-.94*night);
+  #include <opaque_fragment>`)
+}
+function parkingGeometry(style,close){
+ const key=style*2+Number(close)
+ if(parkingModels.has(key))return parkingModels.get(key)
+ const model=new T.Group(),kit=ferryKit(model),tint=0xff00ff
+ if(style>=4){
+  kit.longLoad(0,0,style===4?'truck':'rv')
+  for(const part of model.children)if(part.material.color.getHex()===0xc3452c)part.material.color.setHex(tint)
+ }else if(close){
+  // The deck builder reserves the full trim package for end-of-lane cars.
+  kit.car(0,90,tint,style!==0,[3,1,2,4][style])
+  for(const part of model.children)part.position.z-=90
+ }else{
+  const h=style?3.38:2.82
+  kit.box(0,15.64,0,6,1,11,0x17202b)
+  kit.box(0,15.5+h/2,0,6.12,h-.7,13,tint)
+  kit.box(0,16.1+h,style===3?-1:.45,5.35,2,style===3?5:8,0x20384b)
+  kit.box(0,17.16+h,style===3?-.94:.64,5,.28,style===3?4:6,tint)
+  for(const side of [-1,1])kit.box(side*2.25,17.28,-6.54,1.34,.51,.16,0xffecc6)
+ }
+ // Reuse the kit's material channel to separate paint from glass and trim.
+ for(const part of model.children)if(part.material.color.getHex()===tint)part.userData.lamp=8
+ const geometry=batchFerry(model,false,true)
+ for(const name of ['stance','person'])geometry.deleteAttribute(name)
+ geometry.computeBoundingSphere()
+ parkingModels.set(key,geometry)
+ return geometry
+}
+function parkingLot(parent){
+ const rows=new Map()
+ return {
+  add(x,y,z,style,color,reverse=false){
+   const key=style+':'+Math.floor(z/185)
+   if(!rows.has(key))rows.set(key,{style,spots:[]})
+   rows.get(key).spots.push([x,y,z,color,reverse])
+  },
+  finish(){
+   parent.updateMatrixWorld(true)
+   for(const {style,spots} of rows.values()){
+    const near=parkingGeometry(style,true),far=style>=4?near:parkingGeometry(style,false)
+    const cars=new T.InstancedMesh(near,motorPaint,spots.length)
+    cars.name='Terminal vehicles'
+    spots.forEach(([x,y,z,color,reverse],i)=>{
+     cars.setMatrixAt(i,new T.Matrix4().makeRotationY(reverse?PI:0).setPosition(x,y-15.15,z))
+     cars.setColorAt(i,new T.Color(color))
+    })
+    cars.computeBoundingSphere()
+    parent.add(cars)
+    if(near!==far)parkingBatches.push({cars,near,far,bounds:cars.boundingSphere.clone().applyMatrix4(parent.matrixWorld)})
+   }
+  }
+ }
+}
+function updateParking(){
+ const reach=315*max(1,binoculars?binoculars.zoom:C.projectionMatrix.elements[5]*.49)
+ for(const {cars,near,far,bounds} of parkingBatches){
+  const limit=reach*(cars.geometry===near?1.12:1)+bounds.radius
+  cars.geometry=C.position.distanceToSquared(bounds.center)<limit*limit?near:far
+ }
+}
 function terminal({point:[a,b],axis,name,number,occupied,model},index){
  let dock=new T.Group();dock.position.set(a,0,b);dock.rotation.y=-axis;S.add(dock);pierLights.push({dock,number})
  if(!number){
@@ -4869,9 +4947,9 @@ function ferryPort(main=false){
  else{site.position.set(swartz[0],0,swartz[1]);site.rotation.y=-departure}
  const parts=[],concrete=0xc6c4b9,paint=0xf2eee0,asphalt=0x505659,
  dark=0x233846,windows=0x244f62,trim=0x196596,amber=0xf4b933
- const block=(u,y,v,w,h,d,color,angle=0)=>{
+ const block=(u,y,v,w,h,d,color,angle=0,tilt=0)=>{
   if(w>=16&&d>=16&&h>=8)localBlock(site,u,v,w,d,y+h/2)
-  parts.push([u,y,v,w,h,d,color,angle])
+  parts.push([u,y,v,w,h,d,color,angle,tilt])
  }
  let state=main?752:242
  const random=()=> (state=state*16807%2147483647)/2147483647
@@ -4886,20 +4964,13 @@ function ferryPort(main=false){
  }
  // Ticketed traffic, a trailer staging area and short-stay parking.
  const palette=[0xe7e9e4,0xbd4240,0x334556,0x95a1a6,0xfdfcf4,0x252f39,0x457697,0xc8c7c0,0x61716b]
- function parked(u,v,truck=false){
-  let color=palette[Math.floor(random()*palette.length)]
-  let h=3+random()*1.6
-  block(u+.54,15.18,v+.6,7.7,.24,truck?34:14.6,0x282f33)
-  if(truck){
-   block(u,20.7,v+4,7.9,9,25,paint)
-   block(u,20,v-12,8,8,7,color)
-   block(u,21,v-15.6,7,3,.4,windows)
-   block(u,25.4,v+4,8,.45,25,0xd2d6d5)
-  }else{
-   block(u,15.8+h/2,v,6.4,h,13,color)
-   block(u,16.4+h,v+.5,5.7,2.5,8.2,0x1a323e)
-   block(u,17.8+h,v+.6,5.4,.6,6.8,color)
-  }
+ const lot=parkingLot(site)
+ function parked(u,v,truck=false,parking=false){
+  const color=palette[Math.floor(random()*palette.length)],choice=random()
+  const style=truck?(choice<.82?4:5):v<470?Math.abs(Math.round(u/11)+2)%4:
+   choice<.42?0:choice<.72?1:choice<.84?2:3
+  lot.add(u,15.15,v,style,color,parking&&Math.sin(u*17+v)>0)
+  block(u+.29,15.075,v+.31,7,.11,truck?25:13.8,0x30373b)
  }
  function lanes(start,count,front,rows,truck=false,parking=false){
   let step=truck?40:17,w=truck?14:10
@@ -4911,34 +4982,87 @@ function ferryPort(main=false){
    for(let j=0;j<rows;j++){
     if(parking)block(u+w/2,15.12,front+j*step,w,.16,.55,paint)
     if(parking?random()>.78:j>=queued)continue
-    parked(u+w*.5+random()-.5,front+step*(j+.5),truck)
+    parked(u+w*.5+random()-.5,front+step*(j+.5),truck,parking)
    }
   }
   block(start+count*w/2,15.18,front,count*w,.2,1.5,paint)
+ }
+ function kiosk(u,v,closed){
+  // Glazed toll office, curb guards, protective bollards and lane signal.
+  block(u,16,v,6.8,2,43,concrete)
+  block(u,21.9,v,6,10.4,12,paint)
+  block(u,23.7,v,6.22,4.5,12.3,windows)
+  block(u,21.3,v,6.8,.53,12.8,trim)
+  block(u,27.4,v,8,.86,14,trim)
+  block(u,26.65,v,7,.55,13,concrete)
+  block(u,33,v,1.7,12,2.1,dark)
+  for(const side of [-1,1]){
+   for(const end of [-1,0,1])block(u+3.09*side,23.7,v+5.95*end,.33,4.8,.49,paint)
+   block(u+1.93*side,18.5,v-10,.79,4.4,.79,amber)
+   block(u+1.93*side,19.75,v-10,.84,.6,.84,dark)
+   block(u+1.8*side,23.7,v-6.22,.22,4.52,.27,paint)
+  }
+  block(u,18.4,v-6.1,5.9,1.4,.26,trim)
+  block(u,17.5,v-17,5,.41,6,amber)
+  const y=main?33.8:36.5
+  u+=9
+  block(u,y,944,8.2,5.5,1.3,dark)
+  block(u,y+2.7,943.5,8.4,.54,3,dark)
+  for(const sign of [-1,1]){
+   if(closed)block(u,y,943.22,.85,5.3,.23,0xff4536,0,sign*.78)
+   else block(u+sign*1.14,y-.31,943.23,.83,3.9,.23,0x52ffac,0,-sign*.78)
+  }
+  if(!closed)block(u,y+.52,943.21,.86,3.31,.31,0x52ffac)
+ }
+ function bus(u,v,w,d){
+  block(u,16,v,w-.8,1.5,d-1,dark)
+  block(u,21.5,v,w,10,d,paint)
+  block(u,23,v,w+.23,4.9,d+.24,windows)
+  block(u,18.2,v,w+.27,1.88,d+.28,trim)
+  block(u,26.65,v-1,w-2,1.2,d*.41,concrete)
+  block(u,24.65,v-d/2-.2,w-.74,1.24,.4,dark)
+  block(u,22.7,v-d/2-.18,.25,4.6,.35,dark)
+  block(u,17,v-d/2-.24,w-.58,.73,.51,steel)
+  for(const side of [-1,1]){
+   block(u+side*(w/2-.99),18.63,v-d/2-.27,1.36,.79,.32,white)
+   block(u+side*(w/2+.38),22.6,v-d*.46,.68,1.62,.84,dark)
+   for(let i=1;i<8;i++)block(u+side*w/2,23,v+d*(i/8-.5),.53,5,.31,dark)
+   for(const end of [-1,1]){
+    block(u+side*(w/2-.4),16.65,v+d*.32*end,1.3,3.4,3.45,0x151e27)
+    block(u+side*(w/2+.29),16.66,v+d*.32*end,.17,1.8,1.8,steel)
+   }
+  }
  }
  function hall(u,v,w,d,h){
   block(u,15+h/2,v,w,h,d,concrete)
   block(u,12+h,v,w+1,8,d+1,windows)
   block(u,16+h,v,w+6,2,d+6,trim)
   block(u,18+h,v,w-2,2,d-2,paint)
-  for(let i=-1;i<2;i++)block(u+i*w*.22,21+h,v,13,5,10,0x939c9e)
+  for(let i=-1;i<=1;i++){
+   block(u+i*w*.22,21+h,v,13,5,10,0x939c9e)
+   for(let j=-1;j<=1;j++)block(u+i*w*.22,21+h+j,v-5.12,11,.5,.4,dark)
+  }
+  for(const side of [-1,1]){
+   const front=v+side*(d/2+.85)
+   for(let j=-Math.floor(w/17);j<=Math.floor(w/17);j++)
+    block(u+j*8.4,12+h,front,.54,8.2,.56,steel)
+   for(let j=-1;j<=1;j++){
+    block(u+j*w*.29,21.1,front,15,12,1.1,windows)
+    for(const k of [-1,0,1])block(u+j*w*.29+k*7,21.1,front+side*.64,.65,12,.5,paint)
+    block(u+j*w*.29,28,front+side*3,19,1,8,trim)
+    block(u+j*w*.29,20,front+side*.69,14,.39,.32,steel)
+   }
+  }
  }
  if(main){
-  tsawwassen({block,lanes,label,hall,parked})
+  tsawwassen({block,lanes,label,hall,parked,kiosk,bus})
  }else{
   // Apron and divided access road, with a bank of ticket booths.
   block(-40,9,705,1000,12,600,asphalt)
   // The service hall screens the bend beyond the toll canopy.
   block(-226,9,1043,138,12,88,concrete)
   hall(-226,1043,118,68,33)
-  for(let i=-3;i<=3;i++){
-   let u=-45+i*18
-   block(u,16,965,6,2,45,concrete)
-   block(u,22,965,6,12,12,paint)
-   block(u,24,965,6.3,5,12.3,windows)
-   block(u,32,965,1.6,17,2,dark)
-   block(u,38,944,7,4,1,i===3?red:0x2cd785)
-  }
+  for(let i=-3;i<=3;i++)kiosk(-45+i*18,965,i===3)
   block(-45,40,965,139,3,41,trim)
   label('SWARTZ BAY',-45,44,944,93,11)
   // Directional lane dividers and merge areas.
@@ -4952,6 +5076,8 @@ function ferryPort(main=false){
    block(u,15.5,748,6,1,360,concrete)
    for(let v of [585,735,885]){
     block(u,35,v,1.1,39,1.1,0x7e898f)
+    block(u,18,v,2.33,4.5,2.33,steel)
+    block(u,20.45,v,1.53,.69,1.53,amber)
     block(u,55,v,14,1,1.2,dark)
     for(let s of [-1,1])block(u+6*s,55,v,4,1.6,4,paint)
    }
@@ -4960,12 +5086,7 @@ function ferryPort(main=false){
   hall(-366,479,194,91,32)
   hall(301,466,151,64,23)
   label('ARRIVALS   /   DEPARTURES',-366,34,432,155,14)
-  for(let i=0;i<4;i++){
-   let u=-518+14*i
-   block(u,21,477,10,12,43,paint)
-   block(u,23,477,10.3,5,43.3,windows)
-   block(u,18,477,10.4,2,43.4,trim)
-  }
+  for(let i=0;i<4;i++)bus(-518+14*i,477,10,43)
   // Short staging lanes stop before the open cross aisle.
   for(const start of [-170,0,125]){
    block(start,15.26,445,48,.18,1.5,paint)
@@ -5007,6 +5128,15 @@ function ferryPort(main=false){
    }
    for(const y of [22,45,51])block(x,y,413,38,1.3,2,0xe9d4a3)
    for(const side of [-1,1]){
+    // Continuous standing-seam metal slopes over the two market bays.
+    const edge=x+side*20
+    const a=[x,68,408],b=[edge,56,408],c=[edge,56,513],d=[x,68,513]
+    approach.triangle(a,b,c,trim);approach.triangle(a,c,d,trim)
+    approach.triangle([x,68,412.5],[edge,56,412.5],[x,56,412.5],windows)
+    approach.triangle([x,68,507],[edge,56,507],[x,56,507],concrete)
+    approach.tube(a,b,.81,trim)
+    if(side===1)approach.tube(a,d,.65,steel)
+    for(let j=414;j<=512;j+=8)approach.tube([x,68,j],[edge,56,j],.19,0x4b8097)
     approach.tube([x,66,409],[x+side*19,54,409],1.3,0xd49b61)
     approach.tube([x,52,409],[x+side*10,60,409],.85,0xae7544)
    }
@@ -5046,10 +5176,42 @@ function ferryPort(main=false){
  block(mid,deck+38,station-3,130,21,2,dark)
  label(main?'VANCOUVER    ↑':'VICTORIA    ↑',mid,deck+38,station-4.2,127,19)
  site.add(approach.mesh())
+ lot.finish()
  // Bundle the thousands of static boxes without creating per-car meshes.
- const batch=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),parts.length)
- parts.forEach(([u,y,v,w,h,d,color,angle],i)=>{
-  batch.setMatrixAt(i,new T.Matrix4().makeRotationY(angle).scale(new V(w,h,d)).setPosition(u,y,v))
+ // Give the apron a fine aggregate, darker patches of pavement, and
+ // weather-dependent light on glass without a texture per building.
+ const finishes=new Float32Array(parts.length)
+ const portPaint=new T.MeshLambertMaterial()
+ portPaint.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,{surfaceGrain:{value:grain},night:weather.night,rainfall:weather.rainfall})
+  shader.vertexShader='attribute float finish; varying vec4 surfaceSite;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   surfaceSite=vec4((instanceMatrix*vec4(position,1.)).xyz,finish);`)
+  shader.fragmentShader='uniform sampler2D surfaceGrain;uniform float night,rainfall;varying vec4 surfaceSite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 site=surfaceSite.xyz;
+   float kind=surfaceSite.w;
+   if(kind>.5&&kind<1.5){
+    vec2 p=site.xz;
+    float grit=texture2D(surfaceGrain,p*.017).r-.5;
+    float patchiness=texture2D(surfaceGrain,p*.00016).g-.5;
+    float wear=texture2D(surfaceGrain,p*vec2(.0013,.000064)).b-.5;
+    outgoingLight*=1.+grit*.17+patchiness*.133+wear*.09-.22*rainfall;
+   }else if(kind>1.5&&kind<2.5){
+    float bay=floor((site.x+site.z)/8.);
+    float lamp=smoothstep(.25,.65,fract(sin(bay*42.38)*37.31));
+    outgoingLight+=vec3(.033,.066,.081)*(.56+.4*cos(site.y*.76))*(1.-night);
+    outgoingLight+=vec3(.59,.32,.125)*night*lamp*.64;
+   }else if(kind>2.5)outgoingLight+=vColor.rgb*(.73+.61*night);
+   #include <opaque_fragment>`)
+ }
+ const batch=new T.InstancedMesh(new T.BoxGeometry(),portPaint,parts.length)
+ batch.geometry.setAttribute('finish',new T.InstancedBufferAttribute(finishes,1))
+ parts.forEach(([u,y,v,w,h,d,color,angle,tilt],i)=>{
+  finishes[i]=color===asphalt||color===0x535a5d?1:color===windows||color===0x214659?2:
+   color===0x52ffac||color===0xff4536||y>50&&h<2&&w>=4&&color===paint?3:0
+  const matrix=new T.Matrix4().makeRotationY(angle)
+  if(tilt)matrix.multiply(new T.Matrix4().makeRotationZ(tilt))
+  batch.setMatrixAt(i,matrix.scale(new V(w,h,d)).setPosition(u,y,v))
   batch.setColorAt(i,new T.Color(color))
  })
  batch.computeBoundingSphere();site.add(batch)
@@ -10646,7 +10808,6 @@ const viewport=$('sea'),fingers=new Map()
 let orbit=0,elevation=0,zoom=1,angleView=0,pitchView=0,zoomView=1,dragged=false,pinchSpan=0
 let departureView=null
 function canOrbit(){
- if(binoculars?.aiming)return !graphicsLost
  return R&&!opening&&controlsLive()&&(mode===0||mode===2)&&(intro===1||intro<.1)&&
   !(mode===0&&leg===goal&&berthFrame(x,z).distance<515)
 }
@@ -11220,14 +11381,12 @@ onkeydown=e=>{
  if(binoculars){
   if($('print').open)return
   if(e.key==='Escape'||e.code==='KeyB'&&!e.repeat)leaveScope()
-  else if(binoculars.aiming){
-   if(e.code==='Space'){e.preventDefault();if(!e.repeat)aimScope(innerWidth/2,innerHeight/2)}
-  }
   else if(e.key==='+'||e.key==='=')scopeMagnification(binoculars.zoom*1.4)
   else if(e.key==='-')scopeMagnification(binoculars.zoom/1.4)
   else if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('scopeShot').click()}
   return
  }
+ if(scopeArmed&&e.key==='Escape'&&!menuOpen()){armScope(false);return}
  if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey){$('binoculars').click();return}
  if(secured){if(e.key==='Escape'&&!$('landfall').hidden)revealReport();return}
  if(flareCamera?.active){if(e.key==='Escape'||e.code==='Space')flareCamera.skip();return}
@@ -11267,7 +11426,7 @@ function contextualTips(dt){
   $('impactWarning').hidden&&$('msg').hidden&&$('dockTip').hidden&&$('helmHint').hidden
  photo.hidden=!wildlife&&!suggestScope
  if(!photo.hidden){
-  const text=wildlife?'Tap the camera icon to take a photo':'Try the binoculars below the map to look around'
+  const text=wildlife?'Tap the camera icon to take a photo':'Tap binoculars, then tap where to look'
   if(photo.textContent!==text)photo.textContent=text
  }
  if(suggestScope&&(scopeLessonAge+=dt)>=6)completeLesson('binoculars')
@@ -11744,20 +11903,18 @@ function scopeMagnification(value){
  binoculars.zoom=max(1,min(10,value))
  $('scopeZoom').textContent=+binoculars.zoom.toFixed(1)+'\u00d7'
 }
+let scopeArmed=false
+function armScope(active){
+ scopeArmed=active
+ document.body.classList.toggle('scopeArmed',active)
+ $('binoculars').setAttribute('aria-pressed',String(active))
+}
 $('binoculars').onclick=()=>{
  if(!R||!controlsLive()||photoOrbit||collision)return
- releaseControls()
- binoculars={aiming:true,heading:yaw,pitch:-.064,points:new Map(),again:false}
- scopeMagnification(1)
- completeLesson('binoculars')
- $('photoHint').hidden=true
- harbour.inert=true
- document.body.classList.add('observing')
- scopeView.classList.add('aiming')
- scopeView.hidden=false
- $('scopeExit').focus({preventScroll:true})
+ armScope(!scopeArmed)
 }
 function leaveScope(){
+ for(const detail of binoculars.details.values())for(const undo of detail.restore.reverse())undo()
  fingers.clear()
  binoculars=null
  scopeView.hidden=true
@@ -11789,39 +11946,38 @@ function aimScope(px,py){
  })
  const target=hit?.point??picker.ray.at(min(ocean,C.far),new V())
  const dx=target.x-x,dz=target.z-z
- binoculars.heading=Math.atan2(dx,-dz)
- binoculars.pitch=max(-1.28,min(1.28,Math.atan2(target.y-56,Math.hypot(dx,dz))))
- fingers.clear()
- binoculars.aiming=false
- scopeView.classList.remove('aiming')
+ armScope(false)
+ releaseControls()
+ binoculars={details:new Map(),refresh:0,heading:Math.atan2(dx,-dz),pitch:max(-1.28,min(1.28,Math.atan2(target.y-56,Math.hypot(dx,dz)))),points:new Map(),again:false}
+ if(!reduceMotion.matches){
+  binoculars.pan={eye:C.position.clone(),rotation:C.quaternion.clone(),fov:C.fov,near:C.near,
+   bridge:new V(x,56,z),target,age:0,fraction:1}
+ }
+ scopeView.classList.toggle('approaching',!!binoculars.pan)
+ $('scopeShot').disabled=!!binoculars.pan
+ scopeMagnification(1)
+ completeLesson('binoculars')
+ $('photoHint').hidden=true
+ harbour.inert=true
+ document.body.classList.add('observing')
+ scopeView.hidden=false
+ $('scopeExit').focus({preventScroll:true})
  drawScope()
 }
-scopeView.onpointerup=e=>{
- if(!binoculars?.aiming)return
- const start=fingers.get(e.pointerId)
- viewport.onpointerup(e)
- // Keep the whole pinch classified as a gesture, including the last finger.
- if(start&&!dragged&&!fingers.size&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<7)
-  aimScope(e.clientX,e.clientY)
-}
 scopeView.onwheel=e=>{
- if(binoculars.aiming)return orbitWheel(e)
  e.preventDefault()
  scopeMagnification(binoculars.zoom*Math.exp(-e.deltaY*.0018))
 }
 scopeView.onpointerdown=e=>{
- if(e.target.closest('button'))return
- if(binoculars.aiming)return viewport.onpointerdown(e)
+ if(binoculars.pan||e.target.closest('button'))return
  if(e.target.closest('#scopeBar'))return
  scopeView.setPointerCapture(e.pointerId)
  binoculars.points.set(e.pointerId,[e.clientX,e.clientY])
 }
 scopeView.onpointercancel=scopeView.onlostpointercapture=e=>{
- if(binoculars?.aiming)viewport.onpointercancel(e)
- else binoculars?.points.delete(e.pointerId)
+ binoculars?.points.delete(e.pointerId)
 }
 scopeView.onpointermove=e=>{
- if(binoculars?.aiming)return viewport.onpointermove(e)
  const state=binoculars,p=state?.points.get(e.pointerId)
  if(!p)return
  const dx=e.clientX-p[0],dy=e.clientY-p[1]
@@ -11836,6 +11992,38 @@ scopeView.onpointermove=e=>{
  }
  p[0]=e.clientX;p[1]=e.clientY
 }
+// Apply the same fittings as the photo lens, but only to a few large
+// subjects in view. Keep the live poses, weather and traffic simulation.
+function scopeDetails(dt,capture){
+ const state=binoculars
+ state.refresh-=dt
+ if(capture||state.refresh<=0){
+  state.refresh=.24
+  C.updateMatrixWorld()
+  const candidates=[]
+  for(const item of subjects(true)){
+   const {actor,aim,r}=item
+   const span=(r||20)*state.zoom/max(1,aim.distanceTo(C.position))
+   const visible=state.details.has(actor)
+   if(span<(visible?.034:.058))continue
+   const p=aim.project(C)
+   candidates.push({item,score:span*(visible?1.35:1)/(1+p.x*p.x+p.y*p.y)})
+  }
+  const selected=candidates.sort((a,b)=>b.score-a.score).slice(0,3)
+  for(const [actor,detail] of state.details){
+   if(selected.some(({item})=>item.actor===actor))continue
+   for(const undo of detail.restore.reverse())undo()
+   state.details.delete(actor)
+  }
+  for(const {item} of selected){
+   if(state.details.has(item.actor))continue
+   const detail={restore:[],updates:[]}
+   state.details.set(item.actor,detail)
+   dressSubject(item,detail.restore,detail.updates,true)
+  }
+ }
+ for(const detail of state.details.values())for(const update of detail.updates)update(t)
+}
 function drawScope(capture=false,dt=0){
  const {heading,pitch,zoom}=binoculars
  const crop=capture?$('scopeFrame').getBoundingClientRect().height/innerHeight:1
@@ -11843,8 +12031,31 @@ function drawScope(capture=false,dt=0){
  C.near=1
  C.aspect=capture?1.5:innerWidth/innerHeight
  C.updateProjectionMatrix()
+ const pan=binoculars.pan
+ if(pan){
+  pan.age+=dt
+  const blend=smooth(0,.88,pan.age)
+  C.position.lerpVectors(pan.eye,pan.bridge,blend)
+  C.position.y+=54*sin(PI*blend)
+  protectCamera(C.position,pan,dt,blend)
+  C.lookAt(pan.target)
+  C.quaternion.slerp(pan.rotation,1-smooth(0,.58,pan.age))
+  C.near+= (pan.near-C.near)*(1-blend)
+  C.fov+=(pan.fov-C.fov)*(1-blend)
+  C.updateProjectionMatrix()
+  if(blend<1){
+   const visible=boat.visible
+   boat.visible=visible&&C.position.distanceTo(pan.bridge)>118
+   try{renderScene(dt)}finally{boat.visible=visible}
+   return
+  }
+  binoculars.pan=null
+  scopeView.classList.remove('approaching')
+  $('scopeShot').disabled=false
+ }
  C.position.set(x,56,z)
  C.lookAt(x+sin(heading)*cos(pitch),56+sin(pitch),z-cos(heading)*cos(pitch))
+ scopeDetails(dt,capture)
  const visible=boat.visible
  boat.visible=false
  try{renderScene(dt,capture)}finally{boat.visible=visible}
@@ -11856,12 +12067,11 @@ function observe(dt){
  if(incident){incident.start+=dt;incident.end+=dt}
  updateLife(dt)
  water.material.uniforms.t.value=t
- if(binoculars.aiming)renderScene(dt)
- else drawScope(false,dt)
+ drawScope(false,dt)
  if(sound&&audio.state==='running'&&!muted)sound.update()
 }
 $('scopeShot').onclick=()=>{
- if(!binoculars||binoculars.aiming||graphicsLost||$('print').open)return
+ if(!binoculars||binoculars.pan||graphicsLost||$('print').open)return
  let src
  try{
   R.setDrawingBufferSize(1500,1000,1)
@@ -11889,6 +12099,7 @@ function tightPass(x,z,yaw){
 function frame(now){
  requestAnimationFrame(frame)
  if(graphicsLost||document.hidden)return
+ if(scopeArmed&&(secured||failed||collision||opening||routeScreen.open))armScope(false)
  if(globalThis.voyageHighlights?.active)return voyageHighlights.frame(now)
  let dt=max(0,min(.066,(now-last)/1000));last=now
  if(collision){flareCamera?.end();animateImpact(dt);return}
@@ -12550,6 +12761,7 @@ function subjects(onScreen=false){
  return items
 }
 // Generate tapered locks once per joint when the viewfinder opens.
+const scopeSphere=new T.SphereGeometry(1,14,9)
 const coats=new Map(),photoSphere=new T.SphereGeometry(1,32,20)
 function guardHairs(body,big,otter=false,first=0,end=body.count){
  if(coats.has(big))return coats.get(big)
@@ -12765,7 +12977,7 @@ function shoreLens(actor,restore){
  batch(ledges,new T.DodecahedronGeometry(1,0),true)
  batch(foliage,new T.OctahedronGeometry(1),false)
 }
-function dressSubject({actor,name},restore,updates){
+function dressSubject({actor,name},restore,updates,observing=false){
  // Bind high-detail fur and props to the same poses as the live model.
  function follow(object,mesh,index){
   const bind=new T.Matrix4()
@@ -12783,7 +12995,7 @@ function dressSubject({actor,name},restore,updates){
   attach(body,coat);follow(coat,mesh,start)
   restore.push(()=>{coat.geometry.dispose();coat.material.dispose()})
  }
- if(actor.sandHeight||actor.big!==undefined||actor.heads)shoreLens(actor,restore)
+ if(!observing&&(actor.sandHeight||actor.big!==undefined||actor.heads))shoreLens(actor,restore)
  const body=actor.body
  function change(obj,key,value){
   const old=obj[key];restore.push(()=>{obj[key]=old});obj[key]=value
@@ -12799,18 +13011,19 @@ function dressSubject({actor,name},restore,updates){
  }
  // The flight clock stops while composing. Never freeze a half-faded
  // airframe against the sky, but preserve the floatplane's spinning disc.
- if(actor===flight){
+ if(!observing&&actor===flight){
   for(const child of body.children){
    if(child.material)change(child.material,'opacity',actor.blur&&child===actor.prop?.22:1)
   }
  }
- if(actor.sandHeight||actor.big!==undefined)undergrowth(body,restore,updates)
+ if(!observing&&(actor.sandHeight||actor.big!==undefined))undergrowth(body,restore,updates)
+ if(observing)name=actor.kind||name
  if(actor.heads){
   hauloutPortrait(actor,restore,updates)
   return
  }
  body.traverse(part=>{
-  if(part.geometry===sphere||part.geometry===detailShape)change(part,'geometry',photoSphere)
+  if(part.geometry===sphere||part.geometry===detailShape)change(part,'geometry',observing?scopeSphere:photoSphere)
  })
  if(actor.paws){
   const mesh=body.children[0]
@@ -12954,7 +13167,7 @@ function dressSubject({actor,name},restore,updates){
  }else if(['whale','dolphin','orca'].includes(actor.kind)){
   // Keep jaw bumps on the rostrum, ahead of the articulated spine.
   // Batch all facial details per animal only while the lens is open.
-  const family=[actor,...pod.filter(p=>p!==actor&&p.body.visible&&!p.dove)].slice(0,4)
+  const family=observing?[actor]:[actor,...pod.filter(p=>p!==actor&&p.body.visible&&!p.dove)].slice(0,4)
   for(const member of family){
    const whale=member.kind==='whale',orca=member.kind==='orca'
    const facialDetails=fittings(member.body,add=>{
@@ -13968,7 +14181,9 @@ function takePhoto(item,frame){
  return itemData
 }
 viewport.onclick=e=>{
- if(dragged||!R||!controlsLive()||intro>.01)return
+ if(dragged||!R||!controlsLive()||collision)return
+ if(scopeArmed)return aimScope(e.clientX,e.clientY)
+ if(intro>.01)return
  let chosen=null,best=Infinity
  function pick(item,aim,r){
   let p=aim.clone().project(C)
@@ -14073,7 +14288,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  syncSeaLife(water.material.uniforms)
  water.material.uniforms.hullPose.value.set(boat.position.x,boat.position.z,cos(boat.rotation.y),-sin(boat.rotation.y))
  let k=mode===2?2.2:1
- if(!shooting&&!photoOrbit&&(!binoculars||binoculars.aiming)){
+ if(!shooting&&!photoOrbit&&!binoculars){
  C.fov=mode===3?65:49+(mode===0?abs(wildlifeShoulder)*.105:0);C.near=mode===3?.3:mode===1?60:12;C.updateProjectionMatrix()
  if(mode===3){
   C.position.set(0,52.65,-72).applyQuaternion(boat.quaternion).add(boat.position)
@@ -14131,7 +14346,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   }
   // Blend from chase to a berth-aligned overhead view. Distance drives
   // the blend in either direction and the other cameras remain manual.
-  if(!binoculars?.aiming&&mode===0&&mission&&leg===goal){
+  if(mode===0&&mission&&leg===goal){
    const {distance,offset,gap}=berthFrame(x,z)
    let blend=1-smooth(120,515,distance)
    if(blend>0){
@@ -14189,7 +14404,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   dockStaff.visible=berthFrame(x,z).distance<700
   if(dockStaff.visible)dockStaff.userData.pose(t,0,0,secured?(arrivalView?.elapsed??5):10)
  }else if(dockStaff)dockStaff.visible=false
- if(!opening&&!shooting&&!photoOrbit&&(!binoculars||binoculars.aiming)&&(mode===0||mode===2)){
+ if(!opening&&!shooting&&!photoOrbit&&!binoculars&&(mode===0||mode===2)){
   const range=C.position.distanceTo(cameraPivot.set(x,42,z))
   C.getWorldDirection(cameraAim).multiplyScalar(range).add(C.position)
   if(protectCamera(C.position,orbitGuard,dt)){
@@ -14302,8 +14517,8 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  }
  for(const scene of coastScenes)if(scene.swimmingPair)scene.body.visible=scene.reflected
  rainField.visible=!target&&weather.rainfall.value>.01
- drive.visible=(!binoculars||binoculars.aiming)&&mode===0&&intro<.6
- water.visible=true;foam.visible=!binoculars||binoculars.aiming
+ drive.visible=!binoculars&&mode===0&&intro<.6
+ water.visible=true;foam.visible=!binoculars
  if(target){
   water.material.uniforms.photoTarget.value=true
   try{R.setRenderTarget(target);R.render(S,C)}
