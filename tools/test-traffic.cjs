@@ -326,7 +326,7 @@ test('orbit clears cliffs, eases back, and stays over the deck near a structure'
  const ctx={T,V,R:true,cameraBlocks:new Map(),geo:{attributes:{position:{array}}},
   x:0,z:0,yaw:0,boat:{position:{y:0}},t:0,seaLevel:()=>15,halfBeam:31,halfLength:113,
   cos:Math.cos,sin:Math.sin,min:Math.min,max:Math.max,abs:Math.abs,reduceMotion:{matches:false}}
- vm.runInNewContext(section('const smooth=', '\n')+ '\n'+section('function cameraBlock(', 'const sightPoint='),ctx)
+ vm.runInNewContext(section('const smooth=', '\n')+ '\n'+section('function cameraBlock(', 'const sightPoint=')+'\n'+section('const clearTerrain=', '\n'),ctx)
  const state={fraction:1},eye=new V(0,20,500)
  ctx.protectCamera(eye,state,.016)
  assert.ok(eye.z>280&&eye.z<290)

@@ -410,7 +410,7 @@ function tugAndBoom(){
  return group
 }
 function tallShip(){
- const group=new T.Group(),{tier,tube,bridge,cap,triangle,mesh,door}=shipyard()
+ const group=new T.Group(),{tier,tube,bridge,cap,triangle,canvasPanel,mesh,door}=shipyard()
  const wood=0x623723,brass=0xc99751,canvas=0xffefca
  function hull(y,k){
   return [[-10,49],[-14,25],[-14,-22],[-9,-44],[0,-64],[9,-44],[14,-22],[14,25],[10,49]].map(([a,b])=>[a*k,y+.0012*b*b,b*k])
@@ -471,13 +471,13 @@ function tallShip(){
   tube(panel(0,0),panel(1,0),.8,oak)
   tube(panel(0,1),panel(1,1),.71,oak)
   tube(panel(1,1),[0,h-2,z],.25,rope)
-  triangle([0,h-3,z],[1,h-15,z],[9,h-6,z+w*.61],z>0?0xc57240:ivory)
+  canvasPanel([0,h-3,z],[1,h-15,z],[9,h-6,z+w*.61],z>0?0xc57240:ivory)
   for(let j=0;j<10;j++){
    for(let k=0;k<4;k++){
     const a=j/10,b=(j+1)/10,c=k/4,d=(k+1)/4
     const A=panel(a,c),B=panel(b,c),C=panel(b,d),D=panel(a,d)
     const cloth=j%2?0xf4deb6:canvas
-    triangle(A,B,C,cloth);triangle(A,C,D,cloth)
+    canvasPanel(A,B,C,cloth);canvasPanel(A,C,D,cloth)
     if(k===1||j===9)tube(A,B,.11,0xcbaa7d,4)
     if(k===1)tube(A,[A[0]+.3,A[1]-1.32,A[2]+.35],.14,wood,4)
    }
@@ -490,7 +490,7 @@ function tallShip(){
   tube(foot,tip,.24,rope)
   for(let j=0;j<8;j++){
    const edge=f=>[6*sin(PI*f),16+f*2,start+(end-start)*f]
-   triangle(edge(j/8),edge((j+1)/8),tip,col)
+   canvasPanel(edge(j/8),edge((j+1)/8),tip,col)
   }
  }
  const surface=deckSurface(hullCurve(last))
@@ -998,9 +998,10 @@ function flexSkin(body,material){
   shader.uniforms.wetSun=weather.lightDir
   shader.uniforms.wetNight=weather.night
   shader.uniforms.wetRain=weather.rainfall
+  shader.uniforms.wetDusk=weather.dusk
   shader.uniforms.rakeSeed={value:body.userData.rakeSeed}
   shader.vertexShader='varying vec3 flank;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n flank=position;')
-  shader.fragmentShader=`varying vec3 flank;uniform float hideDetail;uniform sampler2D hideGrain;uniform vec3 wetSun;uniform float wetNight,wetRain,rakeSeed;
+  shader.fragmentShader=`varying vec3 flank;uniform float hideDetail;uniform sampler2D hideGrain;uniform vec3 wetSun;uniform float wetNight,wetRain,wetDusk,rakeSeed;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 toEye=normalize(vViewPosition);
    float mirror=max(0.,dot(reflect(-toEye,normal),mat3(viewMatrix)*wetSun));
@@ -1026,7 +1027,15 @@ function flexSkin(body,material){
     outgoingLight+=vec3(.088,.124,.14)*(wetBand*.46+micro*film*edgeWet)*(.97-.83*wetNight);
     outgoingLight+=vec3(.13,.219,.28)*(1.-.84*wetNight)*(
       sheen*(.27+.42*skyArc));
-    outgoingLight+=vec3(.69,.82,.87)*pow(mirror,135.)* .29*(1.-wetRain*.85)*(1.-wetNight);
+    // A thin film drains down the flank after surfacing. Use the
+    // deformed world height so this also works on a paused photo.
+    float filmCover=1.-smoothstep(.36,6.8,hideHeight+1.4*(pigment-.5));
+    float shine=mix(.31,1.,max(filmCover,wetRain));
+    glaze*=.55+.45*shine;
+    vec3 highlight=mix(vec3(.69,.82,.87),vec3(1.,.62,.34),wetDusk);
+    outgoingLight+=highlight*pow(mirror,135.)*.29*shine*(1.-wetRain*.85)*(1.-wetNight);
+    outgoingLight+=mix(vec3(.042,.091,.12),vec3(.147,.071,.042),wetDusk)*
+     skyArc*shine*(.22+.78*edgeWet)*(1.-wetNight);
    }
    float line=flank.y+.25*flank.z+.17*sin(flank.z*.8)-rakeSeed;
    float scratch=abs(line-clamp(floor(line/.18+.5),-1.,1.)*.18);
@@ -1514,7 +1523,7 @@ function landingVillage(dock,index){
  }
  parking.finish()
  const village=mesh()
- lightWindows(village.geometry,village.material)
+ lightWindows(village.geometry,village.material,false,true)
  dock.add(village)
 }
 

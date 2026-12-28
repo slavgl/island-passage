@@ -28,6 +28,52 @@ test('fittings fade with lens angle and honour the graphics setting',()=>{
  env.enhanced.value=1
 })
 
+test('rain uses reproducible instanced drops and preserves scene depth',()=>{
+ const ctx={T,weather:{}}
+ vm.runInNewContext(source.slice(source.indexOf('function makeRain('),source.indexOf('const rainField=makeRain()')),ctx)
+ const a=ctx.makeRain(),b=ctx.makeRain()
+ const seeds=a.geometry.attributes.drop
+ assert.ok(a.isMesh&&a.geometry.isInstancedBufferGeometry)
+ assert.equal(a.geometry.index.count,6)
+ assert.equal(seeds.count,a.geometry.instanceCount)
+ assert.equal(seeds.itemSize,4)
+ assert.ok(seeds.array.every(n=>n>=0&&n<=1))
+ assert.deepEqual(seeds.array,b.geometry.attributes.drop.array)
+ assert.equal(a.material.depthTest,true)
+ assert.equal(a.material.depthWrite,false)
+})
+
+test('canvas shares curved normals across colour changes but leaves battens and decks separate',()=>{
+ const kit=env.shipyard()
+ kit.canvasPanel([0,0,0],[0,1,0],[0,0,1],0xffffff)
+ kit.canvasPanel([0,0,1],[0,1,0],[1,1,1],0xff0000)
+ kit.tube([0,0,0],[0,1,0],.14,0xdce8ec,6)
+ kit.tube([1,0,0],[1,1,0],.14,0x433322,6)
+ kit.cap([[0,0,0],[0,0,1],[1,0,1]],0x997755,1.2)
+ const {attributes,userData}=kit.mesh().geometry
+ const byStart=Array.from(userData.finishes,row=>Array.from(row)).sort((a,b)=>a[0]-b[0])
+ assert.deepEqual(byStart,[[0,3,-8],[3,3,-8],[6,36,-9]])
+ assert.equal(userData.decks.length,1)
+ const normal=i=>new T.Vector3().fromBufferAttribute(attributes.normal,i)
+ assert.ok(normal(1).equals(normal(4))&&normal(2).equals(normal(3)))
+ assert.ok(normal(0).distanceTo(normal(1))>.1)
+ assert.ok(Math.abs(normal(1).length()-1)<1e-6)
+})
+
+test('both tent styles are grounded, leave the centre clear and fit in one draw each',()=>{
+ for(const side of [-1,1])for(const tunnel of [true,false]){
+  const tent=env.campTent(side,tunnel)
+  assert.equal(tent.children.length,0)
+  const geometry=tent.geometry
+  geometry.computeBoundingBox()
+  const {min,max}=geometry.boundingBox
+  assert.ok(min.y<2.5&&max.y>11&&max.y<14)
+  assert.ok(side<0?max.x< -4:min.x>4)
+  assert.ok(max.z<6.5&&min.z> -15)
+  assert.ok(geometry.attributes.normal.array.every(Number.isFinite))
+ }
+})
+
 test('branch grain coordinates distinguish sides from end grain without affecting other batches',()=>{
  for(const timber of [true,false]){
   const yard=env.shipyard(timber)
@@ -494,4 +540,141 @@ test('storm hull filters rapid wave encounters without flattening the sea',()=>{
  const unfiltered=motion()
  assert.ok(filtered[0]<unfiltered[0]*.53)
  assert.ok(filtered[1]>unfiltered[1]*.25)
+})
+
+test('island normals share the original vertices and leave cliff strips alone',()=>{
+ const context={...env}
+ vm.runInNewContext(source.slice(source.indexOf('function shadeIslandTops'),source.indexOf('geo.computeVertexNormals()\nshadeIslandTops')),context)
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,0,1,1,0,0, 1,0,0,0,0,1,1,1,1, 0,0,0,0,1,0,0,0,1],3))
+ g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(27),3))
+ g.computeVertexNormals()
+ const n=i=>new T.Vector3().fromBufferAttribute(g.attributes.normal,i)
+ const cliff=n(6)
+ context.shadeIslandTops(g,[[Array(4),[[0,1,2],[1,3,2]]]])
+ assert.ok(n(2).equals(n(3))&&n(1).equals(n(4)))
+ assert.ok(n(0).y===1&&n(2).y<1&&n(2).y>n(5).y)
+ assert.ok(n(6).equals(cliff))
+})
+
+test('vehicle contact shade preserves other deck channels and tall loads stay forward',()=>{
+ const context={...env}
+ vm.runInNewContext(source.slice(source.indexOf('const loadPatterns='),source.indexOf('function loadDeck('))+';this.patterns=loadPatterns',context)
+ for(const manifest of context.patterns)for(const [row,kind] of Object.entries(manifest)){
+  if(kind!=='boat')assert.ok(+row>=3)
+ }
+ const data=new Uint8Array(256*896*4).fill(5)
+ const map={image:{width:256,height:896,data}}
+ context.shadeParkingSpace(map,0,0,5.8,12.3)
+ context.shadeParkingSpace(map,2.76,4.15,.84,.72,3,249)
+ const at=(i,j)=>(256*(448+j)+128+i)*4
+ assert.equal(data[at(0,0)],174)
+ assert.ok(data[at(11,16)]>220)
+ assert.ok(data[at(13,0)]<174&&data[at(13,0)]>5)
+ assert.equal(data[at(20,0)],5)
+ assert.ok(data.every((v,i)=>!(i%4)||v===5))
+})
+
+test('gardens follow dry land and stairs switch to a path on level sites',()=>{
+ const context={...env,clearTerrain:(p)=>50}
+ vm.runInNewContext(source.slice(source.indexOf('function fitCottageGarden'),source.indexOf('const hearths=')),context)
+ const pose=new T.Matrix4().makeTranslation(0,20,0)
+ const plot=context.fitCottageGarden(pose,1,2)
+ // The browser creates the shared leaf texture. Only geometry is needed here.
+ vm.runInNewContext('orchardPaint=new T.MeshLambertMaterial()',env)
+ const models=env.cottageGrounds()
+ for(const [id,m] of plot){
+  assert.ok(models[id-5]&&m.elements.every(Number.isFinite))
+ }
+ for(const yard of models)assert.ok(yard.mesh().geometry.attributes.position.array.every(Number.isFinite))
+ assert.ok(plot.some(([id])=>id===10)&&plot.some(([id])=>id===5))
+ assert.ok(plot.filter(([id])=>id===10).length<=6)
+ context.clearTerrain=p=>50+.48*p.z
+ assert.ok(!context.fitCottageGarden(pose,1,2).some(([id])=>id===10))
+ context.clearTerrain=()=>Infinity
+ const cliff=context.fitCottageGarden(pose,1,2)
+ assert.equal(cliff.length,1)
+ assert.equal(cliff[0][0],12) // A closed porch rail instead of stairs into the sea.
+})
+
+test('all cargo lanes fit the open deck and cached loads restore contact shadows',()=>{
+ const deckShade={image:{width:256,height:896,data:new Uint8Array(256*896*4)}}
+ const context={...env,deckShade,bareFloor:new Uint8Array(256*896),boat:new T.Group(),shipPaint:new T.MeshLambertMaterial(),
+  red:0xe84930,steel:0x74949d,rubber:0x19252e,glass:0x113145,pearl:0xf3f7fa}
+ vm.runInNewContext(source.slice(source.indexOf('function ferryKit('),source.indexOf('function vehiclePassage('))+
+  source.slice(source.indexOf('const cars=['),source.indexOf('// Preserve the seeded scenery sequence after retiring'))+
+  source.slice(source.indexOf('function batchFerry('),source.indexOf('const deckShade=R?'))+
+  ';this.patterns=loadPatterns',context)
+ context.loadDeck([0,1,2,3])
+ const initial=deckShade.image.data.slice()
+ for(let i=0;i<context.patterns.length;i++){
+  context.loadDeck([i,0,1,2])
+  const lane=context.boat.children[0].geometry
+  lane.computeBoundingBox()
+  const {min,max}=lane.boundingBox
+  assert.ok(min.y>=14.99&&max.y<26&&min.x>=-4&&max.x<=4&&max.z<108)
+  assert.ok(lane.attributes.normal.array.every(Number.isFinite))
+ }
+ context.loadDeck([0,1,2,3])
+ assert.deepEqual(deckShade.image.data,initial)
+ assert.equal(context.boat.children.length,4)
+})
+
+test('cottages reject steep footprints, shore edges and occupied lots',()=>{
+ const ctx={...env,nearShore:()=>false,siteClear:()=>false,apronDistance:()=>500,
+  clearTerrain:p=>p.y-40}
+ vm.runInNewContext(source.slice(source.indexOf('function cottageSite('),source.indexOf('if(R){\n const chosen=[]')),ctx)
+ const level=ctx.cottageSite(0,0,40,[])
+ assert.ok(level&&level[0]===0&&level[2]===0)
+ assert.equal(ctx.cottageSite(0,0,40,[level]),null)
+ ctx.nearShore=()=>true
+ assert.equal(ctx.cottageSite(0,0,40,[]),null)
+ ctx.nearShore=()=>false
+ ctx.clearTerrain=p=>p.y-40-.45*p.x
+ assert.equal(ctx.cottageSite(0,0,40,[]),null)
+})
+
+test('farm fences, vines and grazing animals stay finite on sloping ground',()=>{
+ const S=new T.Scene(),sceneryTiles=[]
+ Object.assign(env,{S,sceneryTiles,facadeLight:()=>{}})
+ vm.runInNewContext('vinePaint=new T.MeshLambertMaterial()',env)
+ const ground=(x,z)=>30+.11*x-.18*z
+ for(const kind of ['sheep','cow','horse','vines']){
+  env.buildFarm({ground,kind,x:0,z:0,dir:1,angle:.32})
+  const model=sceneryTiles.at(-1)
+  model.traverse(part=>{
+   assert.ok(part.geometry.attributes.position.array.every(Number.isFinite))
+   part.updateMatrix()
+   assert.ok(part.matrix.elements.every(Number.isFinite))
+  })
+  const animals=model.children.filter(m=>m.geometry.attributes.joint)
+  if(kind==='vines'){
+   assert.equal(animals.length,0)
+   assert.ok(model.children.some(m=>m.isInstancedMesh&&m.count>400))
+  }else{
+   assert.ok(animals.length>=4)
+   for(const {position:p,geometry:g} of animals){
+    assert.equal(p.y,ground(p.x,p.z))
+    assert.ok(g.attributes.joint.array.includes(1)&&g.attributes.joint.array.includes(2))
+   }
+  }
+ }
+})
+
+test('farm survey respects foreshore, slope, neighbour and spacing limits',()=>{
+ const homes=Array.from({length:8},(_,i)=>Object.assign([i*600,40,0],{heading:0}))
+ const context={...env,clearTerrain:()=>200,siteClear:()=>false,nearShore:(p,d)=>d>100,apronDistance:()=>500}
+ const details=fs.readFileSync(require.resolve('../dist/details.js'),'utf8')
+ vm.runInNewContext(details.slice(details.indexOf('function surveyFarms('),details.indexOf('function fieldShelter(')),context)
+ const sites=context.surveyFarms(homes)
+ assert.equal(sites.length,4)
+ for(const f of sites){
+  assert.ok(f.inside(f.x,f.z))
+  assert.ok(sites.every(other=>other===f||Math.hypot(other.x-f.x,other.z-f.z)>=950))
+ }
+ context.clearTerrain=p=>200+p.z
+ assert.equal(context.surveyFarms(homes).length,0)
+ context.clearTerrain=()=>200
+ context.nearShore=()=>true
+ assert.equal(context.surveyFarms(homes).length,0)
 })

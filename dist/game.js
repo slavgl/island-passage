@@ -1243,40 +1243,70 @@ const stars=R?nightStars():null
 // Depth-tested rain streaks surround the view. The mirrored water pass
 // excludes them so streaks are never reflected into the sky.
 function makeRain(){
- let geo=new T.BufferGeometry(),samples=[],seed=219
+ // One quad per drop, one shared draw. Seed once so a shutter press
+ // and a change in drawing-buffer resolution preserve the same shower.
+ const geo=new T.InstancedBufferGeometry()
+ geo.setIndex([0,1,2,0,2,3])
+ geo.setAttribute('position',new T.Float32BufferAttribute([
+  -.5,-.5,0, .5,-.5,0, .5,.5,0, -.5,.5,0
+ ],3))
+ let seed=219
  const random=()=> (seed=seed*16807%2147483647)/2147483647
- for(let i=0;i<3700;i++){
-  let a=random(),b=random(),c=random()
-  samples.push(a,b,c,a,b,c)
- }
- geo.setAttribute('position',new T.Float32BufferAttribute(samples,3))
- let material=new T.ShaderMaterial({uniforms:{...weather,rainFrame:{value:0}},transparent:true,depthWrite:false,
-  vertexShader:`uniform float rainfall,breeze,rainFrame; uniform vec2 gustDir,rainTravel;
-   varying float alpha;
+ const samples=Float32Array.from({length:1800*4},random)
+ geo.setAttribute('drop',new T.InstancedBufferAttribute(samples,4))
+ geo.instanceCount=samples.length/4
+ const material=new T.ShaderMaterial({uniforms:{...weather,rainFrame:{value:0}},transparent:true,depthWrite:false,
+  vertexShader:`uniform float rainfall,breeze,rainFrame,sheetLight; uniform vec2 gustDir,rainTravel;
+   attribute vec4 drop;
+   varying vec2 trail;
+   varying float strength;
    void main(){
-    float depth=12.+position.z*160.;
-    float edge=mod(float(gl_VertexID),2.);
+    float farDrop=drop.z;
+    float depth=10.+farDrop*205.;
     vec3 velocity=mat3(viewMatrix)*vec3(gustDir.x*breeze*.56,-1.,gustDir.y*breeze*.56);
     vec2 flow=vec2(velocity.x,min(-.42,velocity.y));
-    vec2 uv=fract(position.xy+rainTravel*(.29+.61*(1.-position.z)))-.5;
-    vec2 extent=vec2(2.4,2.4*projectionMatrix[0][0]/projectionMatrix[1][1]);
-    extent.y=max(extent.y,1.5);
-    float streak=1.1+position.z*1.8;
-    // Cover the same 3:2 crop at any focal length, with depth testing
-    // preserved. The surrounding margin keeps drops out of the wrap seam.
-    if(rainFrame>0.){
-     extent=vec2(3.6,4.6)*rainFrame;
-     streak=rainFrame*depth*mix(.048,.013,position.z);
-    }
-    vec2 xy=uv*extent*depth+edge*flow*streak;
-    gl_Position=projectionMatrix*vec4(xy,-depth,1.);
-    alpha=rainfall*(.08+.20*(1.-position.z))*(1.-.68*edge);
+    // Work in units of frame height. Travel and exposure use the
+    // same axes even in portrait or with a narrow telephoto crop.
+    float aspect=projectionMatrix[1][1]/projectionMatrix[0][0];
+    float height=2./projectionMatrix[1][1];
+    if(rainFrame>0.){height=rainFrame;aspect=1.5;}
+    float scale=clamp(sqrt(aspect),.68,1.38);
+    vec2 extent=vec2(aspect,1.)+.18*scale;
+    float nearDrop=1.-farDrop;
+    float rate=(.29+.97*nearDrop*nearDrop)*(.77+.49*drop.w)*scale;
+    vec2 centre=(fract(drop.xy+rainTravel*rate/extent)-.5)*extent;
+    vec2 side=normalize(vec2(flow.y,-flow.x));
+    float lengthScale=rate*(.013+.024*drop.w);
+    float soft=nearDrop*nearDrop*nearDrop;
+    float width=(.00165+.0012*drop.w+.0036*soft)*scale;
+    trail=vec2(2.*position.x,position.y+.5);
+    vec2 offset=side*position.x*width+flow*position.y*lengthScale;
+    gl_Position=projectionMatrix*vec4((centre+offset)*height*depth,-depth,1.);
+    strength=rainfall*(.12+.15*nearDrop)*(.52+.74*drop.w)*(1.-.54*soft);
+    strength*=1.18+.48*sheetLight;
    }`,
-  fragmentShader:`varying float alpha;void main(){gl_FragColor=vec4(.83,.91,1.,alpha);}`
+  fragmentShader:`varying vec2 trail;varying float strength;
+   #ifdef PHOTO_RAIN
+    uniform highp sampler2D depthMap;
+    uniform vec2 outputSize;
+   #endif
+   void main(){
+    #ifdef PHOTO_RAIN
+     if(gl_FragCoord.z>texture2D(depthMap,gl_FragCoord.xy/outputSize).r)discard;
+    #endif
+    float along=trail.y;
+    float taper=mix(.48,1.,along);
+    float across=trail.x/taper;
+    float pixel=fwidth(trail.x);
+    float core=exp(-3.7*across*across/(1.+.18*pixel*pixel));
+    float ends=smoothstep(0.,.59,along)*(1.-smoothstep(.72,1.,along));
+    float fade=core*(1.-smoothstep(.68,1.,abs(trail.x)))*ends;
+    gl_FragColor=vec4(.76,.85,.92,strength*fade);
+   }`
  })
- let lines=new T.LineSegments(geo,material)
- lines.frustumCulled=false;lines.renderOrder=9
- return lines
+ const field=new T.Mesh(geo,material)
+ field.frustumCulled=false;field.renderOrder=9
+ return field
 }
 const rainField=makeRain()
 const dropVelocity=new V(),rainRotation=new T.Matrix3()
@@ -1284,7 +1314,34 @@ if(R)S.add(rainField)
 // else $('forecast').hidden=true
 
 
+// Island tops are expanded for per-face attributes. Recover their shared
+// lighting from the original island indices without welding in the cliffs.
+function shadeIslandTops(geometry,islands){
+ const {normal,color,position}=geometry.attributes
+ const n=new V(),tint=new T.Color(),sand=new T.Color(0xb8aa85),dry=new T.Color(0x819052)
+ const moss=new T.Color(0x497547),pine=new T.Color(0x305d49)
+ let start=0
+ for(const [vertices,faces] of islands){
+  const sums=new Float32Array(vertices.length*3)
+  let offset=start
+  for(const face of faces){
+   n.fromBufferAttribute(normal,offset)
+   for(const id of face){
+    sums[3*id]+=n.x;sums[3*id+1]+=n.y;sums[3*id+2]+=n.z
+   }
+   offset+=3
+  }
+  for(const [a,b,c] of faces)for(const id of [a,c,b]){
+   const i=start++,y=position.getY(i)
+   n.fromArray(sums,3*id).normalize()
+   if(n.lengthSq())normal.setXYZ(i,n.x,n.y,n.z)
+   tint.copy(sand).lerp(dry,smooth(6,23,y)).lerp(moss,smooth(19,61,y)).lerp(pine,smooth(213,345,y))
+   color.setXYZ(i,.93*tint.r,.93*tint.g,.93*tint.b)
+  }
+ }
+}
 geo.computeVertexNormals()
+shadeIslandTops(geo,land)
 {
  const attr=geo.attributes.normal,n=new V(),rim=new V()
  // Each strip has two triangles per tier. Keep some fractured relief
@@ -1540,7 +1597,7 @@ ground.onBeforeCompile=shader=>{
   coastColor=mix(coastColor,strandColor,gravel*(1.-smoothstep(11.,21.,site.y)));
  }
  float top=mix(34.,17.,gravel)+sand*5.+10.*patchiness;
- float slope=abs(facet.y);
+ float slope=localGrass<0.?abs(facet.y):abs(inverseTransformDirection(normalize(vNormal),viewMatrix).y);
  // Damp recesses and weathered lips interrupt long faces below the trees.
  float ledge=site.y+.16*site.x-.087*site.z+4.8*geology.b+2.6*block.g+.58*grit.r;
  float lip=sin(.68*ledge);
@@ -1625,6 +1682,26 @@ ground.onBeforeCompile=shader=>{
  diffuseColor.rgb+=vec3(.024,.051,.103)*skyNight*max(0.,dot(facet,skyLight))*(1.-canopyShade);
  if(skyNight>.001)diffuseColor.rgb+=skyNight*vec3(.41,.13,.029)*texture2D(villageMap,site.xz/65536.+.5).r;
  diffuseColor.rgb+=skyDusk*sunPatch*smoothstep(94.,280.,site.y)*vec3(.063,.025,.014)*(1.-canopyShade);
+ `)
+ // Ground relief follows the light. Use world-space derivatives so
+ // zooming into a clearing resolves smaller clumps without moving them.
+ shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+ #include <normal_fragment_maps>
+ if(enhanced>.5&&localGrass>=0.){
+  vec3 sx=dFdx(site),sy=dFdy(site);
+  float footprint=max(length(sx),length(sy));
+  vec2 bedUV=mat2(.8,.6,-.6,.8)*site.xz;
+  vec3 clumps=texture2D(grain,bedUV/1390.+.004*block.rg).rgb;
+  float tuft=smoothstep(.23,.8,.72*clumps.r+.28*grit.b);
+  float sandWave=sin(.83*bedUV.x+.19*bedUV.y+4.*block.g+.55*clumps.g);
+  float soilRelief=1.72*block.g+.72*tuft+.33*grit.r+.053*chips.b;
+  float beachRelief=.53*block.g+.12*grit.g+.052*sandWave+.025*chips.r;
+  float rise=mix(soilRelief,beachRelief,sand*(1.-moss));
+  vec3 tilt=(cross(sy,facet)*dFdx(rise)+cross(facet,sx)*dFdy(rise))/max(.00001,length(cross(sx,sy)));
+  float resolved=(1.-smoothstep(.8,6.,footprint))*(1.-.74*verge);
+  normal=normalize(normal-mat3(viewMatrix)*tilt*resolved/max(1.,2.1*length(tilt)));
+  diffuseColor.rgb*=1.+resolved*mix(.13,.39,moss)*(tuft-.62);
+ }
  `)
 }
 // Share vertex buffers with the land. Each cliff draw has its own
@@ -1843,6 +1920,49 @@ for(const p of shoreLots){
  lots.push([...p,true])
 }
 shoreLots.length=0
+const clearTerrain=R?terrainVisibility(geo.attributes.position.array):()=>true
+// Survey before clearing trees so a rejected hillside keeps its forest.
+// Test both the building footprint and the approach to the porch.
+function cottageSite(x,z,altitude,occupied){
+ const probe=new V(),below=new V()
+ function ground(a,b){
+  probe.set(a,altitude+100,b);below.set(a,0,b)
+  return probe.y-clearTerrain(probe,below,'ground')
+ }
+ let best=null,score=Infinity
+ for(let j=0;j<19;j++){
+  const angle=j*2.39996+x*.03,d=j?19+3.4*j:0
+  const u=x+d*cos(angle),v=z+d*sin(angle),y=j?ground(u,v):altitude
+  if(!(y>=16&&y<=110)||apronDistance(u,v)<24||siteClear(u,v))continue
+  const east=ground(u+19,v)-ground(u-19,v),north=ground(u,v+19)-ground(u,v-19)
+  const grade=Math.hypot(east,north)
+  if(!(grade<7.8)||grade+.023*d>=score)continue
+  if(occupied.some(p=>(p[0]-u)**2+(p[2]-v)**2<82**2)||nearShore([u,y,v],42))continue
+  const yaw=Math.atan2(-east,-north),c=cos(yaw),s=sin(yaw)
+  const sample=(a,b)=>ground(u+c*a+s*b,v-s*a+c*b)
+  const levels=[sample(-22,-15),sample(22,-15),sample(-22,18),sample(22,18),sample(0,18)]
+  const floor=min(...levels),high=max(...levels),entry=sample(0,27)
+  if(high-floor>7.4||high-y>4.6||entry<y-5.4||entry>y+2.2||!Number.isFinite(entry))continue
+  const rank=grade+.023*d+.4*(high-floor)
+  if(rank>=score)continue
+  score=rank
+  best=[u,max(y-1.6,high-2.1),v,yaw]
+  if(rank<3.7)break
+ }
+ return best
+}
+if(R){
+ const chosen=[]
+ for(const lot of lots){
+  if(siteClear(lot[0],lot[2]))continue
+  const site=cottageSite(lot[0],lot[2],lot[1],chosen)
+  if(!site){lot.unbuilt=true;continue}
+  lot[0]=site[0];lot[1]=site[1];lot[2]=site[2];lot.heading=site[3]
+  chosen.push(lot)
+ }
+}
+// Keep farm clearings out of the forest pass and away from other homes.
+const paddocks=R?surveyFarms(lots):[]
 function shoreAnchor([u,v]){
  let [a,b]=shores.find(([p,q])=>Math.round((p[0]+q[0])/2)===u&&Math.round((p[2]+q[2])/2)===v)
  let angle=Math.atan2(b[2]-a[2],a[0]-b[0])
@@ -1869,7 +1989,7 @@ if(R){
  const needles=new T.ShaderMaterial({
   uniforms:{...weather,atlas:{value:atlas},shadeMap:{value:canopy}},side:T.DoubleSide,
   transparent:true,forceSinglePass:true,depthWrite:true,
-  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap,shadeMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation;
+  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap,shadeMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation,leafTransmission;
   void main(){
    vec4 base=instanceMatrix[3];
    vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
@@ -1922,6 +2042,9 @@ if(R){
    tint*=1.-.37*shelter*(1.-level*.79);
    tint+=vec3(.19,.137,.046)*lit*gapLight*level*(1.-shelter)*(1.-rainfall);
    if(branch)tint*=.83;
+   // Thin foliage transmits light near the silhouette. Compute the
+   // angular term once per vertex rather than per alpha-tested pixel.
+   leafTransmission=enhanced*back*back*back*lit*(1.-rainfall)*(1.-night)*(.22+.78*level)*(1.-.63*shelter);
    float shaft=pow(back,7.)*lit*dusk*(1.-shelter)*gapLight;
    tint+=enhanced*vec3(.35,.19,.056)*shaft*(.22+level);
    float d=abs((viewMatrix*vec4(world,1.)).z);
@@ -1940,7 +2063,7 @@ if(R){
    elevation=(world.y-cameraPosition.y)/max(1.,length(world-cameraPosition));
    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
-  fragmentShader:stormAirGLSL+`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation;
+  fragmentShader:stormAirGLSL+`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation,leafTransmission;
   void main(){
    vec4 leaf=texture2D(atlas,tex);
    if(layer>.5&&leaf.r>leaf.g*.98)discard;
@@ -1951,6 +2074,8 @@ if(R){
    if(leaf.a<.28||treeFade<.001)discard;
    float coverage=.64+.36*smoothstep(.28,.66,leaf.a);
    vec3 foliage=leaf.rgb*tint/max(leaf.a,.65)*mix(vec3(1.),vec3(.88,.69,.55),dusk)*(1.-rainfall*.32)*mix(vec3(1.),vec3(.1,.17,.31),night);
+   float hollow=1.-smoothstep(.39,.97,leaf.a);
+   foliage+=mix(vec3(.043,.063,.012),vec3(.115,.052,.009),dusk)*leafTransmission*(.18+.82*hollow);
    gl_FragColor=mix(linearToOutputTexel(vec4(foliage+air,1.)),linearToOutputTexel(vec4(stormAir(haze,elevation,rainfall),1.)),mist);
    gl_FragColor.a=coverage*treeFade;
   }`
@@ -1958,6 +2083,7 @@ if(R){
  const clears=new Map()
  function cell(a,c,w){return Math.floor(a/w)+','+Math.floor(c/w)}
  for(let lot of lots){
+  if(lot.unbuilt)continue
   for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
    let id=cell(lot[0]+u*50,lot[2]+v*50,50)
    if(!clears.has(id))clears.set(id,[])
@@ -1967,7 +2093,7 @@ if(R){
  const roots=new Set(),lowPlants=new Map()
  for(let tree of trees){
   let [a,,c]=tree,id=cell(a,c,2000)
-  if(siteClear(a,c))continue
+  if(siteClear(a,c)||paddocks.some(f=>abs(f.x-a)<122&&abs(f.z-c)<122&&f.inside(a,c)))continue
   // Broad openings follow a warped contour, with ragged edges at sapling scale.
   const u=a+49*sin(c*.009+a*.005),v=c+41*cos(a*.012-c*.006)
   const clearing=sin(u*.014+v*.009)+cos(v*.014-u*.005)+.38*sin(a*.041-c*.024)
@@ -2573,7 +2699,33 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   n+=(.102*ripple+.081*chop+.054*detail)*(.68+1.08*breeze)*(1.-.54*smoothstep(600.,4100.,d));
   n+=shear*(chop*.21+ripple*.16);
   n+=vec2(.045,-.027)*offshore*waveFade*cos(wind.x*.035+wind.y*.008-t*.66+warp.x*1.4);
-  vec2 drops=texture2D(grain,a*2.21+vec2(.2,-.18)*t).rg-.5;
+  // Fine rain roughens the distant surface. At close range resolve
+  // individual impacts in world space, even with a telephoto lens.
+  vec2 drops=vec2(0.);
+  float rainPixel=length(fwidth(p.xz)),rainCrown=0.;
+  if(rainfall>.001){
+   drops=texture2D(grain,a*2.21+vec2(.2,-.18)*t).rg-.5;
+   if(enhanced>.5&&rainPixel<.88){
+    vec2 cell=p.xz*.24;
+    vec4 seed=textureLod(grain,(floor(cell)+.5)/256.,0.);
+    float cycle=weatherTime*(.87+.82*seed.b)+seed.a;
+    vec2 point=fract(seed.rg+floor(cycle)*vec2(.618,.382));
+    vec2 diff=fract(cell)-.5-.51*(point-.5);
+    float radius=length(diff);
+    float age=fract(cycle);
+    float front=radius-.196*age;
+    float aa=.024+.087*rainPixel;
+    float inner=front+.047;
+    float ring=exp(-front*front/(aa*aa))-exp(-inner*inner/(aa*aa));
+    float strength=smoothstep(0.,.09,age)*(1.-smoothstep(.26,.93,age));
+    strength*=1.-smoothstep(.09,.85,rainPixel);
+    strength*=1.-smoothstep(.18,.238,radius);
+    drops+=diff/max(.012,radius)*ring*strength*.86;
+    // A short catch of skylight on the windward lip, fading before
+    // the disturbance reaches the edge of its cell.
+    rainCrown=max(0.,ring)*strength*(.53+clamp(dot(diff,gustDir)*3.,-.48,.47));
+   }
+  }
   // Keep the silhouette, reflected sky and whitewater on the same swell.
   n=n*mix(.58,1.,sea.w)*(1.-.38*rainfall)-sea.xy*(1.+.33*dusk);
   // Low, wind-driven wavelets break up the terminal reflection.
@@ -2859,6 +3011,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    foamCover=mix(foamCover,.32*foamCover+whitewater,rainfall);
    spindrift*=mix(1.,.33+.64*curl,rainfall);
   }
+  c+=vec3(.088,.112,.13)*rainCrown*rainfall;
   c=mix(c,foamTint,.23*smoothstep(.17,.97,washHeight)*(.63+.55*ripple.x));
   float spray=spindrift*smoothstep(.36,.91,breeze)*smoothstep(.08,.39,ripple.x+.4*detail.y);
   vec3 foamColour=mix(vec3(.81,.92,.94),vec3(.79,.855,.89),rainfall);
@@ -3293,20 +3446,43 @@ function ferryKit(boat,deckGuests=[]){
   if(axis==='z')m.rotation.x=PI/2
   m.position.set(x,y,z);boat.add(m)
  }
- // A sequence of clipped rectangular cross-sections gives the bodywork
- // rounded shoulders and a continuous sill without a bevel on every seam.
- function coachwork(x,z,paint,sections){
-  const points=[],indices=[]
+ // Bow the bonnet, hatch and side panels between rounded corners. Use
+ // the denser sections only where the ends of the lanes are visible.
+ function coachwork(x,z,paint,sections,crown=0){
+  const points=[],indices=[],close=abs(z)>73,stride=close?24:8
   for(const [y,w,a,b,cut] of sections){
    const n=points.length/3
-   for(const [u,d] of [[-w+cut,a],[w-cut,a],[w,a+cut],[w,b-cut],[w-cut,b],[-w+cut,b],[-w,b-cut],[-w,a+cut]])points.push(u,y,d)
-   if(n)for(let j=0;j<8;j++){
-    const l=n+j,r=n+(j+1)%8
-    indices.push(l-8,l,r,r,r-8,l-8)
+   if(close){
+    const rx=min(w*.81,1.54*cut),rz=min((b-a)*.38,cut*1.58)
+    for(let corner=0;corner<4;corner++){
+     const sx=corner<2?1:-1,sz=corner===0||corner===3?-1:1
+     const cx=sx*(w-rx),cz=sz<0?a+rz:b-rz
+     for(let k=0;k<=4;k++){
+      const angle=(corner-1+k*.25)*PI/2
+      points.push(cx+rx*cos(angle),y,cz+rz*sin(angle))
+     }
+     if(corner%2)points.push(0,y,sz<0?a-.085:b+.055)
+     else points.push(sx*(w+.064),y,(a+b)/2)
+    }
+   }else for(const [u,d] of [[-w+cut,a],[w-cut,a],[w,a+cut],[w,b-cut],[w-cut,b],[-w+cut,b],[-w,b-cut],[-w,a+cut]])points.push(u,y,d)
+   // The roof drops towards both gutters. Bow the ends towards the
+   // wheel arches instead of cutting the glazing off on a flat plane.
+   if(close&&crown)for(let j=n*3;j<points.length;j+=3){
+    const lateral=(points[j]/w)**2
+    points[j+1]-=crown*lateral
+    points[j+2]-=.41*lateral*(points[j+2]-(a+b)*.5)/(b-a)
+   }
+   if(n)for(let j=0;j<stride;j++){
+    const l=n+j,r=n+(j+1)%stride
+    indices.push(l-stride,l,r,r,r-stride,l-stride)
    }
   }
-  const n=points.length/3-8
-  for(let i=1;i<7;i++)indices.push(n,n+i+1,n+i)
+  const n=points.length/3-stride
+  if(close){
+   const [y,,a,b]=sections.at(-1),centre=points.length/3
+   points.push(0,y,(a+b)/2)
+   for(let i=0;i<stride;i++)indices.push(centre,n+(i+1)%stride,n+i)
+  }else for(let i=1;i<stride-1;i++)indices.push(n,n+i+1,n+i)
   const g=new T.BufferGeometry().setIndex(indices)
   g.setAttribute('position',new T.Float32BufferAttribute(points,3))
   g.computeVertexNormals()
@@ -3318,66 +3494,94 @@ function ferryKit(boat,deckGuests=[]){
   const y=15.15,outer=variant!==undefined&&Math.abs(z)>73
   variant??=Math.floor((z+200)/16)+Math.floor((x+12)/8)*3
   const pickup=tall&&variant%4===0
-  const h=tall?3.38:2.82,top=h+(tall?2.18:1.9)
-  const back=pickup?1.28:tall?5.9:4.87,lip=back-(pickup?.21:tall?.68:1.69)
-  const front=tall?-4.54:-4.18,rake=front+(tall?1.58:1.92)
+  const sport=!tall&&variant%3!==2
+  const h=tall?3.36:sport?2.92:3.14,top=h+(pickup?1.96:tall?1.77:sport?1.24:1.53)
+  const back=pickup?1.28:tall?5.94:sport?5.71:5.98
+  const lip=back-(pickup?.47:tall?1.96:sport?3.66:2.49)
+  const front=tall?-4.54:-4.18,rake=front+(pickup?1.68:tall?2.06:sport?2.96:2.58)
   const chrome=0xbac7ca,trim=0x18212b
   function part(u,v,d,w,k,l,c){return box(x+u,y+v,z+d,w,k,l,c)}
-  part(0,.03,0,6.85,.08,13.8,0x222e36)
+  if(outer)part(0,.82,0,5.53,.46,11.74,trim)
   // Only the outward faces of the hubs are visible between the lanes.
   for(const d of [-4.15,4.15]){
    if(!outer){
     const tyre=new T.Mesh(new T.CylinderGeometry(1,1,6.29,8),new T.MeshLambertMaterial({color:0x121920}))
     tyre.rotation.z=PI/2;tyre.position.set(x,y+1,z+d);boat.add(tyre);continue
    }
-   roundPart(x,y+1,z+d,1.02,6.36,0x121920,'x')
+   part(0,.93,d,5.11,.36,.42,trim)
    for(const s of [-1,1]){
+    roundPart(x+s*2.76,y+.9,z+d,1.05,.84,0x121920,'x')
     const hub=new T.Mesh(new T.CircleGeometry(.58,10),new T.MeshLambertMaterial({color:chrome}))
-    hub.rotation.y=s*PI/2;hub.position.set(x+s*3.2,y+1,z+d);boat.add(hub)
+    hub.rotation.y=s*PI/2;hub.position.set(x+s*3.2,y+.9,z+d);boat.add(hub)
    }
   }
-  coachwork(x,z,paint,[[.8,2.92,-6.42,6.4,.57],[1.44,3.09,-6.66,6.62,.43],
-   [h-.48,3.08,-6.54,6.58,.44],[h,2.91,-6.09,6.24,.51]])
-  const glasshouse=coachwork(x,z,tall?0x192b37:0x20384b,[[h-.04,2.87,front,back,.32],[top,2.5,rake,lip,.38]])
+  coachwork(x,z,paint,[[.87,2.79,-6.12,6.25,.8],[1.42,3.09,-6.64,6.62,.67],
+   [h-.63,3.12,-6.49,6.58,.74],[h-.29,3.05,-5.97,6.5,.67],[h,2.87,-5.03,6.17,.62]],.12)
+  const crown=pickup?.12:sport?.25:.21
+  const glasshouse=coachwork(x,z,0x0e1b24,[[h-.04,2.9,front,back,.68],
+   [h+(top-h)*.46,2.68,front+(rake-front)*.35,back+(lip-back)*.3,.82],
+   [h+(top-h)*.81,2.47,front+(rake-front)*.73,back+(lip-back)*.64,.84],
+   [top,2.18,rake,lip,.73]],crown)
   glasshouse.userData.lamp=7
-  coachwork(x,z,paint,[[top-.07,2.58,rake-.1,lip+.1,.31],[top+.18,2.38,rake+.23,lip-.08,.46]])
+  const roofPaint=!pickup&&(variant%3===2||tall)?trim:paint
+  coachwork(x,z,roofPaint,[[top-.1,2.26,rake-.24,lip+.29,.79],[top+.13,2.03,rake+.08,lip-.06,.72],
+   [top+.19,1.43,rake+.49,lip-.46,.36]],crown*.71)
   for(const s of [-1,1]){
-   const upright=pickup||tall&&variant%2===1
-   part(s*(upright?2.56:2.26),h-.84,6.57,upright?.69:1.36,upright?1.22:.57,.22,0x9c1521)
+   const upright=pickup
+   part(s*(pickup?2.42:1.93),h-.74,6.55,pickup?.65:1.39,pickup?1.21:.36,.22,0x820e20)
    part(s*2.32,tall?2.29:2.09,-6.5,pickup?.99:1.28,tall?.78:.39,.33,0xfff3ce)
-   part(s*3.1,h+.16,front+1.38,.78,.38,.66,paint)
+   part(s*3.1,h+.16,front+1.38,.73,.29,.57,trim)
    const pillar=part(s*2.69,h+(top-h)*.5,pickup?-.86:.6,.18,top-h,.29,trim)
    pillar.rotation.z=s*.17
    if(!outer)continue
    for(const d of [-1,2.45])if(!pickup||d<0)part(s*3.07,h-.48,d,.12,.14,.68,chrome)
-   part(s*(upright?2.56:2.33),h-.76,6.704,upright?.45:1.05,upright?.77:.21,.07,0xff4433)
-   part(s*(upright?2.56:1.79),h-(upright?1.21:.94),6.708,upright?.52:.33,.21,.08,pearl)
+   part(s*(upright?2.42:1.93),h-.76,6.68,upright?.45:1.35,upright?.77:.14,.08,0xff3431)
+   if(!pickup){
+    part(s*2.76,h-.71,6.26,.19,.24,.93,0xba1724).rotation.y=-s*.71
+    if(!sport)part(s*2.5,h-.91,6.64,.16,.36,.09,red)
+    else part(s*2.07,h-.96,6.664,1.01,.085,.07,red).rotation.z=s*.09
+   }
+   part(s*(upright?2.42:1.79),h-(upright?1.21:.94),6.67,upright?.52:.33,.13,.08,pearl)
    part(s*2.29,1.14,6.57,.67,.16,.12,red)
    part(s*2.21,1.38,-6.64,.54,.19,.12,tall?white:rubber)
    if(tall)part(s*2.33,2.21,-6.69,1.13,.14,.09,trim)
-   // Raked windshield surround and wipers at the base of the glass.
-   const edge=part(s*2.52,(h+top)/2,(rake+front)/2,.21,Math.hypot(top-h,rake-front),.23,paint)
-   edge.rotation.x=Math.atan2(rake-front,top-h);edge.rotation.z=s*.15
-   part(s*1.16,h+.1,front+.04,2.02,.077,.13,trim).rotation.y=.065
-   // Painted rear pillars follow the slope of the hatch.
-   const post=part(s*2.54,(h+top)/2,(back+lip)/2-.16,.34,Math.hypot(top-h,back-lip),.43,paint)
-   post.rotation.x=Math.atan2(lip-back,top-h);post.rotation.z=s*.15
+   // Continuous swept C-pillars follow the rounded rear quarter glass.
+   const pillarPoints=[[2.66,h-.16,back-.69],[2.52,h+(top-h)*.46-.23,back+(lip-back)*.3-.59],
+    [2.25,h+(top-h)*.81-.24,back+(lip-back)*.64-.53],[2.01,top-.22,lip-.57]]
+   for(let i=1;i<pillarPoints.length;i++){
+    const [u,v,w]=pillarPoints[i-1],[a,b,c]=pillarPoints[i]
+    const beam=part(s*(u+a)/2,(v+b)/2,(w+c)/2,.24,Math.hypot(a-u,b-v,c-w)+.12,.29,roofPaint)
+    beam.quaternion.setFromUnitVectors(new V(0,1,0),new V(s*(a-u),b-v,c-w).normalize())
+   }
   }
-  part(0,1.09,6.48,5.81,.49,.42,trim)
+  coachwork(x,z,trim,[[.74,2.37,5.87,6.29,.13],[1.16,2.94,5.77,6.62,.4],[1.35,2.9,5.85,6.57,.33]])
+  if(!pickup&&variant%3!==1)part(0,h-.72,6.63,3.28,.115,.08,0xce1426)
   part(0,tall?2.01:1.56,-6.56,pickup?3.58:tall?3.16:3.63,tall?1.39:.67,.26,trim)
   part(0,1.64,6.69,1.44,.52,.1,pearl)
   if(outer){
+   // Recessed plates, split rear valance and a lip that projects over the glass.
+   part(0,1.64,6.63,1.8,.71,.13,trim)
    part(0,1.67,6.76,1.05,.15,.05,0x527086)
+   part(0,1.18,6.72,3.66,.1,.08,steel)
+   if(!pickup){
+    if(!sport)coachwork(x,z,roofPaint,[[top-.05,2.11,lip-.35,lip+.77,.38],[top+.1,1.96,lip-.31,lip+.61,.42]],crown*.7)
+    if(!tall)coachwork(x,z,paint,[[h-.19,2.66,5.74,6.35,.29],[h+.09,2.46,5.87,6.37,.21]],.17)
+   }
+   for(const s of [-1,1]){
+    if(!sport)part(s*1.83,1.94,6.62,.05,1.04,.06,trim)
+    part(s*2.03,1.01,6.81,.59,.12,.06,0xc42526)
+    part(s*2.12,h-.64,6.73,.68,.068,.05,0xff8067)
+   }
    if(tall){
     for(const h of [1.88,2.24,2.6])part(0,h,-6.71,3.16,pickup?.18:.09,.08,chrome)
     part(0,2.22,-6.78,.64,.43,.14,trim)
    }else part(0,2.09,-6.57,3.32,.09,.23,chrome)
    part(0,tall?2.23:2.09,tall?-6.85:-6.69,.33,.22,.08,steel)
    part(0,1.39,-6.73,1.22,.43,.08,pearl)
-   part(0,h-.87,6.62,tall?1.33:3.23,.14,.13,trim)
-   part(0,h-.81,6.72,.49,.27,.1,chrome)
-   part(0,top-.04,lip+.12,1.54,.14,.08,0xac2022)
-   if(tall&&!pickup)part(-.4,h+.37,back-.04,2.14,.11,.13,trim).rotation.z=-.09
+   if(!sport)part(0,h-.87,6.62,tall?1.33:3.23,.14,.13,trim)
+   part(0,h-.85,6.72,.31,.15,.08,chrome)
+   part(0,top-.049,lip+(pickup||sport?.33:.803),1.54,.095,.08,0xac2022)
+   if(tall&&!pickup)part(-.4,h+.37,back-.27,2.14,.11,.13,trim).rotation.z=-.09
   }
   if(pickup){
    part(0,h,3.78,5.22,.13,4.64,trim)
@@ -3385,20 +3589,22 @@ function ferryKit(boat,deckGuests=[]){
    part(0,h+.13,6,5.5,.33,.39,paint)
    for(let i=-2;i<=2;i++)part(i*.92,h+.09,3.7,.16,.09,4.12,0x37414a)
   }else if(tall){
-   for(const s of [-1,1])part(s*2.02,top+.29,1.18,.19,.31,6.47,trim)
-   for(const d of [-.82,3.36])part(0,top+.46,d,4.39,.2,.22,steel)
+   for(const s of [-1,1])part(s*1.73,top+.091,.79,.17,.35,5.48,trim)
+   for(const d of [-.82,3.36])part(0,top+.31,d,3.79,.17,.22,steel)
    if(variant%4===2){
-    coachwork(x,z,trim,[[top+.54,1.72,-3.41,5.78,.83],[top+1.26,1.88,-2.94,5.56,.86],[top+1.62,1.53,-1.68,4.96,.94]])
+    coachwork(x,z,trim,[[top+.39,1.72,-3.41,5.78,.83],[top+1.26,1.88,-2.94,5.56,.86],[top+1.62,1.53,-1.68,4.96,.94]])
     part(0,top+1,5.71,1.44,.13,.11,steel)
    }
-  }else if(variant%3!==1)part(0,top+.19,.32,3.77,.06,2.98,0x213643)
+  }else if(variant%3!==1)coachwork(x,z,0x182837,[[top+.09,1.65,rake+.41,lip-.44,.36],[top+.21,1.51,rake+.54,lip-.51,.31]],crown*.54).userData.lamp=7
  }
  function longLoad(x,z,kind){
   const rv=kind==='rv',trailer=kind==='boat',paint=rv?0xf4e8cc:0xc3452c
   function part(y,d,w,h,l,c,u=0){box(x+u,15.15+y,z+d,w,h,l,c)}
   for(let d of trailer?[4,7]:rv?[-8,7]:[-9,5,8]){
-   roundPart(x,16.25,z+d,1.1,6.94,rubber,'x')
-   roundPart(x,16.25,z+d,.61,7.01,steel,'x')
+   for(const side of [-1,1]){
+    roundPart(x+side*2.88,16.25,z+d,1.1,1.18,rubber,'x')
+    roundPart(x+side*3.46,16.25,z+d,.61,.09,steel,'x')
+   }
   }
   part(1.4,1,5.9,.7,22,steel)
   if(trailer){
@@ -3482,7 +3688,14 @@ function ferryKit(boat,deckGuests=[]){
     }
    }
   }
-  for(let side of [-1,1])part(2,12.09,1,.58,.36,red,side*2.49)
+  for(const side of [-1,1]){
+   part(2,12.09,1,.58,.36,red,side*2.49)
+   part(2.14,12.29,.83,.12,.05,0xffac46,side*2.49)
+   part(1.96,12.29,.22,.17,.06,pearl,side*2.18)
+   part(.99,trailer?8.43:9.43,1.27,1.37,.16,rubber,side*2.8)
+  }
+  part(1.46,trailer?12.31:12.54,1.26,.47,.08,pearl,trailer?-1.64:0)
+  part(1.46,trailer?12.36:12.59,.86,.14,.04,navy,trailer?-1.64:0)
  }
  function passenger(x,z,heading,h,coat,skin,hair,pose,allWeather=false,seated=false,seatY=32.35){
   deckGuests.push({x,z,height:h,allWeather})
@@ -3957,7 +4170,8 @@ for(let s of [-1,1]){
  wheelhouse(boat,paneVertices,end,49.5,55.5,22,14,s,s<0)
  for(let side of [-1,1]){
   box(side*23.75,55.25,end+s*14,1.6,1.5,1.7,side<0?red:green)
-  box(side*18,18,s*101,1.8,6,12,pearl)
+  easeFerryEdges(box(side*18,18,s*101,1.8,6,12,pearl),.26)
+  box(side*18,21.06,s*101,1.86,.19,11.75,steel)
   box(side*16,12,s*110,3,8,3,rubber)
   box(side*17,20,s*106,1.3,2.7,1.4,yellow)
  }
@@ -4005,31 +4219,63 @@ vehiclePassage(boat,78,26)
 for(let lane of [-2,-1,0,1,2])box(lane*8,15.09,0,.26,.16,216,abs(lane)===2?yellow:rail)
 for(let s of [-1,1]){
  box(0,15.2,s*110,31,.4,1.2,yellow)
- box(0,17.1,s*108.8,32,.28,.32,0xeb8a28)
+ // Reflective bands break up the safety barrier across the ramp.
+ for(let i=-8;i<=8;i++){
+  const u=i*1.94
+  box(u,16.88+.0026*u*u,s*108.8,1.96,.23,.25,i%2?0xe67419:pearl).rotation.z=.0052*u
+ }
+ for(const side of [-1,1]){
+  box(side*16.42,16.54,s*108.8,.54,3.08,.61,yellow)
+  box(side*16.42,17.54,s*108.8,.56,.36,.64,rubber)
+ }
+ for(let i=-3;i<=3;i++)box(0,15.045,s*(107.8+i*.48),31,.08,.16,steel)
  box(0,10.4,s*112.25,29,1.3,.7,navy)
  for(let j of [-14,14])box(j,12,s*112.6,2.3,6,1.6,rubber)
 }
 // Four lanes of passenger vehicles, scaled to the ferry's deck clearance.
-const cars=[0xb72228,0xdde5ea,0x2364a1,0x414e59,0x83969c,0xcc822a,0x1e4241,0xf6f7f5]
+const cars=[0xa01835,0xdde5ea,0x215894,0x383f49,0x8fa6b2,0xb96c38,0x155755,0xf6f7f5,0x617862,0x202735,0x9ea1a7]
 // A long load replaces two car spaces. Keep roof equipment below y=26.
 // Cache lane templates. A trailer is always followed by its tow vehicle.
 const loadPatterns=[
- {0:'rv',8:'truck'},{0:'boat'},{4:'rv'},{0:'truck',10:'rv'},
- {2:'truck',7:'truck'},{0:'rv',5:'boat'},{0:'truck'},{}, {0:'boat',6:'rv'}
+ {3:'rv',8:'truck'},{0:'boat'},{4:'rv'},{5:'truck',10:'rv'},
+ {3:'truck',7:'truck'},{8:'rv',5:'boat'},{6:'truck'},{}, {0:'boat',6:'rv'}
 ]
 const loadedLanes=[],laneCache=new Map()
-function loadDeck(indices){
- indices.forEach((index,lane)=>{
-  if(!laneCache.has(index)){
-   const parts=new T.Group(),kit=ferryKit(parts)
-   const manifest=loadPatterns[index]
-   for(let row=0;row<13;row++){
-    const load=manifest[row],i=row*4+index
-    if(load){kit.longLoad(0,92-row*15.6,load);row++;continue}
-    kit.car(0,99-row*15.6+(i%3)*.57,cars[(i*5+row*2+Math.floor(i*i/17))%cars.length],i%3===1||manifest[row-2]==='boat',row+index)
-   }
-   laneCache.set(index,batchFerry(parts,false,true))
+// Stamp the actual manifest into the vehicle floor channel once per loading.
+// Keep the three upper decks intact and reset old footprints on a reload.
+function shadeParkingSpace(map,x,z,width,depth,spread=6,strength=174){
+ const {width:w,height:h,data}=map.image
+ const cx=w/2+4*x,cz=h/2+4*z
+ for(let j=max(0,Math.floor(cz-depth*2-spread));j<min(h,cz+depth*2+spread);j++){
+  const dz=max(0,abs(j+.5-cz)-depth*2)
+  for(let i=max(0,Math.floor(cx-width*2-spread));i<min(w,cx+width*2+spread);i++){
+   const dx=max(0,abs(i+.5-cx)-width*2),k=4*(j*w+i)
+   data[k]=max(data[k],strength*(1-smooth(0,spread*spread,dx*dx+dz*dz)))
   }
+ }
+}
+function loadDeck(indices){
+ if(deckShade){
+  const data=deckShade.image.data
+  for(let i=0;i<bareFloor.length;i++)data[i*4]=bareFloor[i]
+  deckShade.needsUpdate=true
+ }
+ indices.forEach((index,lane)=>{
+  const parts=laneCache.has(index)?null:new T.Group(),kit=parts&&ferryKit(parts)
+  const manifest=loadPatterns[index]
+  for(let row=0;row<13;row++){
+   const load=manifest[row],i=row*4+index
+   const u=lane*8-12,v=(load?92:99+(i%3)*.57)-row*15.6
+   if(deckShade){
+    shadeParkingSpace(deckShade,u,v,load?6.6:5.8,load?23:12.3)
+    const axles=load==='truck'?[-9,5,8]:load==='rv'?[-8,7]:load?[4,7]:[-4.15,4.15]
+    for(const d of axles)for(const side of [-1,1])
+     shadeParkingSpace(deckShade,u+side*(load?2.88:2.76),v+d,load?1.18:.84,.72,3,249)
+   }
+   if(load){kit?.longLoad(0,v,load);row++;continue}
+   kit?.car(0,v,cars[(i*5+row*2+Math.floor(i*i/17))%cars.length],i%3===1||manifest[row-2]==='boat',row+index)
+  }
+  if(parts)laneCache.set(index,batchFerry(parts,false,true))
   if(!loadedLanes[lane]){
    const mesh=new T.Mesh(laneCache.get(index),shipPaint)
    mesh.receiveShadow=true;mesh.position.x=lane*8-12;boat.add(mesh);loadedLanes.push(mesh)
@@ -4115,6 +4361,7 @@ function batchFerry(boat,player=false,cargo=false){
  return vessel
 }
 const deckShade=R?ferryDeckShade(boat):null
+const bareFloor=deckShade?.image.data.filter((_,i)=>i%4===0)
 const vessel=batchFerry(boat,true)
 const photoAim={value:0},reaction={value:new V()},gesture={value:new T.Vector4()}
 const greeting={value:new T.Vector3()}
@@ -4460,6 +4707,29 @@ function marineFinish(shader,glassMask,site,channel='pane'){
    outgoingLight+=fill*wash*sunlit*(.42+.58*nl)*exp(-.21*max(height,0.));
    rough=max(rough,.53-.21*polish);
   }
+  #ifndef PLAYER_FERRY
+  if(shellCode==9.){
+   // A narrow horizon band tracks the eye around the curved rail.
+   float edge=1.-smoothstep(.03,.32,abs(reflectedSky.y-.04));
+   outgoingLight=outgoingLight*.69+skyLight*(.28+.39*up+.4*edge)*(.07+.93*clearDay);
+   rough=.28;
+  }
+  if(shellCode==8.){
+   // Stitched panels, broad tension folds and transmitted sunlight.
+   // The cloth is opaque in the depth buffer even when backlit.
+   float course=(height-.06*abs(hullUV.x)+.19*sin(.29*hullUV.x))*.265;
+   float pixel=max(.001,fwidth(course));
+   float seam=(1.-smoothstep(.009,.021+pixel,abs(fract(course+.5)-.5)))*.021/(.021+pixel);
+   float fold=sin(6.283*course+.55*enamel.g);
+   float weave=texture2D(finishGrain,hullUV*vec2(.029,.083)).r;
+   float detail=1.-smoothstep(.13,.46,pixel);
+   float through=max(0.,-dot(normal,L))*(1.-finishWet)*clearDay;
+   float ripple=sin(2.3*height-.51*hullUV.x+.7*fold+finishClock*.82);
+   outgoingLight=outgoingLight*.94+pigment*mix(vec3(.49,.44,.35),vec3(.82,.42,.17),finishWarm)*through;
+   outgoingLight*=1.+detail*(.047*fold+.019*ripple+.12*(weave-.5)-.52*seam);
+   rough=.91;
+  }
+  #endif
   float a2=rough*rough*rough*rough;
   float nh=max(0.,dot(normal,normalize(L+eyeDir)));
   float den=1.+nh*nh*(a2-1.);
@@ -4475,7 +4745,7 @@ function marineFinish(shader,glassMask,site,channel='pane'){
 }
 function marineWindows(geometry,material){
  lightWindows(geometry,material)
- for(const [start,count,code] of [...geometry.userData.belts||[],...geometry.userData.decks||[]])
+ for(const [start,count,code] of [...geometry.userData.belts||[],...geometry.userData.decks||[],...geometry.userData.finishes||[]])
   geometry.attributes.windowPane.array.fill(code,start,start+count)
  const windows=material.onBeforeCompile
  material.onBeforeCompile=shader=>{
@@ -4531,6 +4801,17 @@ shipPaint.onBeforeCompile=function(shader){
    float pool=exp(-.092*dot(offset.xz-vec2(2.2,0.),offset.xz-vec2(2.2,0.)));
    outgoingLight+=vec3(1.,.63,.29)*lights*(.63*cone+.35*pool*faceUp)*(.21+diffuseColor.rgb);
   }
+  if(y>14.9&&y<15.18&&x<16.4&&faceUp>.86){
+   float track=abs(mod(x,8.)-4.);
+   float rubberWear=1.-smoothstep(.24,1.19,abs(track-2.74));
+   float striping=smoothstep(3.76,3.94,track);
+   outgoingLight*=1.-.19*rubberWear+.23*(deckNoise-.5)-striping*.32*deckNoise;
+  }
+  if(y>14.96&&y<15.05&&x>16.5&&abs(z)>77.){
+   float plate=abs(fract(z/6.)-.5);
+   float joint=(1.-smoothstep(.005,.028,plate))*(1.-smoothstep(.25,1.5,fwidth(z)));
+   outgoingLight*=.91+.35*(deckNoise-.5)-.28*joint;
+  }
   if(y>14.9&&y<26.1){
    float shelter=1.-smoothstep(73.,97.,abs(z+12.));
    occlusion+=shelter*(.29+.18*smoothstep(21.,26.,y));
@@ -4550,7 +4831,9 @@ shipPaint.onBeforeCompile=function(shader){
   float pool=.5+.5*cos(.392699*shipSite.z);
   outgoingLight+=diffuseColor.rgb*vec3(.92,.95,.87)*(.07+.52*night+.18*dusk)*(.27+.73*pool);
   if(lamp>6.5){
-   float skyTint=smoothstep(.26,.93,normal.y+.19*normal.z);
+   float upper=smoothstep(18.52,20.37,shipSite.y);
+   outgoingLight*=.35+.37*upper;
+   float skyTint=smoothstep(.33,.95,normal.y+.19*normal.z)*.61;
    outgoingLight+=mix(vec3(.005,.011,.018),vec3(.081,.146,.19),skyTint)*(.83-.57*night);
   }
  }else if(lamp>3.5){
@@ -5512,7 +5795,7 @@ function terrainVisibility(positions){
    for(let u=min(x0,x1);u<=max(x0,x1);u++)for(let v=min(z0,z1);v<=max(z0,z1);v++){
     if(j>1&&u===x0&&v===z0)continue
     const id=key(u,v)
-    if(travel){
+    if(travel&&travel!=='ground'){
      const blocks=cameraBlocks.get(id)
      if(blocks)for(const {x,z,c,s,box,top} of blocks){
       if(top<low)continue
@@ -5538,7 +5821,6 @@ function terrainVisibility(positions){
   return travel?nearest:true
  }
 }
-const clearTerrain=R?terrainVisibility(geo.attributes.position.array):()=>true
 // Probe below the lens and on both sides so a grazing orbit doesn't put
 // the near plane through a cliff. Photo visibility still uses a single ray.
 const probeStart=new V(),probeEnd=new V(),cameraPivot=new V(),cameraAim=new V()
@@ -5854,6 +6136,36 @@ function updateParking(){
   cars.geometry=C.position.distanceToSquared(bounds.center)<limit*limit?near:far
  }
 }
+// A broken sheen in the wheel tracks, with dry aggregate between.
+function quayFinish(shader){
+ Object.assign(shader.uniforms,{quayGrain:{value:grain},quayRain:weather.rainfall,quayNight:weather.night,quayDetail:enhanced})
+ shader.vertexShader='varying vec3 quaySite;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  #ifdef USE_INSTANCING
+   quaySite=(instanceMatrix*vec4(position,1.)).xyz;
+  #else
+   quaySite=position;
+  #endif`)
+ shader.fragmentShader='uniform sampler2D quayGrain;uniform float quayRain,quayNight,quayDetail;varying vec3 quaySite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  if(quayDetail>.5){
+   vec3 eye=normalize(vViewPosition);
+   float up=dot(normal,viewMatrix[1].xyz);
+   vec2 uv=quaySite.xz+quaySite.y*vec2(.62,.8);
+   float detail=1.-smoothstep(1.,5.,length(fwidth(uv)));
+   vec2 grit=texture2D(quayGrain,uv*.006).rg;
+   if(up>.91&&quaySite.y<18.){
+    vec2 pools=texture2D(quayGrain,uv*vec2(.00084,.00043)).gb;
+    float wet=smoothstep(.35,.69,pools.x+.18*(pools.y-.5)+.14*(grit.y-.5))*quayRain;
+    float fresnel=pow(1.-clamp(dot(eye,normal),0.,1.),3.);
+    outgoingLight*=1.-.26*wet+detail*.28*(grit.x-.5);
+    outgoingLight+=vec3(.15,.22,.28)*wet*(.18+1.14*fresnel)*(1.-.84*quayNight);
+   }else if(quaySite.y<24.){
+    float salt=smoothstep(2.,7.,quaySite.y+grit.x*1.7);
+    outgoingLight*=(.57+.43*salt)*(1.+detail*(grit.y-.5)*.31);
+   }
+  }
+  #include <opaque_fragment>`)
+}
 function terminal({point:[a,b],axis,name,number,occupied,model},index){
  let dock=new T.Group();dock.position.set(a,0,b);dock.rotation.y=-axis;S.add(dock);pierLights.push({dock,number})
  if(!number){
@@ -5928,7 +6240,9 @@ function terminal({point:[a,b],axis,name,number,occupied,model},index){
  add(u,35,189,w,h,1.5,navy)
  add(u,35+h/2,189,w,.6,1.8,yellow)
  add(u,25,189,1.25,19,1.25,steel)
- dock.add(truss.mesh())
+ const landing=truss.mesh()
+ landing.material.onBeforeCompile=quayFinish
+ dock.add(landing)
  const board=document.createElement('canvas')
  board.width=number?192:640;board.height=160
  const g=board.getContext('2d')
@@ -6209,6 +6523,7 @@ function ferryPort(main=false){
     outgoingLight+=vec3(.59,.32,.125)*night*lamp*.64;
    }else if(kind>2.5)outgoingLight+=vColor.rgb*(.73+.61*night);
    #include <opaque_fragment>`)
+  quayFinish(shader)
  }
  const batch=new T.InstancedMesh(new T.BoxGeometry(),portPaint,parts.length)
  batch.geometry.setAttribute('finish',new T.InstancedBufferAttribute(finishes,1))
@@ -6535,9 +6850,47 @@ function facadeLight(shader){
   facadeGain=patchLight(cover,skyDim,skyWet,skyVeil,skyWarm);`)
  shader.fragmentShader='varying vec3 facadeGain;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb*=facadeGain;')
 }
-function lightWindows(g,material,home=false){
+// Reflections follow the camera, but board joints, knots and roof
+// seams stay in building coordinates. Shared by the waterfront batches.
+function waterfrontFinish(shader,pane){
+ Object.assign(shader.uniforms,{wallGrain:{value:grain},wallDay:weather.lightDir,wallWet:weather.rainfall,
+  wallDusk:weather.dusk,wallNight:weather.night,wallDetail:enhanced})
+ shader.vertexShader='varying vec3 facadeSite;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n facadeSite=position;')
+ shader.fragmentShader='uniform sampler2D wallGrain;uniform vec3 wallDay;uniform float wallWet,wallNight,wallDusk,wallDetail;varying vec3 facadeSite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  if(wallDetail>.5){
+   vec3 sight=normalize(vViewPosition);
+   vec3 vistaDir=inverseTransformDirection(reflect(-sight,normal),viewMatrix);
+   float gloss=pow(1.-clamp(dot(sight,normal),0.,1.),4.);
+   float light=(1.-wallNight)*(1.-.72*wallWet);
+   float upFace=abs(dot(normal,viewMatrix[1].xyz));
+   vec2 plane=vec2(facadeSite.x+facadeSite.z,facadeSite.y);
+   float clarity=1.-smoothstep(.44,2.6,length(fwidth(plane)));
+   vec2 woodSample=texture2D(wallGrain,plane*vec2(.002,.031)).rg;
+   float groove=facadeSite.z*.59;
+   float width=fwidth(groove);
+   if(${pane}>0.){
+    vec2 skyUV=vistaDir.xz*.058/(1.+abs(vistaDir.y));
+    float overcast=texture2D(wallGrain,skyUV).g;
+    float skyline=smoothstep(-.035,.14,vistaDir.y+.18*(overcast-.5));
+    vec3 colour=mix(vec3(.105,.207,.295),vec3(.42,.215,.123),wallDusk);
+    vec3 reflected=mix(vec3(.022,.065,.076),colour*(.5+.92*overcast),skyline);
+    float sparkle=pow(max(dot(vistaDir,wallDay),0.),96.);
+    outgoingLight+=reflected*(.35+.6*gloss)*(.095+.905*(1.-wallNight))+light*sparkle*vec3(.46,.36,.22);
+   }else if(upFace>.23&&upFace<.96&&facadeSite.y>11.){
+    float seam=1.-smoothstep(.025,.052+width,abs(fract(groove+.5)-.5));
+    outgoingLight*=1.+(1.-smoothstep(.09,.51,width))*(.18*(woodSample.r-.5)-.34*seam);
+    outgoingLight+=vec3(.038,.065,.095)*(.09+.91*light)*(.15+gloss+wallWet*.73);
+   }else if(upFace<.18){
+    outgoingLight*=1.+clarity*(.29*(woodSample.g-.5)+.095*(woodSample.r-.5));
+    outgoingLight*=.79+.21*smoothstep(3.,8.,facadeSite.y);
+   }
+  }
+  #include <opaque_fragment>`)
+}
+function lightWindows(g,material,home=false,building=home){
  const glass=new Set([0x203e4a,0x6093a1,0x304a57,0x53818a,0xeab46e,0x1d4455,0xdba95e])
  const colors=g.attributes.color,lit=new Float32Array(colors.count),c=new T.Color()
+ if(building)material.customProgramCacheKey=()=> 'waterfrontWindows'
  for(let i=0;i<lit.length;i++){
   if(glass.has(c.fromBufferAttribute(colors,i).getHex()))lit[i]=home?.76:1
  }
@@ -6559,7 +6912,72 @@ function lightWindows(g,material,home=false){
     outgoingLight+=night*warm*(.45+roomLight*.98)*pane*pane;
    }
    #include <opaque_fragment>`)
+  if(building)waterfrontFinish(shader,'pane')
  }
+}
+// Survey the ground below each step and bed once. A steep site gets
+// descending timber steps, a level garden gets a winding flagstone path.
+function fitCottageGarden(pose,scale,style){
+ const plot=[],point=new V(),below=new V(),level=pose.elements[13]
+ function height(x,z){
+  point.set(x,0,z).applyMatrix4(pose)
+  point.y=level+50
+  below.copy(point);below.y=0
+  const hit=clearTerrain(point,below,'ground')
+  return (50-hit)/scale
+ }
+
+ function add(kind,x,y,z,angle=0,stretch=1){
+  const local=new T.Matrix4().makeRotationY(angle).scale(new V(1,stretch,1)).setPosition(x,y,z)
+  plot.push([kind,local.premultiply(pose)])
+ }
+ const bend=style%2?1:-1,seed=sin(pose.elements[12]*.217+pose.elements[14])
+ let prev=3.7,landing=0
+ for(let j=0;j<16;j++){
+  const z=18.65+1.37*j,x=bend*3*smooth(1,9,landing),ground=height(x,z)
+  if(!Number.isFinite(ground)||level+ground*scale<2||ground>prev+1.2)break
+  if(landing&&abs(prev-ground)>.75)break
+  const top=max(ground+.19,prev-.83)
+  if(!landing&&top-ground>.36){
+   if(j>=6)break
+   add(10,x,top,z)
+   // Carry the stringers down to the bank even on a cross slope.
+   if(j%3===0||top-ground<1.35){
+    const footing=min(ground,height(x-2.08,z),height(x+2.08,z))
+    add(11,x,top,z,0,top-(Number.isFinite(footing)?footing:ground)+.52)
+   }
+  }else{
+   add(5,x,top,z,.1*sin(2.34*j)+bend*.13,max(.63,top-ground+.36))
+   if(landing%3===1){
+    const bx=x+4.6*(landing%2?1:-1),by=height(bx,z)
+    if(abs(by-ground)<2)add(13,bx,by,z,j)
+   }
+   landing++
+  }
+  prev=top
+ }
+ // Do not hang a staircase in mid-air when the bank drops away.
+ if(!landing){
+  plot.length=0
+  add(12,0,0,0)
+ }
+ for(const side of [-1,1]){
+  const x=side*(11+seed),z=24+style%3+2*side*seed,y=height(x,z)
+  const samples=[y,height(x-5,z-2),height(x+5,z-2),height(x-5,z+2),height(x+5,z+2)]
+  const lo=min(...samples),hi=max(...samples)
+  if(level+lo*scale<3||hi>3)continue
+  if(hi-lo<3.15&&(side===bend||seed>.63))add(6+(style+(side>0?1:0))%3,x,hi,z)
+  for(let j=0;j<3;j++){
+   const px=x+side*(j-1)*4,pz=z+4.2+sin(j*3.7+seed),py=height(px,pz)
+   if(level+py*scale>3&&abs(py-y)<3.5)add(13,px,py,pz,j+seed)
+  }
+  const u=side*(17+3*seed),v=26+style,h=height(u,v)
+  if(side*seed>=0&&level+h*scale>5&&abs(h-y)<5){
+   add(9,u,h,v,style)
+   add(14,u,h,v,style)
+  }
+ }
+ return plot
 }
 // Each chimney emitter is anchored to its cabin's actual roof transform.
 const hearths=[],porches=[]
@@ -6599,8 +7017,9 @@ function porchLife(){
  angler.tube([-.41,7.29,18.33],[.41,7.29,18.33],.45,0x354749)
  angler.tube([0,7,17],[1,15,30],.11,navy)
  angler.tube([1,15,30],[1,-1,34],.04,0xcddbd7)
- return [wash,angler,reading,woodshed,paddler].map((yard,i)=>{
-  const shape=yard.mesh(),batch=new T.InstancedMesh(shape.geometry,shape.material,64)
+ return [wash,angler,reading,woodshed,paddler,...cottageGrounds()].map((yard,i)=>{
+  const capacity=i===5||i===10?1024:i===11||i===13?512:128
+  const shape=yard.mesh(),batch=new T.InstancedMesh(shape.geometry,shape.material,capacity)
   batch.material.onBeforeCompile=facadeLight
   if(!i){
    // Let hems ripple while the line, posts and pegs stay fixed.
@@ -6630,15 +7049,19 @@ function updatePorches(){
  const fair=weather.rainfall.value<.2&&weather.night.value<.55
  const range=1150*min(2,max(1,C.projectionMatrix.elements[5]/2.1))
  for(const batch of porchBatches)batch.count=0
- for(const {pose,base,key,dock,reverse,style} of porches){
+ for(const {pose,base,key,dock,reverse,style,plot} of porches){
   if(base.distanceToSquared(C.position)>range*range)continue
   const choice=(key+skyPlan.z+1)%1
   if(dock){
    if(fair&&choice<.49)place(1,pose)
    continue
   }
+  // Keep nearby stairs intact and reserve the smaller plantings
+  // for views close enough to resolve the leaves.
+  const gardenDetail=base.distanceToSquared(C.position)<(.64*range)**2
+  for(const [i,matrix] of plot)if(i!==13||gardenDetail)place(i,matrix)
   // Keep the side addition clear. Put the firewood by the sheltered wall.
-  place(style===2||style===5?3:style===4||key<.45?2:4,pose)
+  place(style===2||style===5?3:2,pose)
   place(fair&&choice<.24?0:key<.52?4:2,reverse)
  }
  for(const mesh of porchBatches){
@@ -6780,15 +7203,18 @@ function cottages(){
   part(-8,h+11,-4,4,1,5,0x352f2b)
   for(let s of [-1,1]){
    part(0,3,14*s,34,1.4,8,0x956d48)
-   part(0,7,18*s,34,.6,.65,trim)
-   for(let u of [-16,-8,0,8,16]){
+   for(const edge of [-1,1]){
+    part(edge*10,7,18*s,14,.6,.65,trim)
+    part(edge*10,4.43,18*s,14,.32,.49,trim)
+   }
+   for(let u of [-16,-8,-3,3,8,16]){
     part(u,5.56,18*s,.62,3.83,.66,trim)
     if(u%16===0){
      part(u,-10,17.35*s,1.29,25,1.29,0x684932)
      part(u,2.38,s*14,1.23,1,8,0x664930)
     }
    }
-   part(0,4.43,18*s,33,.32,.49,trim)
+   if(s<0)for(const y of [4.43,7])part(0,y,-18,6,.45,.49,trim)
    for(let u of [-12,-4,4,12])part(u,5.64,18*s,.28,2.55,.32,trim)
   }
   let g=new T.BufferGeometry()
@@ -6830,17 +7256,21 @@ function cottages(){
   // Give the camera a local bounding sphere instead of submitting every
   // island's windows and walls to both the main and reflection passes.
   const blocks=new Map()
-  sites.forEach(([a,b,c,added])=>{
+  sites.forEach(lot=>{
+   const [a,b,c,added]=lot
    let scale=added?.8+forestRand()*.21:.75+rand()*.46
-   const angle=(added?forestRand():rand())*PI
+   const turn=(added?forestRand():rand())*PI
+   if(lot.unbuilt)return
+   const angle=lot.heading+(turn-PI*.5)*.19
    let pose=new T.Matrix4().makeRotationY(angle).scale(new V(scale,scale,scale)).setPosition(a,b,c)
    cameraBlock(a,c,-angle,43*scale,40*scale,b+(h+12)*scale)
    shadeGround(a,c,0,1.85*scale)
+   const plot=fitCottageGarden(pose,scale,style)
    let key=Math.floor(a/3500)+','+Math.floor(c/3500)
    if(!blocks.has(key))blocks.set(key,[])
    blocks.get(key).push(pose)
    hearths.push(new V(-8,h+11.6,-4).applyMatrix4(pose))
-   porches.push({pose,style,reverse:pose.clone().multiply(new T.Matrix4().makeRotationY(PI)),base:new V(a,b,c),key:abs(a*.73+c*.11)%1})
+   porches.push({pose,style,plot,reverse:pose.clone().multiply(new T.Matrix4().makeRotationY(PI)),base:new V(a,b,c),key:abs(a*.73+c*.11)%1})
    for(let side of [-1,1]){
     let w=style===1?26:32
     for(let j of [-1,1]){
@@ -6859,7 +7289,10 @@ function cottages(){
   }
  }
 }
-if(R){cottages();chimneySmoke();porchBatches=porchLife()}
+if(R){
+ cottages();chimneySmoke();porchBatches=porchLife()
+ for(const field of paddocks)buildFarm(field)
+}
 const sphere=new T.SphereGeometry(1,12,8)
 // Small haul-outs on low shoreline shelves. Cull each haul-out independently.
 const haulouts=[]
@@ -6907,7 +7340,11 @@ function tideLine(){
   if(!tiles.has(key))tiles.set(key,[[],[]])
   let [wood,plants]=tiles.get(key)
   function point(s,y,n){return new V(u+dx*s+dz*n,y,v+dz*s-dx*n)}
+  // Reserve the beach approach for the campers. Cull the entire
+  // driftwood group together, including all branch and end pieces.
+  let clearLog=true
   function stem(start,end,r,color){
+   if(!clearLog)return
    let line=end.clone().sub(start),mid=start.clone().lerp(end,.5)
    let scale=new V(r,line.length(),r)
    if(deltaPort.contains(mid.x,mid.z)||artSites.some(([a,b])=>(a-mid.x)**2+(b-mid.z)**2<86**2))return
@@ -6918,6 +7355,7 @@ function tideLine(){
     let offset=(random()-.5)*len*.51,width=min(len*.45,17+random()*21)
     let n=5+j*4,r=1.7+random()*1.7
     let start=point(offset-width,r*.48,n-4),end=point(offset+width,r*.65,n+random()*7)
+    clearLog=!campSites.some(([cx,cz])=>Math.hypot(cx-(start.x+end.x)*.5,cz-(start.z+end.z)*.5)<60+width)
     stem(start,end,r*.78,[0xb29a78,0x806046,0xb9ad95,0x907859][j%4])
     stem(end,end.clone().lerp(start,-.014),r*.58,0xceaf87)
     for(let k=0;k<3;k++){
@@ -7038,7 +7476,9 @@ function tideLine(){
       float crack=smoothstep(.989,1.,cos(7.*a+.16*sin(16.*r)))*smoothstep(.32,.88,r);
       wood=vec3(.57,.37,.21)*rings*(1.-.88*crack);
      }
-     diffuseColor.rgb=wood*(.34+.66*smoothstep(.18,1.54,waterline+.21*strip.b));
+     float soaked=1.-smoothstep(.18,1.54,waterline+.21*strip.b);
+     float moss=smoothstep(.56,.88,strip.g+.18*(fleck-.5))*soaked*(1.-edgeFace);
+     diffuseColor.rgb=mix(wood,vec3(.086,.121,.034),.52*moss)*(1.-.66*soaked);
     `}
    `)
   }
@@ -8364,6 +8804,13 @@ function shipyard(timber=false){
    colors.push(color.r,color.g,color.b)
   }
  }
+ // Reuse the finish channel for canvas and polished rails. Only join
+ // normals within the canvas, leaving the spars and painted stripes sharp.
+ const sailVertices=[],finishes=[]
+ function canvasPanel(a,b,c,tint){
+  sailVertices.push(points.length/3)
+  triangle(a,b,c,tint)
+ }
  function bridge(a,b,tint,finish){
   if(finish){
    a=hullCurve(a);b=hullCurve(b)
@@ -8396,6 +8843,8 @@ function shipyard(timber=false){
   const start=points.length
   let A=ring(a),B=ring(b);bridge(A,B,tint)
   const ends=points.length
+  if(r<=.52&&(tint===0xdce8ec||tint===0x74949d||tint===0xdfe8e3||tint===0xb6c6cc))
+   finishes.push([start/3,(ends-start)/3,-9])
   cap(A,tint);cap(B,tint)
   if(cuts)cuts.push({start,ends,stop:points.length,a,axis,u,v,r})
  }
@@ -8405,6 +8854,25 @@ function shipyard(timber=false){
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals()
   // Average adjacent facets around the girth only. Keep the chines and
   // the edge of the deck crisp, and leave fittings and sails untouched.
+  if(sailVertices.length){
+   const joined=new Map(),norm=g.attributes.normal,tmp=new V()
+   for(const start of sailVertices){
+    finishes.push([start,3,-8])
+    for(let j=start;j<start+3;j++){
+     const key=points.slice(j*3,j*3+3).join(',')
+     if(!joined.has(key))joined.set(key,[])
+     joined.get(key).push(j)
+    }
+   }
+   for(const group of joined.values()){
+    const sum=new V()
+    for(const j of group)sum.add(tmp.fromBufferAttribute(norm,j))
+    if(sum.lengthSq()<1e-8)continue
+    sum.normalize()
+    for(const j of group)norm.setXYZ(j,sum.x,sum.y,sum.z)
+   }
+  }
+  if(finishes.length)g.userData.finishes=finishes
   if(decks.length)g.userData.decks=decks
   if(belts.length){
    g.userData.belts=belts
@@ -8435,7 +8903,7 @@ function shipyard(timber=false){
  function door(...args){
   deckDoor((x,y,z,w,h,d,c)=>tier(y-h/2,h,w/2,z-d/2,z+d/2,c,0,x),...args)
  }
- return {tier,tube,bridge,cap,triangle,mesh,door}
+ return {tier,tube,bridge,cap,triangle,canvasPanel,mesh,door}
 }
 // Raised lip and dark recessed throat. Build both sides with outward
 // winding since the ferry's batched paint culls back faces.
@@ -8889,8 +9357,8 @@ function smallCraft(sail,race=-1,distress=false){
     const a=i/8,b=(i+1)/8,c=j/8,d=(j+1)/8
     const A=panel(a,c),B=panel(b,c),D=panel(a,d),E=panel(b,d)
     const color=race>=0&&side<0?(i===0||j===6?white:j===4?navy:team):j===6?trim:j===5?0xffbe57:j===7?navy:i%2?0xf9f4e2:0xfffcf1
-    if(j)triangle(A,B,E,color)
-    triangle(A,E,D,color)
+    if(j)yard.canvasPanel(A,B,E,color)
+    yard.canvasPanel(A,E,D,color)
     if(j===7)tube(D,E,.24,rail)
     if(j===2||j===4)tube(D,E,.063,0xc8baa1,4)
     if(i===7)tube(B,E,.092,navy,4)
@@ -10836,7 +11304,7 @@ function lighthouse(site,index){
  obstacle([body.position.x+50*sin(angle),body.position.z+50*cos(angle)],-angle,19,14)
  airDrift(body,u+7,27,-12,.94)
  const station=mesh()
- lightWindows(station.geometry,station.material);body.add(station)
+ lightWindows(station.geometry,station.material,false,true);body.add(station)
  const lightPaint=station.material.onBeforeCompile
  station.material.customProgramCacheKey=()=> 'lightStation'
  station.material.onBeforeCompile=shader=>{
@@ -11001,6 +11469,13 @@ function mansion(site,index){
  // Leave the dinner terrace and the path to the sliding doors clear.
  garden(yard,-59,6,18,4)
  garden(yard,58,6,28,4)
+ // Windbreak planters on either side of the pool terrace.
+ for(const side of [-1,1]){
+  const x=side*58,z=side>0?19:10
+  tier(6,3,3,z-3,z+3,stone,.25,x)
+  tier(9,.32,3.13,z-3.1,z+3.1,trim,0,x)
+  scene.body.add(fruitBoughs(orchardTree(yard,x,9.3,z,index+side)))
+ }
  if(index%2){
   // Cedar soaking tub, two hoop bands and a small stepped entry.
   const x=-52,z=26
@@ -11094,6 +11569,7 @@ function mansion(site,index){
     outgoingLight+=night*lightLevel*vec3(1.,.53,.21)*(.18+.82*shade)*(.64+.48*horizon);
    }
    #include <opaque_fragment>`)
+  waterfrontFinish(shader,'lightLevel')
  }
  scene.body.updateMatrix()
  for(let [x,y,z] of [[-39,13,16],[-14,13,16],[27,13,13],[43,13,13],[index%2?-24:17,28,15]])
@@ -11130,13 +11606,16 @@ function campBeach(scene,index){
   let back=smooth(12,29,-z)*(3+sin(x*.4)*1.4)
   let edge=smooth(30,51,abs(x)+3*sin(z*.24+index))
   // A level patch of dry sand beside the fire, clear of the sloping tideline.
-  const pad=(1-smooth(6.3,9,abs(abs(x)-12)))*(1-smooth(2.7,4.7,abs(z-8)))
-  const natural=apron+back-(level+5)*(smooth(8,23,crest)+edge+smooth(30,42,-z))
-  return natural+(2.65-natural)*pad
+  const pad=(1-smooth(28,34,abs(x)))*(1-smooth(9.6,14,abs(z)))
+  // Spread the taller bank's descent over the whole beach. Keep the
+  // shore crossing inside the mask sampled below, even at the high camp.
+  const slope=smooth(7,23+min(6,level),crest)
+  const natural=apron+back-(level+5)*(slope+edge+smooth(30,42,-z))
+  return natural+(2.58+.07*cos(.22*x)-natural)*pad
  }
  scene.sandHeight=height
  const edge=Array.from({length:103},(_,i)=>{
-  let lo=0,hi=24
+  let lo=0,hi=31
   for(let j=0;j<10;j++){
    const mid=(lo+hi)/2
    if(level+height(i-51,mid)>0)lo=mid
@@ -11145,7 +11624,7 @@ function campBeach(scene,index){
   return lo
  })
  sandFronts.push({x:scene.body.position.x,z:scene.body.position.z,c:cos(scene.angle),s:sin(scene.angle),edge})
- const g=new T.PlaneGeometry(112,68,84,60).rotateX(-PI/2).translate(0,0,-9)
+ const g=new T.PlaneGeometry(112,74,84,66).rotateX(-PI/2).translate(0,0,-6)
  const p=g.attributes.position,colors=[]
  for(let i=0;i<p.count;i++){
   let x=p.getX(i),z=p.getZ(i),y=height(x,z)
@@ -11165,7 +11644,7 @@ function campBeach(scene,index){
   shader.vertexShader='varying vec3 bank;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bank=position;')
   shader.fragmentShader='uniform sampler2D grain;varying vec3 bank;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   vec2 beachUV=(bank.xz+bank.y*vec2(.31,.69))/256.;
+   vec2 beachUV=(bank.xz+bank.y*vec2(.17,-.48))/256.;
    float fleck=texture2D(grain,beachUV*9.).g;
    float dune=texture2D(grain,beachUV*.6).b;
    float ripple=sin(bank.z*6.+bank.x*.73+3.*dune);
@@ -11182,22 +11661,7 @@ function beachCamp(site,index){
  if(index===0)scene.body.position.y+=3.6
  const kit=shipyard(),{tube,mesh}=kit,body=scene.body
  scene.origin.copy(body.position)
- campKit(kit)
  campBeach(scene,index)
- scene.ridges=[]
- for(let s of [-1,1]){
-  const {triangle,tube,mesh}=shipyard()
-  let a=s*17,z=-4,canvas=s>0?0x247d82:0xd66827
-  for(let j of [-1,1]){
-   let bottom=[a+j*10,2,z+9],peak=[a,14,z+9],rear=[a,14,z-9]
-   triangle(bottom,peak,rear,canvas);triangle(bottom,rear,[a+j*10,2,z-9],canvas)
-   triangle(bottom,peak,[a,2,z+9],j===1?0xf4ac46:canvas)
-   tube(bottom,peak,.29,0xeae0c1);tube(peak,rear,.29,0xeae0c1)
-   tube(peak,[a+j*12,2,z+9.85],.073,0xe4ca94)
-  }
-  triangle([a-5,2,z+9.1],[a,11,z+9.1],[a+5,2,z+9.1],0x23262b)
-  const ridge=mesh();firelight(ridge,'canvas');scene.ridges.push(ridge);body.add(ridge)
- }
  beachParty(scene,index)
  const stones=hearthStones(scene,index)
  const daytime=shipyard()
@@ -14907,18 +15371,19 @@ function shoreLens(actor,restore){
  }
  if(actor.sandHeight){
   const height=actor.sandHeight
-  for(let i=0;i<920;i++){
+  for(let i=0;i<620;i++){
    let x=(random()-.5)*91,z=9+random()*10+1.2*sin(x*.25)
    if(i%3===0)z=-18+random()*28
-   let y=height(x,z),size=.11+random()**4*(abs(x)>31?2.3:.56)
+   if(abs(x)<30&&z<11.7)continue
+   let y=height(x,z),size=.09+random()**4*(abs(x)>34?1.6:.39)
    if(y+shore.position.y<.1)continue
    rock(x,y,z,size*1.6,size*.59,size)
-   if(i%4===0&&(z< -12||abs(x)>31&&z<9))sprig(x,y,z,1.3+random()*2.5)
+   if(i%5===0&&(z< -15||abs(x)>37&&z<4))sprig(x,y,z,.57+random()*1.06)
   }
   // Broken driftwood and a line of wrack above the wet sand.
   for(let s of [-1,1]){
    for(let i=0;i<12;i++){
-    let x=s*(20+i*1.16),z=11+.15*i
+    let x=s*(32+i*.92),z=11+.15*i
     part(ledges,x,height(x,z)+.26,z,1.26,.53,.51,i%3?0x92714c:0xb19369,0,-s*.12)
    }
   }
@@ -14969,8 +15434,8 @@ function shoreLens(actor,restore){
     let size=1.2+random()**2*6
     if(actor.sandHeight){
      // Low sedges near the camp give way to taller plants up the bank.
-     size*=.34+.36*smooth(16,82,-local.z)
-     if(abs(local.x)<32&&local.z> -17)break
+     size*=.18+.25*smooth(16,82,-local.z)
+     if(abs(local.x)<37&&local.z> -21)break
     }
     if(j%4===0)rock(local.x,local.y,local.z,size*1.5,size,size)
     else sprig(local.x,local.y-.42,local.z,size)
@@ -16087,17 +16552,11 @@ function photoPass(){
  // Rain is in front of the lens blur. Test against scene depth so drops
  // behind the subject stay hidden, even when saving at a different size.
  const rainSize=new T.Vector2(),rainFrame={value:0}
- const drops=new T.LineSegments(rainField.geometry,new T.ShaderMaterial({
-  transparent:true,depthWrite:false,depthTest:false,
+ const drops=new T.Mesh(rainField.geometry,new T.ShaderMaterial({
+  transparent:true,depthWrite:false,depthTest:false,defines:{PHOTO_RAIN:1},
   uniforms:{...weather,rainFrame,depthMap:lens.uniforms.depthMap,outputSize:{value:rainSize}},
   vertexShader:rainField.material.vertexShader,
-  fragmentShader:`varying float alpha;
-   uniform highp sampler2D depthMap;
-   uniform vec2 outputSize;
-   void main(){
-    if(gl_FragCoord.z>texture2D(depthMap,gl_FragCoord.xy/outputSize).r)discard;
-    gl_FragColor=vec4(.83,.91,1.,alpha*mix(.74,1.42,smoothstep(450.,1500.,outputSize.x)));
-   }`
+  fragmentShader:rainField.material.fragmentShader
  }))
  drops.frustumCulled=false
  print.add(drops)

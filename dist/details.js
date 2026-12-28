@@ -10,6 +10,502 @@ function garden(yard,x,y,z,half){
   tube([u+.3,h,v+.32],[u+.42,h+.59,v+.48],.42,[0xd9455e,0xffbc47,0xffeedc][i%3],5)
  }
 }
+// Layer loose sprays of leaves around twig tips. The darker bases
+// keep some volume when viewed against a bright bank.
+function gardenCrown({triangle},x,y,z,r,shade,leaf,count=40){
+ for(let i=0;i<count;i++){
+  const a=2.39996*i+x,b=sin(i*13.34+z),k=.23+.54*(.5+.5*cos(i*6.83))
+  const u=x+r*k*cos(a),v=z+r*k*sin(a),h=y+r*(.43*b-.31*k)
+  const t=a+.82*sin(i*3.63),w=r*(.13+.061*sin(i*7.3)),length=r*(.37+.16*cos(i*4.8))
+  const root=[u-.24*r*cos(t),h-.18*r,v-.24*r*sin(t)]
+  const end=[u+length*cos(t),h+r*(.29+.24*cos(i*1.98)),v+length*sin(t)]
+  const mid=[u,h+.13*r,v]
+  const tint=b<-.26?shade:leaf
+  for(const side of [-1,1]){
+   const edge=[u-side*w*sin(t),h+.036*r,v+side*w*cos(t)]
+   triangle(root,edge,mid,shade,tint,leaf)
+   triangle(mid,edge,end,leaf,tint,tint)
+  }
+ }
+}
+// An open-centre, pruned apple tree. Each fork carries several
+// smaller shoots rather than a single solid crown.
+function orchardTree(yard,x,y,z,seed){
+ const bark=0x614333
+ const fork=[x+.38,y+3.47,z-.17]
+ yard.tube([x,y-1.2,z],fork,.32,bark,8)
+ const tips=[]
+ for(let i=0;i<6;i++){
+  const a=seed+i*2.4,r=3.86+.71*sin(i*7.71)
+  const h=y+6.7+1.2*cos(i*3.72)+i*.33
+  const elbow=[x+r*.63*cos(a-.29),h-1.87,z+r*.63*sin(a-.29)]
+  yard.tube(fork,elbow,.195,bark,6)
+  for(let j=-1;j<=1;j++){
+   const b=a+j*.6,d=j===0?r*.6:r
+   const twig=[x+d*cos(b),h+(j===0?1.69:.66*sin(i+j)),z+d*sin(b)]
+   const mid=elbow.map((p,k)=>p*.45+twig[k]*.55)
+   mid[1]-=.41
+   yard.tube(elbow,mid,.115,bark,5)
+   yard.tube(mid,twig,.074,0x735033,5)
+   tips.push(twig)
+  }
+ }
+ return tips
+}
+// A shared cutout of individual leaf sprays on intersecting, tilted
+// branches. The six forks stay anchored as the camera circles the tree.
+let orchardPaint,vinePaint
+function fruitBoughs(tips,vine=false){
+ let material=vine?vinePaint:orchardPaint
+ if(!material){
+  const sheet=document.createElement('canvas')
+  sheet.width=sheet.height=256
+  const ctx=sheet.getContext('2d')
+  let state=385
+  const next=()=> (state=state*16807%2147483647)/2147483647
+  for(let j=0;j<51;j++){
+   const a=2.4*j,r=101*Math.sqrt(next()),x=128+r*cos(a),y=124+.91*r*sin(a)
+   ctx.beginPath();ctx.moveTo(128,137);ctx.quadraticCurveTo(128+(x-128)*.69,y+26,x,y)
+   ctx.lineWidth=1.35;ctx.strokeStyle='#53432a';ctx.stroke()
+   for(let k=0;k<16;k++){
+    const angle=next()*PI*2,d=next()*22,u=x+d*cos(angle),v=y+d*sin(angle)
+    const l=.45+next()*.53+.41*(1-v/256)
+    ctx.save();ctx.translate(u,v);ctx.rotate(angle-.5)
+    ctx.fillStyle='rgb('+[104,142,57].map(n=>Math.round(n*l)).join(',')+')'
+    ctx.beginPath()
+    if(vine){
+     ctx.fillStyle='rgb('+[124,157,48].map(n=>Math.round(n*l)).join(',')+')'
+     ctx.moveTo(-7,0)
+     for(const [a,b] of [[-9,-7],[-4,-5],[0,-11],[3,-5],[12,0],[3,5],[0,11],[-4,5],[-9,7]])ctx.lineTo(a,b)
+    }else{
+     ctx.moveTo(-6,0);ctx.quadraticCurveTo(0,-7,9,0);ctx.quadraticCurveTo(1,6,-6,0)
+    }
+    ctx.fill()
+    ctx.restore()
+   }
+   if(!vine&&j%6===1){
+    const apple=ctx.createRadialGradient(x-2,y+3,1,x,y+6,6)
+    apple.addColorStop(0,'#f8be63');apple.addColorStop(.47,'#c14b2c');apple.addColorStop(1,'#76261e')
+    ctx.fillStyle=apple;ctx.beginPath();ctx.ellipse(x,y+6,5.4,5.7,0,0,PI*2);ctx.fill()
+   }
+  }
+  const map=new T.CanvasTexture(sheet)
+  map.colorSpace=T.SRGBColorSpace
+  material=new T.MeshLambertMaterial({map,alphaTest:.39,side:T.DoubleSide,vertexColors:true})
+  material.onBeforeCompile=facadeLight
+  if(vine)vinePaint=material;else orchardPaint=material
+ }
+ const positions=[],uv=[],colors=[],indices=[]
+ tips.forEach(([x,y,z],j)=>{
+  for(let i=0;i<4;i++){
+   const a=i*PI/4+j*2.4,r=(vine?1.94:2.77)+.34*sin(j*3.7+i),tilt=i===3?.96:.58*sin(i+j)
+   const n=positions.length/3
+   for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+    positions.push(x+r*(u*cos(a)-v*sin(a)*sin(tilt)),y+.82*r*v*cos(tilt),z+r*(u*sin(a)+v*cos(a)*sin(tilt)))
+    const light=(vine?.62:.8)+v*.23+.12*cos(j)
+    colors.push(light,light,light);uv.push(.5+.5*u,.5+.5*v)
+   }
+   indices.push(n,n+1,n+2,n,n+2,n+3)
+  }
+ })
+ const g=new T.BufferGeometry().setIndex(indices)
+ for(const [key,data,n] of [['position',positions,3],['uv',uv,2],['color',colors,3]])g.setAttribute(key,new T.Float32BufferAttribute(data,n))
+ g.computeVertexNormals()
+ return new T.Mesh(g,material)
+}
+// Survey side lots on the same terrain as the cottages. Across a field
+// X follows the fence, positive Z faces downhill toward the lane.
+function surveyFarms(homes){
+ const fields=[],probe=new V(),below=new V()
+ const built=homes.filter(p=>!p.unbuilt&&p.heading!==undefined)
+ // Keep isolated cottages between farms, with the busiest routes first.
+ built.sort((a,b)=>Math.hypot(a[0],a[2])-Math.hypot(b[0],b[2]))
+ function height(x,z){
+  probe.set(x,240,z);below.set(x,0,z)
+  return 240-clearTerrain(probe,below,'ground')
+ }
+ for(const home of built){
+  if(fields.length>=16)break
+  const [a,,b]=home
+  if(!nearShore([a,0,b],255))continue
+  const angle=home.heading,c=cos(angle),s=sin(angle)
+  for(const dir of [-1,1]){
+   const x=a+c*dir*78+s*9,z=b-s*dir*78+c*9
+   if(siteClear(x,z)||nearShore([x,0,z],55)||apronDistance(x,z)<90)continue
+   if(fields.some(f=>Math.hypot(f.x-x,f.z-z)<950))continue
+   if(built.some(p=>p!==home&&Math.hypot(p[0]-x,p[2]-z)<85))continue
+   const ground=(u,v)=>height(x+c*u+s*v,z-s*u+c*v)
+   const inside=(u,v)=>{
+    const lateral=abs(c*(u-x)-s*(v-z)),depth=s*(u-x)+c*(v-z)
+    return depth> -41&&depth<106&&lateral<54-.31*max(0,depth-35)
+   }
+   let good=true
+   const levels=[]
+   for(let j=-3;j<=3&&good;j++)for(let i=-4;i<=4;i++){
+    const u=i*10,v=j*9,h=ground(u,v)
+    if(!(h>5&&h<145)||siteClear(x+c*u+s*v,z-s*u+c*v)||
+      (i>-4&&abs(h-levels.at(-1))>4.8)||(j>-3&&abs(h-levels[levels.length-9])>4.5)){good=false;break}
+    levels.push(h)
+   }
+   if(!good||max(...levels)-min(...levels)>27)continue
+   fields.push({x,z,angle,dir,inside,ground,kind:['sheep','vines','horse','cow'][fields.length%4]})
+   break
+  }
+ }
+ return fields
+}
+// Low open-front field shelter, a braced gate and a small galvanized trough.
+function fieldShelter(yard,field){
+ const {tube,tier,triangle}=yard,{dir,ground,kind}=field
+ const x=dir*22,z=-15,base=max(...[-9,9].flatMap(u=>[-6,6].map(v=>ground(x+u,z+v))))+.24
+ const red=kind==='horse'?0x865c3f:0x903d2f,cream=0xe6d6af,beam=0x51392c,slate=0x374c51
+ tier(base-8,8,9.26,z-6.1,z+6.1,0x514939,0,x)
+ // A timber apron down to the actual pasture, with joists on the side.
+ const apron=(u,t)=>[x+u,base+.24+t*(ground(x+u,z+13)-base-.27),z+6.42+t*6.58]
+ for(let i=0;i<10;i++){
+  const a=i/10,b=a+.098,deck=i%3?0x957354:0x85654a
+  triangle(apron(-8,a),apron(8,a),apron(8,b),deck)
+  triangle(apron(-8,a),apron(8,b),apron(-8,b),deck)
+ }
+ for(const side of [-1,1]){
+  const u=side*8
+  tube(apron(u,0),apron(u,1),.19,0x5a4839,5)
+  triangle(apron(u,0),apron(u,1),[x+u,ground(x+u,z+6)-1,z+6],0x574533)
+ }
+ tier(base,.24,9.57,z-6.4,z+6.43,0xab9069,0,x)
+ tier(base,9,9,z-6,z-5.4,red,0,x)
+ for(const side of [-1,1]){
+  const u=x+side*9
+  tier(base,9,.28,z-6,z+6,red,0,u)
+  for(const k of [2.4,6.81])tube([u,base+k,z-5.7],[u,base+k,z+5.7],.18,beam,4)
+  tier(base+.31,7.83,.34,z+5.4,z+6.06,beam,0,x+side*4.04)
+  tube([x+side*4,base+6.1,z+5.76],[x+side*6.3,base+8.38,z+5.76],.24,cream,4)
+  tier(base+9.04,.31,4.58,z+6.02,z+6.21,cream,0,x+side*4.58)
+  for(let j=-5;j<=5;j++)tier(base,9,.12,z+j-.08,z+j+.08,0xb97150,0,u+side*.34)
+  for(const v of [z-6,z+6])tier(base,9.21,.42,v-.41,v+.41,cream,0,u)
+  if(side===1)tier(base+8.26,.75,9.44,z+5.63,z+6.41,cream,0,x)
+  for(const v of [z-6,z+6]){
+   triangle([u,base+9,v],[x,base+13,v],[x,base+9,v],red)
+   tube([u+side*1.31,base+8.62,v+.78],[x,base+13.2,v+.78],.26,cream,4)
+  }
+  const at=(d,v)=>[x+side*d,base+13.23-d*.45,z+v]
+  triangle(at(0,-7),at(0,7),at(10.5,7),slate)
+  triangle(at(0,-7),at(10.5,7),at(10.5,-7),slate)
+  for(let j=-6;j<=6;j+=1.5)tube(at(0,j),at(10.42,j),.091,0x718082,4)
+  tube([u,base+5,z+5.92],[u-side*3,base+8.41,z+5.92],.3,beam,4)
+ }
+ tube([x,base+13.29,z-7.11],[x,base+13.29,z+7.11],.22,slate)
+ tier(base+9.66,1.53,1.17,z+5.91,z+6.17,beam,0,x)
+ for(let j=0;j<4;j++)tier(base+9.68+j*.38,.147,1.17,z+6.14,z+6.32,cream,0,x)
+ for(let j=-8;j<=8;j+=2)tier(base,8.46,.091,z-5.49,z-5.32,beam,0,x+j)
+ for(let j=0;j<3;j++){
+  const a=x+dir*(j===2?4.55:2.26+4.55*j),h=base+.24+(j===2?2.28:0)
+  tier(h,2.27,2.23,z-3,z+.62,j===1?0xc49a49:0xddb959,.14,a)
+  for(const k of [-1,1])tier(h,2.29,.064,z-3.02,z+.65,0x917331,0,a+k)
+  for(let k=0;k<21;k++){
+   const u=a+1.61*sin(k*3.38),v=h+1.09+.99*cos(k*4.65)
+   tube([u-.38,v,z+.64],[u+.44,v+.1*sin(k),z+.63],.033,k%2?0xb6813f:0xf5cd71,3)
+  }
+ }
+ const u=x-dir*15,v=z+3,h=ground(u,v)
+ tier(h-1,2.91,4.21,v-1.86,v+1.86,0x667479,0,u)
+ tier(h+1.91,.19,4.36,v-2,v+2,0x9bafb3,0,u)
+ tier(h+2.1,.04,4.02,v-1.68,v+1.68,0x25474d,0,u)
+ for(const k of [.58,1.48])tier(h+k,.11,4.27,v-1.91,v+1.91,0x849799,0,u)
+ tube([u+3,h-1,v-2.24],[u+3,h+3.21,v-2.24],.138,0x425052)
+ tube([u+3,h+3.17,v-2.24],[u+3,h+3.17,v-.67],.137,0x425052)
+ tube([u+3,h+3.16,v-.67],[u+3,h+2.67,v-.67],.127,0x425052)
+}
+function buildFarm(field){
+ const {ground,kind,angle,x,z,dir}=field
+ const yard=shipyard(),{tube,tier,triangle}=yard
+ const vine=kind==='vines',wood=vine?0x7b6243:0xa8815c
+ let state=91+Math.floor(abs(x))
+ const next=()=> (state=state*16807%2147483647)/2147483647
+ // Mortised split rails follow ground level between every pair of posts.
+ function run(u,v,dx,dz,n,gate=-1){
+  let prev
+  for(let i=0;i<=n;i++){
+   const a=u+i*dx,b=v+i*dz,y=ground(a,b),latch=i===gate||i===gate-1
+   const w=latch?.4:.264
+   tier(y-1.1,5.24,w,b-w,b+w,latch?0x604437:0x7d6146,.037,a)
+   if(prev){
+    const [px,h,pz]=prev
+    for(const r of i===gate?[.81,1.8,2.79,3.78]:[1.42,3.31])
+     tube([px,h+r,pz],[a,y+r,b],i===gate?.135:.196,i===gate?0x667779:wood,4)
+    if(i===gate){
+     tube([px,h+.84,pz],[a,y+3.81,b],.116,0xbac2b5,5)
+     for(const r of [1.1,3.48])tube([a,y+r,b],[a,y+r+.32,b],.456,0x3f3d37,6)
+    }
+   }
+   prev=[a,y,b]
+  }
+ }
+ run(-40,-27,10,0,8);run(-40,27,10,0,8)
+ for(const s of [-1,1])run(s*40,-27,0,9,6,s===-dir?5:-1)
+ if(!vine)fieldShelter(yard,field)
+ // Leave the animal tracks short. Taller grasses and seed heads gather
+ // along the rails, with small patches of white yarrow.
+ for(let j=0;j<290;j++){
+  const u=(next()-.5)*79,v=(next()-.5)*53
+  if(abs(u-dir*22)<11&&v< -7)continue
+  const edge=abs(u)>35||abs(v)>22,y=ground(u,v)
+  const size=(edge?1.78:.67)*(.51+next()*.63)
+  for(let k=0;k<8;k++){
+   const a=next()*PI*2,d=next()*1.1,p=u+d*cos(a),q=v+d*sin(a),h=size*(.6+next()*.51)
+   triangle([p-.14,y-.46,q],[p+.14,y-.46,q+.14],[p+.64*cos(a),y+h,q+.64*sin(a)],0x45512a,0x667032,k%3?0x99a44d:0xceb263)
+  }
+  if(edge&&j%4===0)for(let k=0;k<3;k++){
+   const a=u+.6*cos(k*2),b=v+.6*sin(k*2)
+   tube([a,y-.37,b],[a,y+size+.43,b],.038,0x697631,3)
+   tube([a,y+size+.41,b],[a,y+size+.6,b],.197,0xeadece,5)
+  }
+ }
+ const trellis=vine? vineyard(yard,field,next):null
+ const mesh=yard.mesh()
+ mesh.position.set(x,0,z);mesh.rotation.y=angle
+ mesh.material.onBeforeCompile=facadeLight
+ mesh.userData.range=1630
+ mesh.userData.worldBounds=new T.Sphere(new V(x,ground(0,0),z),62)
+ sceneryTiles.push(mesh);S.add(mesh)
+ if(vine)mesh.add(...trellis)
+ else pastureAnimals(field,mesh)
+}
+function vineyard(yard,field,next){
+ const {tube,tier}=yard,{ground}=field,tips=[],grapes=[],shade=[]
+ for(let row=0;row<6;row++){
+  const z=-21+row*8.37
+  let prev
+  for(let j=0;j<=12;j++){
+   const x=-34+5.6*j,y=ground(x,z),h=4.7+.28*sin(row+j*.3)
+   if(!(j%2))tube([x,y-.4,z],[x,y+5.67,z],.22,0x725438,6)
+   if(j===0||j===12){
+    const side=j?1:-1
+    tube([x,y+4.87,z],[x+3.08*side,ground(x+3.08*side,z),z],.103,0x95866a,5)
+   }
+   if(prev){
+    const [u,v]=prev
+    for(const k of [2.37,4.57])tube([u,v+k,z],[x,y+k,z],.045,0x605c4e,3)
+    const a=x-2.8,b=ground(a,z)
+    tube([a-.55,b-.31,z],[a,b+2.58,z],.159,0x483422)
+    for(const side of [-1,1]){
+     tube([a,b+2.46,z],[a+side*2.39,b+3,z],.104,0x654426,4)
+     const cx=a+side*1.31,cy=b+h-1.15+next()*.52
+     tips.push([cx,cy+.43,z])
+     if(next()<.23)continue
+     const az=z+.63+next()*.31,ax=cx+.29*cos(j),ay=cy-1.05
+     tube([cx,cy,z],[ax,ay,az],.044,0x806a39,4)
+     for(let k=0;k<13;k++){
+      const phase=2.4*k,r=.206*(1-k/15)
+      grapes.push([ax+r*cos(phase),ay-.051*k,az+r*sin(phase),.097+next()*.042])
+     }
+    }
+   }
+   prev=[x,y]
+   shade.push([x,0,z,4.3,1.91,.32])
+  }
+ }
+ // Slatted picking crates left beside the headland.
+ for(let j=0;j<3;j++){
+  const x=32-j*4.58,z=24,y=ground(x,z)
+  tier(y-.51,1.81,2,z-1.36,z+1.36,0x70482d,0,x)
+  for(let k=0;k<3;k++)tier(y+k*.53,.43,2.06,z-1.43,z+1.43,0xb17b45,0,x)
+  if(j)for(let i=0;i<74;i++)grapes.push([x+3.69*(next()-.5),y+1.46+.21*next(),z+2.36*(next()-.5),.16])
+ }
+ const leaves=fruitBoughs(tips,true)
+ const fruit=new T.InstancedMesh(new T.SphereGeometry(1,6,4),new T.MeshLambertMaterial(),grapes.length)
+ const m=new T.Matrix4()
+ grapes.forEach(([x,y,z,r],i)=>{
+  fruit.setMatrixAt(i,m.makeScale(r,r*1.07,r).setPosition(x,y,z))
+  fruit.setColorAt(i,new T.Color([0x493654,0x614365,0x382c47][i%3]))
+ })
+ contactPads(leaves,shade,ground)
+ return [leaves,fruit]
+}
+// Build tapered cross sections along the spine and each articulated limb.
+// Dimensions here are in local animal units, nose toward positive X.
+const pastureModels=new Map()
+function pastureModel(kind,variant){
+ const key=kind+variant
+ if(pastureModels.has(key))return pastureModels.get(key)
+ const sheep=kind==='sheep',horse=kind==='horse',dog=kind==='dog',cow=kind==='cow'
+ const white=0xefe4cb,black=0x282326,brown=0x834427
+ const coat=sheep?(variant===3?0x654f40:white):dog?0x292933:horse?[brown,0x4b3025,0xb69a70][variant%3]:variant%2?0x8e492d:0x342a26
+ const leg=sheep?0x3c3028:coat,hair=variant===2&&horse?0xefe1ae:0x251c19
+ const positions=[],colors=[],indices=[],hinges=[]
+ let joint=0
+ function sweep(rows,color,N=9,wool=false){
+  const first=positions.length/3
+  for(let i=0;i<rows.length;i++){
+   const [x,y,z,w,d]=rows[i],a=rows[max(0,i-1)],b=rows[min(rows.length-1,i+1)]
+   const angle=Math.atan2(b[1]-a[1],b[0]-a[0]),c=cos(angle),s=sin(angle)
+   for(let j=0;j<N;j++){
+    const q=2*j*PI/N,f=wool?1+.056*sin(j*5.82+i*3.7):1
+    const p=x-s*w*cos(q)*f,h=y+c*w*cos(q)*f,t=z+d*sin(q)*f
+    const ink=new T.Color(color).multiplyScalar((.81+.19*cos(q)*c)*(wool?1+.075*cos(i*3+j*1.77):1))
+    positions.push(p,h,t);colors.push(ink.r,ink.g,ink.b);hinges.push(joint)
+    if(i){
+     const u=first+i*N+j,v=first+i*N+(j+1)%N
+     indices.push(u-N,v-N,u,u,v-N,v)
+    }
+   }
+  }
+  const end=first+N*(rows.length-1)
+  for(let k=1;k<N-1;k++)indices.push(first,first+k+1,first+k,end,end+k,end+k+1)
+ }
+ const H=horse?3.24:dog?2.12:sheep?2.16:2.85
+ const depth=dog?.63:horse?.97:1.09
+ const span=dog?1.45:horse?2.04:1.83
+ const sections=[[-1.07,.08,.26],[-1,.03,.67],[-.8,.03,.97],[-.55,0,1],[-.24,-.05,1.04],[.13,-.063,1.07],[.47,0,1.02],[.73,.04,.97],[.92,.09,.78],[1,.07,.36]]
+ sweep(sections.map(([x,y,r])=>[x*span,H+y,0,r*depth,r*depth*.77]),coat,16,sheep)
+ for(const s of [-1,1])for(const front of [-1,1]){
+  const x=front*span*.69+.18*s*front,z=s*depth*.47,hind=front<0
+  const knee=x+(hind?-.31:.05),toe=x+(hind?-.22:.18)
+  const size=dog?.71:1
+  sweep([[x,H,z,.51*size,.324*size],[x+(hind?.23:0),H*.68,z,.34*size,.251*size],
+   [knee,H*.43,z,.16*size,.158*size],[toe-.08,.46,z,.097*size,.11*size],[toe,.18,z,.125*size,.13*size]],leg,7)
+  if(horse&&s===1)sweep([[toe-.062,.8,z,.135,.145],[toe,.24,z,.132,.14]],white,8)
+  sweep([[toe,.38,z,.12,.13],[toe+.03,.16,z,.168,.154],[toe+.08,-.055,z,.202,.17]],dog?white:black,7)
+ }
+ joint=2
+ sweep([[-span,H+.4,0,.114,.12],[-span-.33,H+.16,0,.175,.174],
+  [-span-.5,H-(dog?-.18:.66),.03,.17,.18],[-span-.76,H-(dog?-.54:horse?2.46:sheep?.87:1.73),.14,.067,.082]],dog?white:sheep?coat:hair,8)
+ joint=1
+ const lift=horse?1.94:dog?1.03:sheep?.82:.6
+ const neck=span+(horse?1.05:cow?.83:.53),eye=neck+.45,Y=H+lift
+ sweep([[span*.56,H,0,depth*.88,depth*.56],[span*.87,H+.41*lift,0,depth*.65,depth*.49],
+  [neck,Y,0,horse?.39:.46,.381]],dog?white:coat,11,sheep)
+ if(horse){
+  sweep([[1.22,H+.85,0,.15,.19],[1.97,H+1.47,0,.22,.23],[neck,Y+.37,0,.09,.13]],hair,7)
+  for(let j=0;j<10;j++){
+   const f=j/10,x=1.33+f*1.69,h=H+.94+f*1.45
+   sweep([[x,h,0,.137,.13],[x-.21,h-.32,.36,.118,.097],[x-.44,h-.92,.47,.024,.03]],hair,5)
+  }
+ }
+ const face=sheep?black:coat
+ sweep([[neck-.22,Y,0,.26,.31],[neck+.16,Y+.02,0,.51,.433],[eye,Y-.09,0,.43,.39],
+  [neck+.85,Y-.33,0,.27,.316],[neck+(horse?1.34:1.11),Y-(horse?.68:.44),0,.227,.27]],face,11)
+ const nose=neck+(horse?1.34:1.11),ny=Y-(horse?.68:.44)
+ sweep([[nose-.13,ny+.04,0,.24,.26],[nose+.08,ny,0,.225,.295],[nose+.17,ny,0,.139,.24]],cow?0xcc9680:black,8)
+ for(const s of [-1,1]){
+  sweep([[neck+.07,Y+.24,s*.23,.119,.108],[neck+.05,Y+.42,s*.46,.16,.12],
+   [neck+(dog?-.24:.18),Y+(horse||dog?.84:.44),s*(horse?.48:.87),.03,.034]],horse?hair:face,7)
+  sweep([[eye-.07,Y+.03,s*.389,.046,.028],[eye+.01,Y+.04,s*.4,.083,.042],[eye+.082,Y+.033,s*.39,.04,.017]],0x160f0c,7)
+  sweep([[eye+.006,Y+.073,s*.441,.017,.013],[eye+.035,Y+.079,s*.443,.014,.012]],white,5)
+  sweep([[nose+.133,ny+.07,s*.164,.036,.03],[nose+.189,ny+.03,s*.164,.032,.03]],black,6)
+ }
+ const g=new T.BufferGeometry().setIndex(indices)
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ g.setAttribute('joint',new T.Float32BufferAttribute(hinges,1))
+ g.computeVertexNormals()
+ g.userData.hinge=[span*.57,H]
+ pastureModels.set(key,g)
+ return g
+}
+function pastureAnimals(field,mesh){
+ const {ground,kind,dir}=field
+ const stock=kind==='sheep'?8:kind==='horse'?3:5,shadows=[[dir*22,0,-15,11.83,8.44,.54,0,1],[dir*7,0,-12,5.32,2.86,.45,0,1]]
+ for(let i=0;i<=stock;i++){
+  const dog=i===stock,type=dog?'dog':kind
+  const u=dog?-dir*35:dir*(-24+i%3*21+3*sin(i*5)+Math.floor(i/3)*4),v=dog?14:-2+Math.floor(i/3)*10.4+2.63*cos(i*3.5)
+  const model=pastureModel(type,i%4),material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const animal=new T.Mesh(model,material),yaw=dog?(dir>0?0:PI):.28+2.69*i+field.x*.015
+  const size=(dog?.83:type==='horse'?1.59:type==='sheep'?1.16:1.57)*(i%4===2?.78:1)
+  const y=ground(u,v)
+  shadows.push([u,0,v,size*3.34,size*1.45,.55,yaw])
+  animal.position.set(u,y,v)
+  animal.rotation.order='YXZ';animal.rotation.y=yaw
+  const c=cos(yaw),s=sin(yaw)
+  animal.rotation.z=Math.atan((ground(u+c*2,v-s*2)-ground(u-c*2,v+s*2))/4)
+  animal.rotation.x=-Math.atan((ground(u+s,v+c)-ground(u-s,v-c))/2)
+  animal.scale.setScalar(size)
+  const params=new T.Vector4(...model.userData.hinge,field.angle+i*1.72,dog?0:type==='horse'?1.46:type==='cow'?1.41:1.21)
+  material.onBeforeCompile=shader=>{
+   facadeLight(shader)
+   shader.uniforms.graze={value:params}
+   shader.uniforms.fleece={value:grain}
+   shader.uniforms.coatType={value:type==='cow'?2:type==='sheep'?1:0}
+   shader.fragmentShader='uniform sampler2D fleece;uniform float coatType;varying vec3 coatSite;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec2 uvFur=(coatSite.xy+vec2(.4,.7)*coatSite.z)/256.;
+    if(coatType>1.5&&coatSite.x<2.56&&coatSite.y>.42){
+     float edge=texture2D(fleece,uvFur*1.2).r+.25*texture2D(fleece,uvFur*3.4).r;
+     float coatPatch=smoothstep(.61,.69,edge+.08*sin(coatSite.x*4.+coatSite.y));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.716,.59),coatPatch);
+    }
+    if(coatType>.5&&coatType<1.5){
+     float curl=texture2D(fleece,uvFur*9.).r+.52*texture2D(fleece,uvFur*22.).g;
+     diffuseColor.rgb*=.64+.46*curl;
+    }
+   `)
+   shader.vertexShader='varying vec3 coatSite;attribute float joint;uniform vec4 graze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    coatSite=position;
+    float phase=skyTick*(.64+.091*sin(graze.z))+graze.z*4.3;
+    if(joint>.5&&joint<1.5){
+     float nod=-graze.w*smoothstep(-.7,.3,sin(phase))+.039*sin(phase*6.);
+     float turn=.24*sin(phase*1.7);
+     vec3 p=transformed-vec3(graze.xy,0.);
+     p.xy=mat2(cos(nod),sin(nod),-sin(nod),cos(nod))*p.xy;
+     p.xz=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*p.xz;
+     transformed=p+vec3(graze.xy,0.);
+    }else if(joint>1.5){
+     transformed.z+=.48*sin(phase*5.)*smoothstep(.02,.72,-position.x-graze.x*1.79);
+    }
+   `)
+  }
+  mesh.add(animal)
+ }
+ contactPads(mesh,shadows,ground)
+}
+function cottageGrounds(){
+ const step=shipyard(),veg=shipyard(),flowers=shipyard(),arbour=shipyard(),tree=shipyard()
+ const stairs=shipyard(),post=shipyard(),gate=shipyard(),border=shipyard()
+ for(const y of [4.43,7])gate.tier(y-.21,.42,3.1,17.77,18.23,0xf3e7cd)
+ for(const x of [-2,-1,0,1,2])gate.tier(4.5,2.4,.083,17.91,18.09,0xf3e7cd,0,x)
+ // Weathered stepping stones with chipped corners and a recessed base.
+ const edge=[[-2,-.29],[-1.47,-.59],[1.39,-.61],[1.94,-.26],[1.77,.43],[.91,.62],[-1.74,.53]]
+ const slab=(y,k)=>edge.map(([x,z])=>[x*k,y,z*k])
+ step.bridge(slab(-1,1),slab(-.14,1),0x554f43)
+ step.bridge(slab(-.14,1),slab(0,.91),0x8e8878)
+ step.cap(slab(0,.91),0xafa797)
+ for(let i=0;i<8;i++){
+  const u=2.4*sin(5*i),v=1.14*cos(1.7*i)
+  gardenCrown(border,u,.41,v,1.18+.51*cos(i),0x324225,i%2?0x718240:0x4d7039,21)
+  for(let j=0;j<7;j++){
+   const h=1.3+.79*sin(i+2.38*j),x=u+.53*cos(j*4)
+   border.triangle([x-.08,-.65,v],[x+.09,-.65,v],[x+.55*sin(4*j),h,v+.38*cos(j)],0x596527,0x65743b,0xc7b568)
+  }
+ }
+ for(const z of [-.34,.34])stairs.tier(-.24,.24,2.36,z-.32,z+.32,0xb58253,.025)
+ for(const side of [-1,1]){
+  const x=side*2.08
+  post.tier(-1,1,.19,-.17,.17,0x593c2c,0,x)
+  stairs.tube([x,-.75,.7],[x,.09,-.7],.24,0x68422d,4)
+  stairs.tube([x,2.71,.72],[x,3.56,-.72],.136,0xe6c097,6)
+  stairs.tier(-.33,3.54,.105,-.09,.09,0x704428,0,x)
+ }
+ const tips=orchardTree(tree,0,0,0,2)
+ for(const bed of [veg,flowers,arbour]){
+  for(let j=0;j<8;j++)bed.tier(.48-j*.73,.71,5,-2,2,j%2?0x85553a:0x75492f)
+  for(let j=-2;j<=2;j++)bed.tier(-3.6,4.95,.16,1.98,2.18,0x603821,0,j*2.25)
+  bed.tier(1.26,.31,5.17,-2.14,2.14,0xb68052)
+  bed.tier(1.57,.09,4.78,-1.83,1.83,0x473126)
+  for(const side of [-1,1])bed.tier(-3.6,5.3,.28,1.86,2.26,0x875e40,0,side*4.61)
+ }
+ for(let i=-2;i<=2;i++){
+  for(const row of [-1,1])gardenCrown(veg,i*1.88,2,.89*row,.92,0x365329,row>0?0x729348:0x789759)
+  const x=i*1.79,h=3.16+.62*sin(i*1.45)
+  gardenCrown(flowers,x,h,0,1.95,0x24543d,0x4f7940)
+  for(let j=0;j<4;j++)gardenCrown(flowers,x+cos(j*2),h+.62+.53*sin(j*2),1.02,.61,0x78588c,i%2?0x9282c9:0xe3acca,12)
+  gardenCrown(arbour,x,2.7,.25,1.57,0x335536,0x729148)
+  arbour.tier(1.58,6.6,.11,-1.2,-.89,0x865033,0,x)
+  if(i%2)for(let j=0;j<4;j++)gardenCrown(arbour,x+.6*sin(j*2),4+j*1.39,-.73,1.19,0x294b28,0x587337)
+ }
+ for(const h of [4,6,8])arbour.tier(h,.29,5,-1.42,-1.11,0xac754f)
+ return [step,veg,flowers,arbour,tree,stairs,post,gate,border,{mesh:()=>fruitBoughs(tips)}]
+}
 function deckChair(yard,x,y,z,paint){
  const {tube,tier}=yard
  for(let i=-2;i<=2;i++){
@@ -584,7 +1080,44 @@ function ferryDetails(){
    }
    // Mooring bitts sit outboard of the striped vehicle threshold.
    const x=side*20.7,z=s*93
-   box(x,15.3,z,5,.58,6.6,steel)
+   // Recessed base, fasteners, rope collars and a raised keeper lip.
+   box(x,15.14,z,5,.27,6.6,rubber)
+   box(x,15.39,z,4.76,.31,6.36,steel)
+   for(const u of [-1.93,1.93])for(const v of [-2.7,0,2.7])roundPart(x+u,15.61,z+v,.18,.16,rail)
+   for(const v of [-1.67,1.67]){
+    roundPart(x,15.7,z+v,1.16,.32,navy)
+    roundPart(x,17.69,z+v,1.04,.22,steel)
+    roundPart(x,18.23,z+v,.83,.11,0xd79b28)
+    for(const h of [16.02,16.38])ring(x,h,z+v,.99,.175,0xc5ac7b,true)
+   }
+   for(const h of [16.02,16.38])for(const u of [-.99,.99])roundPart(x+u,h,z,.17,3.34,0xc5ac7b,'z')
+   // Taper the toe board and handrails around the working end.
+   const rim=[[27.48,84],[26.79,88],[25.38,92],[23.55,96],[21.63,100],[19.47,104]]
+   for(let j=0;j<rim.length;j++){
+    const [a,b]=rim[j]
+    roundPart(side*a,16.83,s*b,.15,3.65,rail)
+    roundPart(side*a,15.25,s*b,.32,.48,navy)
+    if(!j)continue
+    const [u,v]=rim[j-1],angle=Math.atan2(side*(a-u),s*(b-v))
+    for(const h of [15.26,16.72,18.59]){
+     const foot=h<16
+     box(side*(u+a)/2,h,s*(b+v)/2,.27,foot?.49:.21,Math.hypot(a-u,b-v)+.09,foot?navy:rail).rotation.y=angle
+    }
+   }
+   if(s>0){
+    const wx=side*22
+    roundPart(wx,16.94,83,1.38,.25,steel)
+    for(let k=0;k<4;k++)ring(wx,17.25+.29*k,83,1.08,.147,0xc4a87a,true)
+    roundPart(wx,18.59,83,1.29,.26,navy)
+    roundPart(wx,18.78,83,.55,.15,yellow)
+    box(side*20,16.41,72,2.02,2.84,2.02,pearl)
+    box(side*20,15.32,72,2.64,.55,2.64,steel)
+    box(side*20,20.44,73.06,2.05,.47,.19,rubber)
+    box(side*20,22.57,73.06,2.05,.47,.19,rubber)
+    for(const d of [-.65,0,.65])box(side*20+d,21.5,73.3,.27,1.61,.08,rubber).rotation.z=-.36
+    box(side*20,23.87,73.17,1.47,.81,.55,navy)
+    box(side*20,23.87,73.48,1.21,.55,.12,0xffe8ac).userData.lamp=4
+   }
    for(const offset of [-1.67,1.67]){
     roundPart(x,16.72,z+offset,.88,2.48,navy)
     roundPart(x,18,z+offset,1.19,.39,yellow)
@@ -1370,6 +1903,12 @@ function firelight(mesh,finish=''){
  mat.onBeforeCompile=shader=>{
   original.call(mat,shader)
   shader.uniforms.hearthTime=weather.weatherTime;shader.uniforms.afterDark=weather.night
+  if(finish==='canvas'){
+   shader.uniforms.flysheet={value:grain}
+   shader.uniforms.flyDay=weather.lightDir
+   shader.uniforms.flyRain=weather.rainfall
+   shader.uniforms.flyDetail=enhanced
+  }
   shader.vertexShader='varying vec3 toHearth,campsite;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    #ifdef USE_INSTANCING
@@ -1379,7 +1918,19 @@ function firelight(mesh,finish=''){
    #endif
    toHearth=mat3(modelViewMatrix)*(vec3(0.,5.6,6.)-campsite);
   `)
-  shader.fragmentShader='uniform float hearthTime,afterDark;varying vec3 toHearth,campsite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader=(finish==='canvas'?'uniform sampler2D flysheet;uniform vec3 flyDay;uniform float flyRain,flyDetail;':'')+'uniform float hearthTime,afterDark;varying vec3 toHearth,campsite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   ${finish==='canvas'?`
+   if(flyDetail>.5){
+    vec2 clothUV=vec2(campsite.x+.52*campsite.z,campsite.y);
+    vec2 nap=texture2D(flysheet,clothUV*vec2(.018,.036)).rg;
+    float dist=abs(abs(campsite.x)-17.);
+    float pull=dist/(1.+.13*(14.-campsite.y));
+    float crease=sin(6.*pull+.64*campsite.z+.8*nap.g);
+    float aa=1.-smoothstep(.08,.54,fwidth(pull));
+    float through=max(0.,-dot(normal,mat3(viewMatrix)*flyDay));
+    outgoingLight+=diffuseColor.rgb*vec3(.41,.29,.14)*through*(1.-afterDark)*(1.-flyRain);
+    outgoingLight*=mix(.58,1.,smoothstep(2.3,5.6,campsite.y))*(1.+aa*(.053*crease+.175*(nap.r-.5)));
+   }`:''}
    float warmth=1.-smoothstep(1.1,20.,length(campsite-vec3(0.,5.1,6.)));
    float glow=.84+.092*sin(hearthTime*11.)+.075*cos(hearthTime*17.9)+.148*sin(hearthTime*3.6);
    vec3 lightDir=normalize(toHearth);
@@ -1389,21 +1940,64 @@ function firelight(mesh,finish=''){
   `)
  }
 }
-function campKit({tube,triangle}){
- for(const s of [-1,1]){
-  const x=s*17
-  for(const j of [-1,1]){
-   tube([x+j*5,2,5.18],[x,11,5.18],.13,0xefce91)
-   tube([x+j*12.7,1.55,8.6],[x+j*13.1,3,9.13],.2,0x715637)
-   tube([x+j*9.9,2.15,-12.8],[x+j*9.9,2.15,5],.38,0x423a34)
-   for(let m=0;m<3;m++){
-    const v=-10.6+5.56*m
-    tube([x+j*10,2,v],[x,14,v],.115,0xe4b974)
-   }
-  }
-  tube([x-9.92,2.09,5.1],[x+9.92,2.09,5.1],.26,0x3e342c)
-  triangle([x-4.23,2.49,5.21],[x,10.6,5.22],[x-1.36,3.2,5.94],0xb16c32)
+// An arched backpacking tent and a longer two-hoop tunnel. The inner
+// tent sits behind the fly, so the doorway has depth even in profile.
+function campTent(side,tunnel){
+ const kit=shipyard(),{triangle,tube}=kit
+ const x=side*17,base=2.18,top=tunnel?10.1:10.85
+ const fly=tunnel?(side<0?0xc26332:0x26767b):(side<0?0x728243:0xb74e38)
+ const binding=0xe8d6ad,foot=0x203139,door=0x354249
+ function surface(i,j){
+  const a=i*PI/32,v=j/12
+  const end=tunnel?.93+.07*sin(PI*v):.69+.31*sin(PI*v)
+  const taut=1-.021*sin(v*PI*2)**2
+  const w=9.35*(.94+.06*end)*cos(a)*(1-.09*sin(a))
+  return [x-w,base+top*end*sin(a)*taut,5.2-18.4*v+(2*v-1)*sin(a)*(tunnel?.76:1.21)]
  }
+ function quad(a,b,c,d,tint){
+  triangle(a,b,c,tint);triangle(a,c,d,tint)
+ }
+ for(let i=0;i<32;i++){
+  for(let j=0;j<12;j++){
+   const a=surface(i,j),b=surface(i+1,j),c=surface(i+1,j+1),d=surface(i,j+1)
+   const tint=i<4||i>=28?foot:j===0||j===11?0x344449:fly
+   quad(a,b,c,d,tint)
+  }
+  // Reinforced pole sleeves follow the actual fabric.
+  for(const reverse of [false,true]){
+   const j=tunnel?(reverse?9:1):reverse?12-i*12/32:i*12/32
+   const k=tunnel?j:j+(reverse?-1:1)*12/32
+   tube(surface(i,j),surface(i+1,k),.101,binding,5)
+  }
+  const a=surface(i,0),b=surface(i+1,0)
+  const inner=p=>[x+.51*(p[0]-x),base+.82*(p[1]-base),p[2]+.44]
+  const u=inner(a),v=inner(b)
+  quad(a,b,v,u,i<4||i>=28?foot:fly)
+  tube(u,v,.104,binding,5)
+  const inset=p=>[p[0],p[1],p[2]-3.65]
+  quad(u,v,inset(v),inset(u),0x383a35)
+  triangle(inset(u),inset(v),[x,base,1.18],door)
+  triangle(surface(i,12),surface(i+1,12),[x,base,-13.2],fly)
+ }
+ // A mesh liner, folded sleeping mat, and rolled quilt sit inside
+ // the vestibule. Keep them in the same draw as the opaque fly.
+ const kitColor=side<0?0x457279:0x996039
+ kit.tier(3.15,.29,3.84,1.93,4.97,0x576661,0,x)
+ kit.tube([x-3.12,3.98,2.87],[x+.94,3.98,2.87],.72,kitColor,10)
+ for(const dx of [-2.4,.33])kit.tube([x+dx,3.98,2.87],[x+dx+.17,3.98,2.87],.742,foot,10)
+ kit.tube([x+1.62,3.79,2.93],[x+3.3,3.79,2.93],.52,0xb6a489,9)
+ // The parted flap rolls up along one jamb. A low storm skirt
+ // runs along the ground and guy lines terminate at short stakes.
+ for(let i=4;i<15;i++)tube(surface(i,0),surface(i+1,0),.19,0xc19c65,6)
+ kit.tier(base,.99,8.94,-13.2,5.32,foot,0,x)
+ for(const s of [-1,1])for(const j of [1,11]){
+  const pin=[x+s*12.37,2.81,j===1?5.67:-13.5]
+  tube(surface(s<0?8:24,j),pin,.048,0xd9ae64,4)
+  tube(pin,[pin[0]+s*.19,2.1,pin[2]],.109,0x4f4c45,5)
+ }
+ const tent=kit.mesh()
+ firelight(tent,'canvas')
+ return tent
 }
 function dayCampKit({tube,tier}){
  for(let i=0;i<7;i++){

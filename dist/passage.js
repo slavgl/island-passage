@@ -42,7 +42,7 @@ function passageShip(kind){
    for(let j=0;j<16;j++)for(let i=0;i<8;i++){
     let a=corner(i/8,j/16),b=corner((i+1)/8,j/16),c=corner((i+1)/8,(j+1)/16),d=corner(i/8,(j+1)/16)
     const paint=j===2||j===13?sea:j===1?navy:i===7?0xd1dfdf:0xfffdf4
-    triangle(a,b,c,paint);triangle(c,d,a,paint)
+    yard.canvasPanel(a,b,c,paint);yard.canvasPanel(c,d,a,paint)
     if(i===7)tube(a,b,.084,0xa8c3c4)
    }
   }
@@ -756,8 +756,51 @@ function portraitEyes(add,hair,skin){
 // Close-ups and crowds use the same chin-to-crown sections. Crowd faces
 // share a neutral mesh, tinted per person and driven by the existing pose.
 let crowdPortrait
+// Use the unposed coordinates so fibres stay pinned to moving sleeves.
+// The face, flotation fabric and outerwear each use their existing batch.
+function wornFinish(material,type){
+ const setup=material.onBeforeCompile
+ material.customProgramCacheKey=()=> 'wardrobe-'+type
+ material.onBeforeCompile=shader=>{
+  setup.call(material,shader)
+  Object.assign(shader.uniforms,{weaveMap:{value:grain},wearSun:weather.lightDir,wearRain:weather.rainfall,
+   wearNight:weather.night,wearDetail:enhanced})
+  shader.vertexShader='varying vec3 garment;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\n garment=position;')
+  shader.fragmentShader='uniform vec3 wearSun;uniform float wearRain,wearNight,wearDetail;uniform sampler2D weaveMap;varying vec3 garment;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   if(wearDetail>.5){
+    vec3 view=normalize(vViewPosition);
+    vec3 sun=mat3(viewMatrix)*wearSun;
+    float edge=1.-clamp(dot(view,normal),0.,1.);
+    float light=(1.-wearNight)*(1.-.72*wearRain);
+    float facing=clamp(dot(normal,sun),0.,1.);
+    ${type==='face'?`
+     float wrap=max(0.,.47+dot(normal,sun))-.93*facing;
+     outgoingLight+=diffuseColor.rgb*vec3(.29,.138,.09)*wrap*light;
+     outgoingLight+=vec3(.16,.067,.037)*edge*edge*light*(.21+.79*facing);
+    `:`
+     vec2 uv=vec2(garment.x+.47*garment.z,garment.y-.22*garment.z);
+     float visible=1.-smoothstep(.06,.32,length(fwidth(uv)));
+     vec2 weave=texture2D(weaveMap,uv*vec2(.09,.17)).rg;
+     float fold=sin(uv.y*23.+sin(uv.x*5.)+weave.g);
+     outgoingLight*=1.+visible*(.18*(weave.r-.5)+.054*fold);
+     float fuzz=edge*edge*(.24+.76*facing);
+     outgoingLight+=light*fuzz*(.12*diffuseColor.rgb+vec3(.016,.021,.025));
+     ${type==='vest'?`
+      float gloss=pow(max(0.,dot(reflect(-view,normal),sun)),18.);
+      outgoingLight+=light*vec3(.145,.14,.12)*gloss;
+     `:''}
+    `}
+   }
+   #include <opaque_fragment>`)
+ }
+ return material
+}
 function faceBatch(parent,tones){
- if(!crowdPortrait)crowdPortrait=portraitSurface(0xffffff,0,0,24)
+ if(!crowdPortrait){
+  crowdPortrait=portraitSurface(0xffffff,0,0,24)
+  wornFinish(crowdPortrait.material,'face')
+ }
  const faces=new T.InstancedMesh(crowdPortrait.geometry,crowdPortrait.material,tones.length)
  faces.name='Faces'
  faces.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -863,6 +906,7 @@ function seatedCamper(side,kit){
  }
  head.position.set(0,8.66,-.91)
  const jacket=clothes.mesh()
+ wornFinish(jacket.material,'cloth')
  for(const m of [parts,head,jacket]){
   if(m.isInstancedMesh)m.material=new T.MeshLambertMaterial()
   m.material.emissive.setRGB(.049,.013,.004)
@@ -880,27 +924,13 @@ function seatedCamper(side,kit){
  return group
 }
 function beachParty(scene,index){
- const body=scene.body,variants=[]
- for(let side of [-1,1]){
-  const kit=shipyard(),x=17*side
-  let last
-  for(let i=0;i<=9;i++){
-   const a=i*PI/18
-   const ring=Array.from({length:16},(_,j)=>{
-    const v=j*PI/8
-    return [x+11*cos(a)*sin(v),2+12*sin(a),-4+10*cos(a)*cos(v)]
-   })
-   if(last)for(let j=0;j<16;j++){
-    const k=(j+1)%16
-    const tint=(j===0||j===15)&&i<6?0x162432:i<2?navy:j%4===0?0xefb84d:side<0?0x7a933c:0xc34c36
-    kit.triangle(last[j],last[k],ring[k],tint);kit.triangle(last[j],ring[j],ring[k],tint)
-    if(j%4===1||j%4===3)kit.tube(last[j],ring[j],.14,white)
-   }
-   last=ring
-  }
-  const dome=kit.mesh()
-  firelight(dome,'canvas');body.add(dome);variants.push(dome)
- }
+ const body=scene.body
+ const variants=[-1,1].map(side=>{
+  const dome=campTent(side,false),tunnel=campTent(side,true)
+  tunnel.visible=false
+  body.add(dome,tunnel)
+  return {dome,tunnel}
+ })
  const toys=shipyard(),cx=index%2?22.9:-22.9
  for(let side of [-1,1]){
   if(side*cx>0)continue
@@ -1053,7 +1083,7 @@ function beachParty(scene,index){
  }
  scene.reset=()=>{
   const style=varied('camp'+index,[0,1,2,3])
-  variants.forEach((dome,i)=>{dome.visible=!!(style&(1<<i));scene.ridges[i].visible=!dome.visible})
+  variants.forEach(({dome,tunnel},i)=>{dome.visible=!!(style&(1<<i));tunnel.visible=!dome.visible})
   scene.familyCamp=Math.random()<.74;scene.paddling=Math.random()<.67;scene.stargaze(t)
  }
 }
@@ -1144,6 +1174,7 @@ function crewVests(parent,people){
    kit.tier(y-.036,.23,.17,-.84,-.779,0x484848)
   }
   lifejacketPattern=kit.mesh()
+  wornFinish(lifejacketPattern.material,'vest')
  }
  const vests=new T.InstancedMesh(lifejacketPattern.geometry,lifejacketPattern.material,wearers.length)
  vests.name='Fitted lifejackets'
@@ -1152,8 +1183,10 @@ function crewVests(parent,people){
  parent.add(vests)
  return vests
 }
+let crewCloth
 function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
- const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*100)
+ crewCloth??=wornFinish(detailPaint.clone(),'cloth')
+ const mesh=new T.InstancedMesh(detailShape,crewCloth,people.length*100)
  mesh.name='Crew'
  const faces=faceBatch(mesh,people.map(p=>p[6])),vests=crewVests(mesh,people)
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
