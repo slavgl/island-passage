@@ -336,3 +336,30 @@ test('shared flotation panels stay close to the chest at different scales',()=>{
   assert.ok(span.x<=2.21*size)
  }
 })
+
+test('navigation lights overlap at the bow and fade smoothly through both sectors',()=>{
+ const ctx={smooth:(a,b,n)=>{const u=Math.min(1,Math.max(0,(n-a)/(b-a)));return u*u*(3-2*u)}}
+ vm.runInNewContext(source.slice(source.indexOf('function sideVisibility('),source.indexOf('function navigationLights(')),ctx)
+ const side=ctx.sideVisibility
+ assert.equal(side(-4),1)
+ assert.equal(side(4),1)
+ assert.ok(side(-16)>0&&side(-16)<1)
+ assert.equal(side(-90),0)
+ assert.equal(side(90),1)
+ assert.equal(side(180),0)
+ for(let i=-1799;i<=1800;i++)assert.ok(Math.abs(side(i/10)-side((i-1)/10))<.01)
+})
+
+test('storms have separated strikes and one delayed thunder onset per strike',()=>{
+ const ctx={sin:Math.sin,cos:Math.cos}
+ vm.runInNewContext(source.slice(source.indexOf('function stormEvent('),source.indexOf('function changeWeather(')),ctx)
+ for(const seed of [0,.38,.9]){
+  let heard=0
+  for(let frame=1;frame<=30*520;frame++){
+   const {age,delay}=ctx.stormEvent(frame/30,seed)
+   assert.ok(delay>=2.4&&delay<=5.51)
+   if(age>=delay&&age-1/30<delay)heard++
+  }
+  assert.equal(heard,10)
+ }
+})

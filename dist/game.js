@@ -476,7 +476,7 @@ const weather={
  enhanced,
  villageMap:{value:villageMap},
  skyPlan:{value:skyPlan},sunsetStyle:{value:new T.Vector4()},
- sheetLight:{value:0},aurora:{value:0},rainbow:{value:0},
+ stormCell:{value:new V()},sheetLight:{value:0},aurora:{value:0},rainbow:{value:0},
  haze:{value:S.fog.color},density:{value:.000127},breeze:{value:.3},
  night:{value:0},rainfall:{value:0},dusk:{value:0},clouds:{value:.3},lightDir:{value:new V()},
  gustDir:{value:new T.Vector2()},weatherTime:{value:0},rainTravel:{value:new T.Vector2()},mistLevel:{value:0}
@@ -550,6 +550,14 @@ const bankGLSL=`
   return smoothstep(-1.05,1.05,sin(.0027*q.x+.0019*q.y)+.66*cos(.0041*q.y-.0013*q.x)+.35*sin(.006*q.x+.005*q.y));
  }
 `
+// Use voyage time for the flash and its delayed sound. A replay or
+// paused camera can sample the sky without scheduling any audio.
+function stormEvent(time,seed){
+ const cycle=Math.floor(time/52),phase=cycle*2.39+seed*6.28
+ const age=time-cycle*52-23-10*sin(phase)
+ const bearing=phase*1.71,delay=2.4+1.55*(1+cos(phase*2.7))
+ return {age,bearing,delay}
+}
 function changeWeather(dt,replayConditions){
  let target=weatherPresets[sceneKey]
  transitionAge=min(transitionSeconds,transitionAge+dt)
@@ -580,9 +588,12 @@ function changeWeather(dt,replayConditions){
  let gust=windKnots/32
  weather.breeze.value=gust;weather.gustDir.value.set(sin(windAngle),-cos(windAngle))
  weather.rainfall.value=rain;weather.dusk.value=evening;weather.clouds.value=cloud
- // A slow, single pulse behind a distant cloud bank. No full-screen flash.
- const strike=(t+skyPlan.z*11)%53-36
- weather.sheetLight.value=rain&&!reduceMotion.matches?rain*smooth(-.44,0,strike)*(1-smooth(0,1.16,strike)):0
+ weather.sheetLight.value=0
+ if(rain>.1){
+  const {age,bearing}=stormEvent(t,skyPlan.z)
+  weather.stormCell.value.set(sin(bearing),age,-cos(bearing))
+  if(!reduceMotion.matches)weather.sheetLight.value=rain*smooth(-.11,0,age)*(1-smooth(0,.84,age))
+ }
  weather.mistLevel.value=fog;weather.weatherTime.value=t+ambientOffset
  weather.lightDir.value.set(.44-evening*(.79+.21*skyPlan.y)-night*.08,.57-evening*(.465-.028*skyPlan.x)-fog*.49-night*.45,-1).normalize()
  // Keep the chart-like overhead view legible even above a fog bank.
@@ -639,7 +650,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
  }`,
  fragmentShader:cloudField+`varying vec3 skyDir;varying float lens;uniform sampler2D grain,lunarMap;uniform vec4 skyPlan,sunsetStyle;
  uniform float enhanced,rainfall,dusk,clouds,mistLevel,weatherTime,breeze,night,aurora,rainbow,sheetLight;
- uniform vec3 galacticPole;
+ uniform vec3 galacticPole,stormCell;
  uniform vec4 meteors[4];uniform vec3 trails[4];
  uniform vec3 lightDir,haze;
  uniform highp sampler3D cloudBank;
@@ -894,8 +905,22 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   }
   if(enhanced>.5)color=throughCloud(color,dir,alt,facing,marine);
   if(sheetLight>.001){
-   vec3 source=normalize(vec3(.38+skyPlan.x,.19,-1.));
-   color+=vec3(.22,.26,.34)*sheetLight*pow(max(0.,dot(dir,source)),13.)*(.32+.68*cover)*smoothstep(.02,.15,alt);
+   vec3 source=normalize(vec3(stormCell.x,.17,stormCell.z));
+   float facingCell=max(0.,dot(dir,source));
+   color+=vec3(.28,.34,.46)*sheetLight*pow(facingCell,11.)*(.46+.54*cover)*smoothstep(.01,.15,alt);
+   // A fixed, crooked channel with a short fork below the cloud base.
+   if(facingCell>.94&&stormCell.y<.28){
+    float u=dot(dir.xz,vec2(-stormCell.z,stormCell.x)),h=alt+.31*stormCell.x;
+    float bend=texture2D(grain,vec2(h*.21,.64)).r-.5;
+    float fine=texture2D(grain,vec2(h*.91,.27)).g-.5;
+    float channel=u+.13*(alt-.12)+bend*.029+fine*.009;
+    float fork=channel+.54*(.113-alt)+.012*fine;
+    float d=min(abs(channel),abs(fork)*1.9+.4*max(0.,alt-.113));
+    float width=clamp(fwidth(u),.00065,.005);
+    float bolt=(1.-smoothstep(.0,width*1.3,d))*min(1.,.0017/width)+.22*exp(-d*172.);
+    float veil=smoothstep(.027,.085,alt)*(1.-smoothstep(.128,.205,alt));
+    color+=vec3(.68,.79,1.)*bolt*veil*sheetLight*(1.-smoothstep(.035,.28,stormCell.y));
+   }
   }
   // Broken rays fan out from the solar disc. Attenuate the halo as
   // the view turns away, and let foreground terrain mask it naturally.
@@ -908,11 +933,11 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    vec2 path=offset*(.015/max(.001,radius))+vec2(.0018,.00064)*weatherTime;
    vec2 gaps=texture2D(grain,path).rg;
    float ray=.64*gaps.x+.36*texture2D(grain,path*2.3-drift).g;
-   float shaft=smoothstep(.35,.82,ray)*smoothstep(.02,.086,radius)*(1.-smoothstep(.085,.48,radius));
+   float shaft=smoothstep(.35,.82,ray)*smoothstep(.055,.16,radius)*(1.-smoothstep(.17,.48,radius));
    float flare=pow(max(0.,-(mat3(viewMatrix)*lightDir).z),32.);
    float veil=mix(1.-.64*marine,.81*(1.-front),rainfall)*(1.-night)*(.95-.68*cover)*smoothstep(.0,.085,alt);
    float filterLight=(1.-.69*cover)*(.63+.54*gaps.y);
-   color+=glow*veil*((.088+.14*dusk*filterLight)*shaft+.128*flare*exp(-10.*radius));
+   color+=glow*veil*((.044+.061*dusk*filterLight)*shaft+.128*flare*exp(-10.*radius));
   }
   if(rainbow>.001){
    float radius=dot(dir,-lightDir);
@@ -4173,19 +4198,18 @@ function marineFinish(shader,glassMask,site,channel='pane'){
    outgoingLight*=1.-min(.61,recess)-.083*damp;
    float sunlit=clearDay*(1.-.84*finishWet);
    outgoingLight+=vec3(.12,.14,.15)*rim*detail*(.15+nl)*sunlit;
-   // Broken ribbons of reflected water and sky. Use the reflected
-   // sightline so the horizon slides across curved bows as the eye moves.
-   vec2 ripples=texture2D(finishGrain,vec2(along*.0019+finishClock*.0012,height*.0041-finishClock*.0021)).rg-.5;
-   float waveLight=sin(along*.42+height*.83+finishClock*1.63+ripples.x*4.);
-   float bright=pow(max(0.,.5+.5*waveLight),4.)*(.59+.41*sin(along*.18-finishClock+height*.42));
-   float reflection=reflectedSky.y+.043*ripples.y+.008*waveLight;
-   float band=1.-smoothstep(.01,.23,abs(reflection+.03));
+   // Broad, diffuse water bounce on painted hulls. The actual sea
+   // surface supplies the contact edge as the boat pitches and rolls.
+   vec2 flow=vec2(along*.00054,height*.0012);
+   float swell=texture2D(finishGrain,flow+vec2(.00068,-.00049)*finishClock).r;
+   float drift=texture2D(finishGrain,flow*1.73-vec2(.00042,.00076)*finishClock).g;
+   float band=1.-smoothstep(0.,.29,abs(reflectedSky.y+.03));
    vec3 skyBand=mix(vec3(.19,.32,.43),vec3(.59,.26,.126),finishWarm);
-   outgoingLight+=skyBand*band*(.028+.14*polish+.043*wet)*(.1+.9*clearDay);
-   vec3 fill=mix(vec3(.054,.122,.146),vec3(.193,.096,.042),finishWarm);
-   outgoingLight+=fill*bright*detail*sunlit*(.35+.65*nl)*exp(-.17*max(height,0.));
-   float fringe=1.-smoothstep(.025,.22+footprint.y,abs(height-.29-.21*waveLight-.36*ripples.g));
-   outgoingLight+=vec3(.18,.23,.24)*fringe*detail*smoothstep(-.14,.36,ripples.r)*(.08+.92*clearDay);
+   outgoingLight+=skyBand*band*(.012+.072*polish)*(.1+.9*clearDay);
+   vec3 fill=mix(vec3(.022,.052,.062),vec3(.072,.043,.027),finishWarm);
+   float wash=.34+detail*(.35*(swell-.5)+.18*(drift-.5));
+   outgoingLight+=fill*wash*sunlit*(.42+.58*nl)*exp(-.21*max(height,0.));
+   rough=max(rough,.53-.21*polish);
   }
   float a2=rough*rough*rough*rough;
   float nh=max(0.,dot(normal,normalize(L+eyeDir)));
@@ -9164,7 +9188,7 @@ function sideGlints(){
     float width=clamp(lamp.y*.22,3.,11.);
     site=lamp.xz+along*(reach+position.y*lengthScale)+vec2(-along.y,along.x)*position.x*width;
     local=position.xy;
-    lightTint=(lamp.w>0.?vec3(.02,.88,.27):vec3(1.,.031,.012))*night*exp(-d*d*density*density)*(1.-smoothstep(700.,1750.,d));
+    lightTint=abs(lamp.w)*(lamp.w>0.?vec3(.02,.88,.27):vec3(1.,.031,.012))*night*exp(-d*d*density*density)*(1.-smoothstep(700.,1750.,d));
     vec3 surface=vec3(site.x,surfaceAt(site).z+.37,site.y);
     gl_Position=projectionMatrix*viewMatrix*vec4(surface,1.);
    }`,
@@ -9185,24 +9209,31 @@ function sideGlints(){
  mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=2;S.add(mesh)
  return {mesh,lamps}
 }
+// A small overlap at the bow lets both lenses read head-on. Fade the
+// far lens through the turn and blend into the stern sector separately.
+function sideVisibility(angle){
+ return smooth(-30,-5,angle)*(1-smooth(104,121,angle))
+}
 function navigationLights(){
  const reflections=sideGlints()
  reflections.mesh.layers.set(1);C.layers.enable(1)
  const geometry=new T.BufferGeometry(),pos=new T.BufferAttribute(new Float32Array(768*3),3)
  const tint=new T.BufferAttribute(new Float32Array(pos.array.length),3)
+ const gain=new T.BufferAttribute(new Float32Array(pos.count),1)
+ geometry.setAttribute('gain',gain)
  geometry.setAttribute('position',pos);geometry.setAttribute('tint',tint)
  const lamps=new T.Points(geometry,new T.ShaderMaterial({
   uniforms:{...weather,lampHeight:{value:0},reflectedLamp:{value:false}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  vertexShader:`attribute vec3 tint;varying vec3 glow;varying float sidelight;uniform float night,density,lampHeight;uniform bool reflectedLamp;
+  vertexShader:`attribute float gain;attribute vec3 tint;varying vec3 glow;varying float sidelight;uniform float night,density,lampHeight;uniform bool reflectedLamp;
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
     float d=length(p.xyz);
     bool windowLight=tint.b<0.;
-    glow=abs(tint)*night*exp(-d*d*density*density);
+    glow=gain*abs(tint)*night*exp(-d*d*density*density);
     gl_Position=projectionMatrix*p;
     sidelight=step(.65,abs(tint.r-tint.g));
     float pixels=lampHeight*projectionMatrix[1][1]*.5/max(1.,-p.z);
-    float halo=clamp(12300./max(d,1.),12.,46.);
+    float halo=clamp(8650./max(d,1.),10.,32.);
     if(windowLight){
      gl_PointSize=clamp(15.*pixels,1.,96.);
      glow*=reflectedLamp?0.:smoothstep(.3,1.8,pixels);
@@ -9210,7 +9241,7 @@ function navigationLights(){
      return;
     }
     if(reflectedLamp)glow*=mix(.72,.16,sidelight);
-    gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),max(halo,min(160.,pixels*8.)),sidelight);
+    gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),max(halo,min(128.,pixels*6.)),sidelight);
    }`,
   fragmentShader:`varying vec3 glow;varying float sidelight;uniform float enhanced;
    void main(){
@@ -9220,8 +9251,8 @@ function navigationLights(){
      return;
     }
     float beam=1.-smoothstep(.025,.115,r)+.38*exp(-8.*r);
-    float side=1.32*(1.-smoothstep(.045,.138,r))+.67*exp(-14.*r);
-    float halo=enhanced*.104*exp(-15.*r*r);
+    float side=.96*exp(-134.*r*r)+.27*exp(-13.*r);
+    float halo=enhanced*mix(.104,.046,sidelight)*exp(-19.*r*r);
     gl_FragColor=vec4(glow,(halo+mix(beam,side,sidelight))*(1.-smoothstep(.39,.5,r)));
    }`
  }))
@@ -9234,12 +9265,14 @@ function navigationLights(){
  lamps.name="Navigation lights";lamps.frustumCulled=false;S.add(lamps)
  const p=new V(),warm=[1,.79,.43],white=[.84,.95,1],red=[1,.08,.025],green=[.035,1,.29]
  let n,glints
- function lamp(body,a,h,b,color){
+ function lamp(body,a,h,b,color,brightness=1){
+  if(brightness<=0)return
+  gain.setX(n,brightness)
   p.set(a,h,b).applyMatrix4(body.matrixWorld)
   pos.setXYZ(n,p.x,p.y,p.z);tint.setXYZ(n++,...color)
   if((color===red||color===green)&&body!==plane.body&&glints<reflections.lamps.count&&
      p.distanceToSquared(C.position)<1750**2)
-   reflections.lamps.setXYZW(glints++,p.x,p.y,p.z,color===green?1:-1)
+   reflections.lamps.setXYZW(glints++,p.x,p.y,p.z,color===green?brightness:-brightness)
  }
  // Read the observer bearing in deck coordinates, ignoring the small
  // vertical component from waves. The bow points along local -Z.
@@ -9250,11 +9283,11 @@ function navigationLights(){
   const m=body.matrixWorld.elements
   const side=eye.x*m[0]+eye.z*m[2],ahead=-eye.x*m[8]-eye.z*m[10]
   const angle=Math.atan2(side,ahead)/rad
-  if(abs(angle)<=112.5){
-   if(angle<=.0001)lamp(body,-w,h,z,red)
-   if(angle>=-.0001)lamp(body,w,h,z,green)
-   if(mast)lamp(body,0,mast,mastZ,white)
-  }else lamp(body,0,sternHeight,stern,white)
+  lamp(body,-w,h,z,red,sideVisibility(-angle))
+  lamp(body,w,h,z,green,sideVisibility(angle))
+  const aft=smooth(104,121,abs(angle))
+  if(mast)lamp(body,0,mast,mastZ,white,1-aft)
+  lamp(body,0,sternHeight,stern,white,aft)
  }
  return ()=>{
   reflections.mesh.visible=false;glints=0
@@ -9317,7 +9350,7 @@ function navigationLights(){
   reflections.mesh.geometry.instanceCount=glints
   reflections.mesh.visible=glints>0
   if(glints)reflections.lamps.needsUpdate=true
-  geometry.setDrawRange(0,n);pos.needsUpdate=tint.needsUpdate=true
+  geometry.setDrawRange(0,n);pos.needsUpdate=tint.needsUpdate=gain.needsUpdate=true
  }
 }
 const fleetModels=[...mooredFerries,...traffic.filter(s=>s.kind==='Ferry').map(s=>s.body)]
@@ -12559,6 +12592,13 @@ function makeSound(ctx){
   mix(radialEngine,.092*fly,150*pitch,pan)
   mix(air,.12*fly,580*pitch,pan)
  }
+ function thunder(bearing,delay){
+  const pan=panAt(x+sin(bearing),z-cos(bearing)),level=.58/Math.sqrt(delay)
+  // A short, muffled crack followed by overlapping rolls across the channel.
+  call(0,pan,null,level*.27,[[0,0,490],[.045,1,355],[.21,.42,232],[.66,0,165]],bed)
+  call(0,pan*.77,null,level,[[0,0,180],[.13,1,134],[.39,.56,95],[.68,.75,108],[1.58,.21,74],[2.4,0,62]],bed)
+  call(.38,-pan*.31,null,level*.78,[[0,0,110],[.41,.68,92],[.75,.32,66],[1.19,.58,83],[2.43,.16,65],[3.96,0,54]],bed)
+ }
  function discoveryChime(landed=false){
   if(landed){
    // A spring click and a pair of decaying metallic resonances as the compass settles.
@@ -12577,7 +12617,7 @@ function makeSound(ctx){
    call(.26,0,[1,.024],volume,[[0,0,hz],[.018,1,hz],[.34,.31,hz],[1.8,0,hz]])
  }
  const motion=item=>motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience})
- return {arrivalBell,master,monitor,motion,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime}
+ return {thunder,arrivalBell,master,monitor,motion,reelBed,blast,update,strike,clips,harbourSound,coast,distress,discoveryChime}
 }
 let motionTrack=null,dockingTail=0
 function mooringSound(){
@@ -13785,6 +13825,10 @@ function frame(now){
  }
  t+=dt
  if(R)changeWeather(dt)
+ if(R&&weather.rainfall.value>.1&&sound&&!muted&&audio.state==='running'){
+  const {age,bearing,delay}=stormEvent(t,skyPlan.z)
+  if(age>=delay&&age-dt<delay)sound.thunder(bearing,delay)
+ }
  // Gentle corrections around centre, with full authority at the end stops.
  steer*=.68+.32*steer*steer
  let gas=throttle
@@ -15502,25 +15546,36 @@ const solarOptics=`
  uniform float solarTime;
  vec3 goldenFlare(vec2 p,vec2 sun,float clear){
   vec2 d=p-sun;
-  float r=length(d);
   float spread=smoothstep(.018,.21,length(sun));
-  float veil=.064*exp(-27.*dot(d,d))+.145*exp(-190.*dot(d,d));
-  // The aperture stays fixed. Air moving in front of the disc changes
-  // the reach of individual spikes, especially when only a sliver shows.
-  float glint=4.*clear*max(0.,1.-clear);
-  float streak=.089*exp(-abs(d.y)*230.-abs(d.x)*12.);
-  if(r<.36){
-   float a=atan(d.y,d.x+.000001);
-   float drift=.5+.5*sin(3.*a+solarTime*.72+sun.x*7.)*cos(7.*a-.39*solarTime);
-   float spikes=pow(abs(cos(5.*a+.23)),28.);
-   float reach=exp(-r*(29.-12.*drift-6.*glint));
-   veil+=(.26+.29*glint)*spikes*reach*smoothstep(.006,.031,r);
+  // Broad lens scatter grows slightly when the sun peeks through cover.
+  // Directional light shafts belong to the cloud layer alone.
+  float partial=4.*clear*max(0.,1.-clear);
+  float radius2=dot(d,d);
+  float veil=.055*exp(-32.*radius2)+(.12+.036*partial)*exp(-220.*radius2);
+  if(radius2<.035){
+   // Each pair responds independently to cloud drift and camera parallax.
+   // Keep a stable aperture orientation, with only a slight angular sway.
+   float r=sqrt(radius2);
+   float wind=solarTime*.92+sun.x*8.+sun.y*4.;
+   float rays=0.;
+   for(int i=0;i<4;i++){
+    float k=float(i);
+    float phase=wind*(.78+.19*k)+k*4.23;
+    float angle=.17+.7854*k+.038*sin(phase*.71);
+    vec2 axis=vec2(cos(angle),sin(angle));
+    float along=dot(d,axis);
+    float strength=smoothstep(-.64,.92,sin(phase)+.42*cos(phase*1.57+sign(along)*1.9));
+    float reach=.021+.031*strength+.019*partial;
+    float edge=dot(d,vec2(-axis.y,axis.x))/(.0022+.034*r);
+    rays+=strength*exp(-edge*edge-abs(along)/reach);
+   }
+   veil+=(.13+.16*partial)*rays*smoothstep(.012,.032,r)*(1.-smoothstep(.084,.18,r));
   }
   vec2 honey=p+sun*(.46+.32*spread);
   vec2 aqua=p+sun*(1.16-.19*spread);
   vec2 fleck=p-sun*.29;
   vec3 amber=vec3(1.,.56,.19);
-  return amber*(veil+streak)+spread*(
+  return amber*veil+spread*(
    amber*.104*exp(-dot(honey,honey)*930.)+
    vec3(.028,.067,.061)*exp(-dot(aqua,aqua)*235.)+
    vec3(.12,.083,.037)*exp(-dot(fleck,fleck)*5500.));
