@@ -326,7 +326,7 @@ function passageShip(kind){
   }
  }
  const shell=yard.mesh()
- lightWindows(shell.geometry,shell.material)
+ marineWindows(shell.geometry,shell.material)
  body.add(shell)
  if(cat)body.add(crewRig(crowd.map(([x,y,z],i)=>[
   x,y,z,-Math.sign(x)*(i%2?2.24:.8),[orange,ink,sea,white][i],i%2?sea:ink,

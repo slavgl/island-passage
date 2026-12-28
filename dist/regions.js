@@ -391,7 +391,7 @@ function tugAndBoom(){
   }
  }
  group.add(deckCrew(false,'tug'))
- const hull=mesh();lightWindows(hull.geometry,hull.material);group.add(hull)
+ const hull=mesh();marineWindows(hull.geometry,hull.material);group.add(hull)
  // The tug and deck crew pitch together. Let the long timber raft flex
  // across successive crests and blend the change through the tow line.
  const windows=hull.material.onBeforeCompile

@@ -69,6 +69,7 @@ const voyageShelf=(()=>{
    grid.replaceChildren()
    discovered.clear()
    setDiscoveryHints(true)
+   setGraphics(true);localStorage.removeItem(graphicsKey)
    passageHistory.clear()
    recent=[]
    departuresMade=0;lessons.clear();localStorage.removeItem(lessonKey)

@@ -379,6 +379,31 @@ function bakeVillageLight(){
  villageMap.magFilter=T.LinearFilter;villageMap.minFilter=T.LinearMipmapLinearFilter
  villageMap.generateMipmaps=true;villageMap.needsUpdate=true
 }
+// Shared by the sea, deck materials, viewfinder and replay. No extra passes.
+const graphicsKey='island-passage.enhanced',graphicsButton=$('enhancedGraphics')
+const enhanced={value:0},windSea={value:null}
+const graphicsAvailable=!!(R&&T.Data3DTexture&&typeof windSeaVolume==='function'&&gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)>=64)
+function setGraphics(on){
+ if(on&&graphicsAvailable&&!windSea.value){
+  const {data,size,frames}=windSeaVolume()
+  const volume=new T.Data3DTexture(data,size,size,frames)
+  volume.wrapS=volume.wrapT=volume.wrapR=T.RepeatWrapping
+  volume.minFilter=volume.magFilter=T.LinearFilter
+  volume.needsUpdate=true
+  windSea.value=volume
+ }
+ enhanced.value=on&&graphicsAvailable?1:0
+ graphicsButton.disabled=!graphicsAvailable
+ graphicsButton.setAttribute('aria-pressed',String(!!enhanced.value))
+ graphicsButton.lastElementChild.textContent=enhanced.value?'On':'Off'
+}
+let preferEnhanced=true
+try{preferEnhanced=localStorage.getItem(graphicsKey)!=='off'}catch{}
+setGraphics(preferEnhanced)
+graphicsButton.onclick=()=>{
+ setGraphics(!enhanced.value)
+ try{localStorage.setItem(graphicsKey,enhanced.value?'on':'off')}catch{}
+}
 const weather={
  villageMap:{value:villageMap},
  skyPlan:{value:skyPlan},sunsetStyle:{value:new T.Vector4()},
@@ -515,6 +540,15 @@ function changeWeather(dt,replayConditions){
  ambient.intensity-=.78*night
  sun.color.lerp(direct.setHex(0xb4d5ff),night)
  sun.intensity*=1-(.72+.09*(1-cos(skyPlan.w)))*night
+ if(enhanced.value){
+  // Cool skylight in shadow, warm raking light at dusk. Let the sky
+  // remain directional even through a rain squall.
+  ambient.color.lerp(air.setHex(0xb7d7ff),.24*evening+.16*rain)
+  ambient.intensity*=1-.105*evening-.08*rain
+  sun.intensity*=1+.23*evening
+  sun.intensity+=rain*(.32+weather.sheetLight.value*1.65)
+  sun.color.lerp(direct.setHex(0xd7eeff),rain*.85)
+ }
  rainField.visible=rain>.01
 //  let label=document.querySelector('[data-scene='+sceneKey+']').textContent
 //  let tooltip=label+' · '+Math.round(windKnots)+' kn'
@@ -1893,7 +1927,10 @@ const washUniforms={washPath:{value:washPath},washCount}
 function seaLevel(px,pz,clock=t){
  clock+=ambientOffset
  let h=0
- for(const [kx,kz,w,a] of swells)h+=a*sin(px*kx+pz*kz-clock*w)
+ for(const [kx,kz,w,a] of swells){
+  const s=sin(px*kx+pz*kz-clock*w)
+  h+=a*(s+enhanced.value*.19*(s*s-.5))
+ }
  return h*swellGain()*(.24+.76*seaExposure(px,pz))+crossingWave(px,pz)
 }
 // Sample the footprint rather than tilting long hulls to every ripple.
@@ -1937,11 +1974,11 @@ function crossingWave(px,pz){
  const envelope=smooth(0,140,back)*(1-smooth(340,1900,back))*(1-smooth(0,spread,abs(off)))
  return linerPower.value*envelope*cos(off*linerFrequency)
 }
-const seaUniforms={...washUniforms,linerWake:{value:linerWake},linerPower,bloom,harbourLight:{value:0},seaCentre:{value:new T.Vector2()},leeMap:{value:leeMap},seaTime:{value:0},seaGain:{value:0}}
+const seaUniforms={enhanced,...washUniforms,linerWake:{value:linerWake},linerPower,bloom,harbourLight:{value:0},seaCentre:{value:new T.Vector2()},leeMap:{value:leeMap},seaTime:{value:0},seaGain:{value:0}}
 const swellShader=`
  uniform vec2 seaCentre;
  uniform sampler2D leeMap;
- uniform float seaTime,seaGain,linerPower;
+ uniform float seaTime,seaGain,linerPower,enhanced;
  uniform vec4 linerWake;
  vec4 surfaceAt(vec2 point){
   float shelter=texture2D(leeMap,point/65536.+.5).r;
@@ -1949,7 +1986,8 @@ const swellShader=`
   ${swells.map(([kx,kz,w,a])=>`{
    vec2 k=vec2(${kx},${kz});
    float phase=dot(point,k)-seaTime*${w};
-   surface+=${a}*vec3(k*cos(phase),sin(phase));
+   float s=sin(phase);
+   surface+=${a}*vec3(k*cos(phase)*(1.+.38*enhanced*s),s+.19*enhanced*(s*s-.5));
   }`).join('')}
   surface*=seaGain*(.24+.76*shelter);
   if(linerPower>0.){
@@ -2028,7 +2066,7 @@ const pressureShader=`uniform vec4 bows[${bowSlots}],beams[${bowSlots}];uniform 
  }
 `
 const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
- uniforms:{...weather,...seaUniforms,
+ uniforms:{...weather,...seaUniforms,windSea,
   bows,beams,bowCount,lensPower:{value:0},photoTarget:{value:false},divers:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
   divePose:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
   diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
@@ -2056,7 +2094,8 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
  }`,
  fragmentShader:cloudField+swashGLSL+bankGLSL+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  uniform vec4 skyPlan;uniform bool photoTarget;uniform sampler2D grain,reflected,shoals,kelp;uniform vec2 shoalOrigin;uniform float shoalSpan;uniform vec3 checkpoint; uniform float t,density,dusk,rainfall,breeze,mistLevel,night,weatherTime;uniform vec3 lightDir,haze;uniform vec2 gustDir;
- uniform float harbourLight,lensPower;
+ uniform float harbourLight,lensPower,enhanced;
+ uniform highp sampler3D windSea;
  uniform float bloom;uniform vec4 hullPose,rip,diverBounds,divePose[${seaLifeSlots}],divers[${seaLifeSlots}],dives[${seaLifeSlots}];uniform int diverCount;uniform vec2 ripDir;
  // Signed edge distances for the deck footprint swept away from the
  // sun. Measuring in world units keeps the softness stable through turns.
@@ -2122,6 +2161,23 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   // Low, wind-driven wavelets break up the terminal reflection.
   n+=harbourLight*(.69*n+.035*vec2(longWave,crossWave));
   n+=drops*.16*rainfall+washHeight*(.068*chop+vec2(.032,.046));
+  // Two asynchronous wind seas. Filter by the actual pixel footprint
+  // so a telephoto lens resolves crests that would shimmer in chase view.
+  vec4 spectrum=vec4(0.);
+  float fetch=0.;
+  if(enhanced>.5){
+   float pixel=length(fwidth(wind));
+   float coarse=1.-smoothstep(2.,15.,pixel);
+   float fine=1.-smoothstep(.5,4.,pixel);
+   vec2 field=wind+warp*19.+swell*8.;
+   mat2 turn=mat2(.8,.6,-.6,.8);
+   vec4 aSea=texture(windSea,vec3(field/246.,weatherTime*.063))-.5;
+   vec4 bSea=texture(windSea,vec3(turn*field/73.+.37,weatherTime*.117))-.5;
+   bSea.xy=bSea.xy*turn;
+   spectrum=aSea*coarse+.59*bSea*fine;
+   fetch=(.28+.72*sea.w)*(.72+.44*energy);
+   n+=mat2(.90,-.436,.436,.90)*spectrum.xy*(.235+.39*heavy)*fetch;
+  }
   vec3 normal=normalize(vec3(n.x,1.,n.y));
   vec3 ray=reflect(-v,normal);
   vec2 uv=.5+clipPos.xy/clipPos.w*vec2(.5,-.5);
@@ -2168,6 +2224,20 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   float scatter=lowView*clamp(.34+.17*ripple.y+.12*chop.x,.22,.48);
   vec3 softened=mix(sqrt(max(image,vec3(0.))),mix(base,sqrt(haze),.44),scatter);
   vec3 c=mix(base,softened,fresnel*(1.-.16*lensPower));
+  if(enhanced>.5){
+   // A cool trough and a translucent windward lip. Clouds soften the
+   // horizon reflection while the silvery break follows the light.
+   float facing=max(0.,dot(ray,lightDir));
+   float rim=smoothstep(.035,.38,spectrum.z+.46*spectrum.w);
+   float sunward=max(0.,dot(-v.xz,lightDir.xz));
+   float skyFace=smoothstep(-.12,.34,ray.y);
+   float shadeWave=clamp(.72*dot(normal.xz,lightDir.xz)+.75*spectrum.z,-.42,.48);
+   c*=1.+fetch*shadeWave*(.38+.33*rainfall);
+   c+=fetch*rim*(.24+.76*sunward)*mix(mix(vec3(.024,.12,.114),vec3(.049,.075,.084),rainfall),vec3(.145,.078,.035),dusk)*(1.-.86*night);
+   vec3 silver=mix(vec3(.55,.63,.69),vec3(.92,.69,.49),dusk);
+   c+=silver*rainfall*(.15*skyFace+.42*pow(facing,24.)+.52*pow(facing,128.))*(.33+.67*fresnel);
+   c+=vec3(.022,.037,.059)*skyFace*(1.-night)*(.5+.5*mistLevel);
+  }
   c+=harbourLight*vec3(.185,.178,.151)*smoothstep(.056,.155,dot(n,vec2(.61,.79))+.034*ridge)*waveFade;
   vec2 rel=p.xz-hullPose.xy;
   float shade=0.,contact=0.;
@@ -2208,6 +2278,11 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   float facets=smoothstep(.03,.41,detail.y+.58*ripple.x+.29*chop.y);
   float glimmer=mix(.38,1.62,facets);
   glint=mix(glint,glint*glimmer+.39*facets*pow(spec,92.),dusk*(1.-smoothstep(500.,2700.,d)));
+  // Brief highlights where crossing wavelets tip toward the setting sun.
+  if(dusk>.01 && fetch>0.){
+   float facet=smoothstep(.06,.34,spectrum.x-.45*spectrum.y+.31*spectrum.w);
+   glint+=dusk*fetch*facet*(.8*pow(spec,62.)+1.6*pow(spec,420.));
+  }
   // Moonlight should break into dim patches instead of white bands.
   glint*=mix(1.,(.085+.16*facets+.08*sparkle)*(.63+.37*cos(skyPlan.w)),night);
   if(night>.001){
@@ -2293,6 +2368,11 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   float spindrift=smoothstep(2.3,5.7,sea.z+1.7*chop.y+.85*ripple.x);
   spindrift*=smoothstep(.021,.091,length(sea.xy)+.054*detail.y+.03*chop.x);
   float foamCover=max(caps*smoothstep(.39,1.,breeze),rainfall*spindrift);
+  if(enhanced>.5){
+   float breaker=smoothstep(.23,.56,spectrum.w+.48*spectrum.z+.12*chop.x);
+   float lace=smoothstep(-.27,.28,detail.y+.64*ripple.x+.4*chop.y);
+   foamCover=foamCover*(.55+.36*lace)+rainfall*breaker*(.26+.66*lace)*fetch;
+  }
   c=mix(c,foamTint,.23*smoothstep(.17,.97,washHeight)*(.63+.55*ripple.x));
   float spray=spindrift*smoothstep(.36,.91,breeze)*smoothstep(.08,.39,ripple.x+.4*detail.y);
   c=mix(c,vec3(.81,.92,.94),min(.93,foamCover*.78+spray*.39)*waveFade*sea.w);
@@ -3616,6 +3696,56 @@ const passengerVertex=`
   return local*abs(person.w)+vec3(person.x+walker*stroll.x,41.,person.y-sign(person.y)*walk);
  }
 `
+// A shared clear coat on the batched hulls. Evaluate the sky in world
+// space so the reflected horizon stays level while the vessel rolls.
+function marineFinish(shader,glassMask,site){
+ Object.assign(shader.uniforms,{finishStrength:enhanced,finishSun:weather.lightDir,finishWet:weather.rainfall,
+  finishWarm:weather.dusk,finishDark:weather.night,finishFog:weather.mistLevel,finishClock:weather.weatherTime})
+ shader.fragmentShader=`uniform float finishStrength,finishWet,finishWarm,finishDark,finishFog,finishClock;
+ uniform vec3 finishSun;
+ `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ if(finishStrength>.5){
+  vec3 eyeDir=normalize(vViewPosition);
+  vec3 L=mat3(viewMatrix)*finishSun;
+  vec3 reflectedSky=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
+  float paneMask=${glassMask};
+  float nv=clamp(dot(normal,eyeDir),.001,1.);
+  float nl=max(0.,dot(normal,L));
+  float grazing=pow(1.-nv,5.);
+  float height=${site}.y;
+  float waterline=1.-smoothstep(0.,4.,height);
+  float wet=max(finishWet,.87*waterline);
+  float up=smoothstep(-.21,.28,reflectedSky.y);
+  vec3 horizon=mix(vec3(.135,.245,.32),vec3(.53,.225,.105),finishWarm);
+  horizon=mix(horizon,vec3(.21,.28,.36),finishWet);
+  vec3 skyLight=mix(vec3(.018,.06,.083),horizon,up);
+  float clearDay=(1.-finishDark)*(1.-.72*finishFog);
+  float gloss=mix(.021+.04*wet,.38,paneMask);
+  outgoingLight*=1.-.11*wet;
+  outgoingLight+=skyLight*(gloss+(.22+.32*paneMask)*grazing)*(.09+.91*clearDay);
+  // GGX distribution with a finite sun disc and Schlick visibility.
+  float rough=mix(.52-.18*wet,.23,paneMask);
+  float a2=rough*rough*rough*rough;
+  float nh=max(0.,dot(normal,normalize(L+eyeDir)));
+  float den=1.+nh*nh*(a2-1.);
+  float k=.5*rough*rough;
+  float spec=a2*nl/(12.566*den*den*mix(nv,1.,k)*mix(nl,1.,k));
+  vec3 tint=mix(vec3(1.,.93,.78),vec3(1.,.55,.26),finishWarm);
+  outgoingLight+=tint*(1.-exp(-spec*(.18+.22*wet+.4*paneMask)))*clearDay*(1.-.83*finishWet);
+  // Reflected light travelling up from the water beneath the gunwales.
+  float bounce=sin(.31*${site}.z+.41*${site}.x+finishClock*1.6+sin(.13*${site}.z-finishClock));
+  outgoingLight+=vec3(.004,.009,.012)*(.70+.25*bounce)*smoothstep(-1.,4.,height)*(1.-smoothstep(1.,14.,height))*clearDay;
+ }
+ #include <opaque_fragment>`)
+}
+function marineWindows(geometry,material){
+ lightWindows(geometry,material)
+ const windows=material.onBeforeCompile
+ material.onBeforeCompile=shader=>{
+  windows(shader)
+  marineFinish(shader,'pane','room')
+ }
+}
 const shipPaint=new T.MeshLambertMaterial({vertexColors:true})
 shipPaint.onBeforeCompile=shader=>{
  Object.assign(shader.uniforms,weather,{watchTime:clothClock,grain:{value:grain},reaction,gesture,greeting,stroll,photoAim,arrivalGuests})
@@ -3659,6 +3789,7 @@ shipPaint.onBeforeCompile=shader=>{
  }
  #include <opaque_fragment>
  `)
+ marineFinish(shader,'float((lamp>.5&&lamp<2.5)||lamp>6.5)','shipSite')
 }
 boat.add(new T.Mesh(vessel,shipPaint))
 paintPassage(boat,"player",29.1)
@@ -7517,7 +7648,7 @@ function coastalVessel(yacht,role='fishing'){
   for(let i=0;i<3;i++)tier(8+i*2.4,2.25,3,5,12,i%2?0x357eae:0xedad43,0,6)
  }
  const vessel=mesh()
- lightWindows(vessel.geometry,vessel.material)
+ marineWindows(vessel.geometry,vessel.material)
  if(yacht)partyDeck(body)
  else bindLivery(body,vessel,liveries.fishing)
  body.add(vessel,deckCrew(false,yacht?'yacht':role,deckSurface(last)))
@@ -7651,7 +7782,7 @@ function smallCraft(sail,race=-1,distress=false){
    tube([x,6.1,24.55],[x*.8,7.1,23],.2,rubber)
   }
  }
- const hull=mesh();lightWindows(hull.geometry,hull.material)
+ const hull=mesh();marineWindows(hull.geometry,hull.material)
  bindLivery(craft,hull,sail?liveries.sail:liveries.motor)
  if(sail)windMotion(hull.material,distress?"signal":"mainsail")
  const crew=distress?crewRig([
@@ -15045,7 +15176,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  mirror.position.y*=-1
  let flip=new T.Matrix4().makeScale(1,-1,1)
  mirror.quaternion.setFromRotationMatrix(flip.clone().multiply(new T.Matrix4().makeRotationFromQuaternion(C.quaternion)).multiply(flip))
- const reflectScale=photoOrbit?.ready?.68:.45
+ const reflectScale=(photoOrbit?.ready?.68:.45)+enhanced.value*(handheld?.04:.12)
  reflection.setSize(shooting?900:Math.ceil(innerWidth*reflectScale*sailingScale),shooting?Math.round(900/C.aspect):Math.ceil(innerHeight*reflectScale*sailingScale))
  rainField.visible=false
  water.visible=foam.visible=false
