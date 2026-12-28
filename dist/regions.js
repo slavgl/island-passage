@@ -909,6 +909,12 @@ function seabird(eagle){
     -2.65+6*f,.79,j%2?0x2b2421:0x342a26)
    else vane(yard,11,1,-1.4+f*2,17.4-f*3,-.24,2.45+.96*f,.67,black)
   }
+  // Short, shingled coverts above the flight feathers follow the wrist.
+  for(let j=0;j<15;j++){
+   const f=j/15,u=1.47+f*9.52,y=eagle?.99+.34*sin(f*4.2):1.56*sin(f*2.56)+.32
+   const shade=eagle?[0x554639,0x49392e,0x604c3a]:[0xbcc7d2,0xd1d9dd,0xb2bfca]
+   vane(yard,u,y,-1.52,u+.29+f*.31,y-.14,.61+.23*cos(j*2.6),.47,shade[j%3])
+  }
   if(eagle)for(let j=0;j<10;j++){
    const f=j/9,x=1.4+f*9.43,y=.87+.34*sin(f*4.2)+.054*sin(j*3.5)
    vane(yard,x,y,-1.1,x+.44+.36*f,y-.22,2.03+.29*cos(j*2.4),.74,j%3?0x594532:0x493827)
@@ -967,12 +973,14 @@ function flexSkin(body,material){
   shader.uniforms.mirrorLine=mirrorLine
   shader.vertexShader='varying float hideHeight;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n hideHeight=(modelMatrix*vec4(transformed,1.)).y;')
   shader.fragmentShader='uniform float mirrorLine;varying float hideHeight;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n if(hideHeight<mirrorLine)discard;')
+  shader.uniforms.hideDetail=enhanced
+  shader.uniforms.hideGrain={value:grain}
   shader.uniforms.wetSun=weather.lightDir
   shader.uniforms.wetNight=weather.night
   shader.uniforms.wetRain=weather.rainfall
   shader.uniforms.rakeSeed={value:body.userData.rakeSeed}
   shader.vertexShader='varying vec3 flank;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n flank=position;')
-  shader.fragmentShader=`varying vec3 flank;uniform vec3 wetSun;uniform float wetNight,wetRain,rakeSeed;
+  shader.fragmentShader=`varying vec3 flank;uniform float hideDetail;uniform sampler2D hideGrain;uniform vec3 wetSun;uniform float wetNight,wetRain,rakeSeed;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
    vec3 toEye=normalize(vViewPosition);
    float mirror=max(0.,dot(reflect(-toEye,normal),mat3(viewMatrix)*wetSun));
@@ -983,6 +991,17 @@ function flexSkin(body,material){
    outgoingLight+=mix(vec3(.09,.17,.225),vec3(.32,.37,.39),upward)*
     (.026+.31*edgeWet)*(.98-.68*wetNight);
    outgoingLight*=1.-.18*(1.-smoothstep(-.2,.68,hideHeight));
+   if(hideDetail>.5){
+    // Smooth wet skin. Only the fixed pigment follows the spine.
+    vec2 uv=vec2(flank.z+.39*flank.x,flank.y+.31*flank.x);
+    float pigment=texture2D(hideGrain,uv*.011).g;
+    float skyArc=smoothstep(.08,.54,dot(reflect(-toEye,normal),viewMatrix[1].xyz));
+    float sheen=(.13+.87*edgeWet)*(.4+.6*upward);
+    outgoingLight*=1.+.12*(pigment-.5);
+    outgoingLight+=vec3(.13,.219,.28)*(1.-.84*wetNight)*(
+      sheen*(.27+.42*skyArc));
+    outgoingLight+=vec3(.69,.82,.87)*pow(mirror,135.)* .29*(1.-wetRain*.85)*(1.-wetNight);
+   }
    float line=flank.y+.25*flank.z+.17*sin(flank.z*.8)-rakeSeed;
    float scratch=abs(line-clamp(floor(line/.18+.5),-1.,1.)*.18);
    float scar=(1.-smoothstep(.014,.044+fwidth(line),scratch))*(1.-smoothstep(.27,1.6,abs(flank.z+4.-7.*rakeSeed)));

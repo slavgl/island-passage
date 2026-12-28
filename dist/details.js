@@ -448,10 +448,80 @@ function hauloutPortrait(site,restore,updates){
  })
 }
 function ferryDetails(){
+ // Keep small fittings in the static ferry batch, including the grab lines.
+ function ring(x,y,z,r,section,colour,flat=false){
+  const part=new T.Mesh(new T.TorusGeometry(r,section,5,20),new T.MeshLambertMaterial({color:colour}))
+  if(flat)part.rotation.x=-PI/2
+  else part.rotation.y=PI/2
+  part.position.set(x,y,z);boat.add(part)
+ }
  for(const s of [-1,1]){
+  // Bridge roof handrails, raised GPS domes and grilles on the vent boxes.
+  const end=s<0?-65:40
+  for(const side of [-1,1]){
+   for(const j of [-12,-6,0,6,12])roundPart(side*22.2,59.59,end+j,.135,2.63,rail)
+   for(const above of [59.6,60.86])roundPart(side*22.2,above,end,.132,24.3,rail,'z')
+   const pole=side*10.8,at=end-6*s
+   roundPart(pole,59.6,at,1.14,2.72,steel)
+   roundPart(pole,60.94,at,1.76,.44,navy)
+   const dome=new T.Mesh(new T.SphereGeometry(1.7,12,7),new T.MeshLambertMaterial({color:pearl}))
+   dome.scale.y=1.11;dome.position.set(pole,61.62,at);boat.add(dome)
+   for(const j of [-7,0,7])for(let k=-1;k<=1;k++)
+    box(side*19,59.72,end+j+k*.87,1.47,.11,.33,0x48616d)
+   // Recessed, shielded lights above each side exit.
+   box(side*20.07,48.29,end,1.21,.33,3.54,navy)
+   box(side*20.11,48.01,end,.96,.29,2.73,0xffefc5).userData.lamp=9
+   for(const j of [-1,1]){
+    roundPart(side*19.89,44.51,end+j*2.23,.104,4.13,steel)
+    for(const y of [42.5,46.52])roundPart(side*19.69,y,end+j*2.23,.117,.48,steel,'x')
+   }
+   // Mooring bitts sit outboard of the striped vehicle threshold.
+   const x=side*20.7,z=s*93
+   box(x,15.3,z,5,.58,6.6,steel)
+   for(const offset of [-1.67,1.67]){
+    roundPart(x,16.72,z+offset,.88,2.48,navy)
+    roundPart(x,18,z+offset,1.19,.39,yellow)
+   }
+   for(const r of [1.02,1.45,1.88])ring(x,15.28,s*87.6,r,.20,0xbca279,true)
+   // Recessed roller fairlead and its rubber surround.
+   box(side*19.02,18.04,s*101,.18,2.69,6.67,rubber)
+   for(const h of [17.12,18.96])roundPart(side*19.31,h,s*101,.29,5.93,steel,'z')
+   for(const j of [-2.57,2.57])roundPart(side*19.48,18.04,s*101+j,.34,1.86,rail)
+  }
+  // Vertical service ladder on the aft face of the stack.
+  for(const k of [-1,1])roundPart(s*12+k*1.36,56.3,9.28,.154,18.6,rail)
+  for(let step=0;step<12;step++)roundPart(s*12,48.16+step*1.42,9.28,.127,2.86,steel,'x')
+  for(const h of [48,55,62])for(const k of [-1,1])roundPart(s*12+k*1.36,h,8.66,.167,1.29,steel,'z')
+  // Lifebuoys, white reflective bands and grab lines on the promenade rail.
+  for(const z of [-55,-12,35]){
+   ring(s*26.58,42.82,z,1.1,.314,0xef5116)
+   ring(s*26.54,42.82,z,1.55,.068,0xe5c498)
+   for(const k of [-1,1]){
+    box(s*26.61,42.82+k*1.1,z,.66,.68,.46,pearl)
+    box(s*26.61,42.82,z+k*1.1,.66,.46,.68,pearl)
+   }
+  }
+  // Freeing ports and the narrow toe rail below the handrail.
+  box(s*26,41.26,-10,.41,.51,124,steel)
+  for(let j=-7;j<=6;j++){
+   box(s*29.24,16.14,j*10,.16,.78,3.1,navy)
+   box(s*29.35,15.69,j*10,.29,.14,3.46,steel)
+  }
+  // Alternating hazard paint, hinge plates and rubber loading buffers.
+  for(let j=-7;j<=7;j++)box(j*2,15.43,s*110,.85,.095,1.17,rubber)
+  for(const u of [-11,-6,0,6,11]){
+   box(u,13.55,s*112.09,3.4,1.29,.33,steel)
+   roundPart(u,13.65,s*112.51,.42,3.06,navy,'x')
+  }
   for(const z of [-9,1]){
    box(s*21,41.72,z,4.3,1.4,8.7,steel)
    roundPart(s*21,43.75,z,2.08,8.4,white,'z')
+   // Raised lashings and recessed end caps on the life-raft canisters.
+   for(const d of [-1.88,1.88])roundPart(s*21,43.75,z+d,2.13,.14,0xbcb395,'z')
+   for(const end of [-1,1]){
+    roundPart(s*21,43.75,z+end*4.24,1.49,.13,0xc9d2cf,'z')
+    roundPart(s*21,43.75,z+end*4.33,.62,.15,steel,'z')
+   }
    for(const d of [-2.7,2.7])roundPart(s*21,43.75,z+d,2.16,.39,navy,'z')
   }
   for(let i=0;i<4;i++)box(s*24,41.14,-17+i*6,.47,.12,4,0xf2c352)
@@ -667,7 +737,16 @@ function registerTrunks(mesh){
   yard.bridge(neck,ring(.89,.0018),0x483c31)
   for(let j=0;j<8;j++){
    const a=j*2.4
-   const length=.039+.008*sin(j*4)
+   const length=.051+.017*sin(j*4)
+   if(j%2===0){
+    // Split buttresses sink into the slope at staggered distances.
+    const fork=[length*cos(a),.008,length*sin(a)]
+    yard.tube([0,.057,0],fork,.006,0x5e4937,4)
+    for(const side of [-1,1]){
+     const k=a+side*.31,r=length*(1.32+.24*side)
+     yard.tube(fork,[r*cos(k),-.031,r*sin(k)],.0037,0x413d28,3)
+    }
+   }
    const knee=[.027*cos(a),.003,.027*sin(a)]
    yard.tube([0,.034,0],knee,.007,0x43392b,4)
    yard.tube(knee,[length*cos(a+.22),-.046,length*sin(a+.22)],.004,0x414029,3)

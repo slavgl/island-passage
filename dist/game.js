@@ -307,6 +307,8 @@ for(let [a,b] of shores){
   const edge=bluff?[
    point(h,0),point(h*(.85+.046*joint),depth*(2+4*joint)),
    point(h*lip,shelf),point(h*(lip-.043),shelf-depth*(3.6+2.2*fault)),
+   point(h*(.43+.049*joint),depth*(1.7+2.6*fault+1.9*rib)),
+   point(h*(.39+.049*joint),depth*(.31+2.5*fault+1.4*rib)),
    point(h*(.29+.075*joint),depth*(1.7+4.6*rib-2*fault)),
    point(h*(.12+.03*rib),depth*(4+3*joint)),point(0,0),point(-6,0)
   ]:cuts===1?[point(h,0),point(-6,0)]:[
@@ -405,6 +407,7 @@ graphicsButton.onclick=()=>{
  try{localStorage.setItem(graphicsKey,enhanced.value?'on':'off')}catch{}
 }
 const weather={
+ enhanced,
  villageMap:{value:villageMap},
  skyPlan:{value:skyPlan},sunsetStyle:{value:new T.Vector4()},
  sheetLight:{value:0},aurora:{value:0},rainbow:{value:0},
@@ -569,7 +572,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   gl_Position=p.xyww;
  }`,
  fragmentShader:cloudField+`varying vec3 skyDir;varying float lens;uniform sampler2D grain,lunarMap;uniform vec4 skyPlan,sunsetStyle;
- uniform float rainfall,dusk,clouds,mistLevel,weatherTime,breeze,night,aurora,rainbow,sheetLight;
+ uniform float enhanced,rainfall,dusk,clouds,mistLevel,weatherTime,breeze,night,aurora,rainbow,sheetLight;
  uniform vec3 galacticPole;
  uniform vec4 meteors[4];uniform vec3 trails[4];
  uniform vec3 lightDir,haze;
@@ -654,6 +657,12 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   lining=mix(lining,mix(shade,bright,smoothstep(.26,.94,.47+.6*relief-.68*sunDepth)),towerDepth*.67);
   lining+=glow*rim*(.06+.28*relief)*(.21+.79*facing)*(1.-rainfall);
   color=mix(color,mix(shade,bright,.23+.53*relief),cotton*.55);
+  if(enhanced>.5){
+   // Soft self-shadowing inside tall banks, with a sun-facing rim.
+   float pocket=towerDepth*sunDepth;
+   lining*=1.-.43*pocket;
+   lining+=bright*rim*(.14+.27*facing)*smoothstep(.28,.8,relief)*(1.-sunDepth);
+  }
   color=mix(color,lining,cover);
   float disc=1.-smoothstep(.019,.0215,length(dir-lightDir));
   color+=vec3(1.,.93,.59)*disc*1.7*(1.-.75*cover)*(1.-rainfall);
@@ -668,6 +677,15 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float shelf=smoothstep(.05,.22,alt)*(1.-smoothstep(.29,.65,alt));
    float depth=smoothstep(.34,.78,mass+.08*front);
    color*=1.-rainfall*shelf*(.16+.31*front)*depth;
+   if(enhanced>.5){
+    // A distant shower shears sideways below the cloud base.
+    vec2 bearing=normalize(dir.xz+vec2(.0001))+.13*alt*vec2(.88,.48);
+    vec2 track=bearing*.021+weatherTime*vec2(.00011,-.00006);
+    float shower=smoothstep(.39,.73,texture2D(grain,track).r);
+    float streak=texture2D(grain,track*9.+alt*.002).g;
+    float sheet=shower*(1.-smoothstep(.045,.24+.11*shower,alt))*smoothstep(.0,.047,alt);
+    color=mix(color,haze*vec3(.69,.76,.83),rainfall*sheet*(.3+.44*streak));
+   }
    float gap=pow(facing,6.)*(1.-.79*front)*(1.-.73*depth);
    color+=rainfall*vec3(.39,.42,.44)*gap*smoothstep(.01,.21,alt);
   }
@@ -713,6 +731,15 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    bankLight+=underside*(.16+.21*amber)*edgeLight*relief;
    bankLight+=vec3(1.,.61,.24)*edgeLight*pow(facing,8.)*(.12+.26*relief)*(1.-sunDepth);
    twilight=mix(twilight,mix(bankShade,underside,.24+.39*relief),cotton*.32*sunsetStyle.w);
+   if(enhanced>.5){
+    vec2 offset=vec2(dot(dir.xz,vec2(lightDir.z,-lightDir.x)),alt-lightDir.y);
+    vec2 rays=offset/max(.025,length(offset));
+    vec2 aperture=rays*.014+weatherTime*vec2(.00018,-.00012);
+    float shaft=smoothstep(.38,.72,texture2D(grain,aperture).r+.18*(texture2D(grain,aperture*3.).g-.5));
+    twilight+=vec3(.195,.102,.032)*shaft*pow(facing,9.)*smoothstep(.03,.13,distanceSun)*(1.-massed);
+    bankLight*=1.-.32*hollow;
+    bankLight+=vec3(.43,.235,.097)*edgeLight*(1.-sunDepth)*pow(facing,4.);
+   }
    twilight=mix(twilight,bankLight,massed*.81);
    float wisps=smoothstep(.29,.69,silk*.39+stratus.x*.37+veil*.24);
    twilight+=vec3(.96,.57,.21)*aureole*(.68+.32*wisps)*(1.-.77*massed);
@@ -1039,6 +1066,15 @@ function shadeGround(a,c,h,footprint=0){
 // Shared by the forest and the land so the base of a tree stays in
 // the same pocket of mist as the slope it grows on.
 const ridgeAirGLSL=`
+ uniform float enhanced;
+ // One world-space mist field shared by foliage and terrain.
+ float driftAir(vec3 p,float range,float clock,float mist,float rain,float night){
+  vec2 uv=p.xz*.0021+clock*vec2(-.017,.008);
+  float roll=sin(uv.x+.82*sin(uv.y))+cos(uv.y*1.7+uv.x*.62);
+  float low=1.-smoothstep(8.,90.+roll*24.,p.y);
+  return enhanced*(.042+.31*mist+.14*rain)*(1.-night)*low*
+   smoothstep(290.,1600.,range)*smoothstep(-1.26,1.47,roll);
+ }
  float valleyAir(vec3 p,float range,float mist){
   if(mist<.001)return 0.;
   return mist*(1.-smoothstep(15.,172.,p.y))*smoothstep(160.,920.,range)
@@ -1046,7 +1082,7 @@ const ridgeAirGLSL=`
  }
  vec3 ridgeAir(vec3 rgb,float range,float night,float valley){
   float veil=smoothstep(850.,8400.,range)*(1.-night);
-  return mix(rgb,vec3(.22,.32,.42),veil*.19)+vec3(.12,.165,.19)*valley;
+  return mix(rgb,vec3(.22,.32,.42),veil*(.19+.094*enhanced))+vec3(.12,.165,.19)*valley;
  }
 `
 // Both rock batches use world-space mineral bands. Fade detail narrower
@@ -1134,6 +1170,7 @@ const swashGLSL=`
 `
 const ground=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 ground.onBeforeCompile=shader=>{
+ shader.uniforms.enhanced=enhanced
  shader.uniforms.grain={value:grain}
  shader.uniforms.canopy={value:canopy};shader.uniforms.villageMap=weather.villageMap
  shader.uniforms.skyClock=weather.weatherTime;shader.uniforms.skyNight=weather.night;shader.uniforms.surfWind=weather.breeze;shader.uniforms.skyDusk=weather.dusk;shader.uniforms.skyLight=weather.lightDir
@@ -1248,7 +1285,22 @@ ground.onBeforeCompile=shader=>{
  vec3 turf=vec3(.085,.165,.045)*(.4+rock)*(1.-texture2D(canopy,site.xz/65536.+.5).r);
  diffuseColor.rgb=mix(mix(coastColor,grass,localGrass<0.?0.:moss),turf,verge);
  diffuseColor.rgb=mix(diffuseColor.rgb,turf*vec3(1.24,.99,.78),.86*max(0.,localGrass)*smoothstep(.55,.9,slope));
- float valley=valleyAir(site,rangeToEye,skyMist);
+ float valley=valleyAir(site,rangeToEye,skyMist)+driftAir(site,rangeToEye,skyClock,skyMist,skyRain,skyNight);
+ if(enhanced>.5){
+  // Approximate soft directional tree and building shadows with the canopy atlas.
+  vec2 drift=skyLight.xz*mix(26.,77.,1.-skyLight.y);
+  float shadeNear=texture2D(canopy,(site.xz+drift*.41)/65536.+.5).r;
+  float shadeFar=texture2D(canopy,(site.xz+drift)/65536.+.5).r;
+  float shadeCast=.63*shadeNear+.37*shadeFar;
+  diffuseColor.rgb*=1.-.22*canopyShade-.57*shadeCast*(1.-skyRain*.79)*(1.-skyNight);
+  if(nearby>0.){
+   float fissure=smoothstep(.71,.98,cos(site.y*.91+rock*4.+.23*site.x-.15*site.z))*(1.-smoothstep(.45,2.,fwidth(site.y)));
+   float lichen=smoothstep(.63,.79,.5*chips.b+.32*grit.g+.18*block.r);
+   float faceRock=nearby*(1.-sand)*(1.-moss)*smoothstep(2.,9.,site.y);
+   diffuseColor.rgb*=1.-faceRock*fissure*(.08+.32*mossCover);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.313,.119)*(.4+.84*rock),lichen*faceRock*.66);
+  }
+ }
  diffuseColor.rgb*=1.-.35*climate.y-.19*canopyShade;
  diffuseColor.rgb=ridgeAir(diffuseColor.rgb,rangeToEye,skyNight,valley);
  float sunPatch=1.-cloudCover(site.xz,skyClock);
@@ -1328,6 +1380,13 @@ function treeAtlas(){
     dx*=.9+.16*cos(phase*.48+type)+.11*sin(j*1.23+type)
     dy+=sin(phase*1.62)*len*.094
     let light=.5+rand()*.3-.17*cos(phase)-.24*f
+    // Thin forked boughs show through breaks in the outer needles.
+    if(branch%2===0){
+     const fork=root+dx*.72,elbow=y+dy*.72
+     stroke(root,y,fork,elbow,2.3,'#423b29')
+     stroke(fork,elbow,fork+.33*dx,elbow-6,1.5,'#4d5734')
+     for(let q=0;q<5;q++)stroke(fork+q*.06*dx,elbow-q,fork+q*.06*dx+3,elbow-q-4,1.3,'#486143')
+    }
     stroke(root,y,root+dx,y+dy,4,'#192f27')
     for(let k=0;k<42;k++){
      let u=rand(),x=root+dx*u,v=y+dy*u
@@ -1547,6 +1606,8 @@ if(R){
    tint*=1.-.37*shelter*(1.-level*.79);
    tint+=vec3(.19,.137,.046)*lit*gapLight*level*(1.-shelter)*(1.-rainfall);
    if(branch)tint*=.83;
+   float shaft=pow(back,7.)*lit*dusk*(1.-shelter)*gapLight;
+   tint+=enhanced*vec3(.35,.19,.056)*shaft*(.22+level);
    float d=abs((viewMatrix*vec4(world,1.)).z);
    // Fade distant foliage before removing entire groves on long crossings.
    treeFade=1.-smoothstep(18000.,22000.,range);
@@ -1555,9 +1616,9 @@ if(R){
     float facing=abs(dot(right,vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x)));
     treeFade=(1.-smoothstep(390.,930.,apparentRange))*smoothstep(.24,.65,facing);
    }
-   float valley=valleyAir(world,range,mistLevel);
+   float valley=valleyAir(world,range,mistLevel)+driftAir(world,range,weatherTime,mistLevel,rainfall,night);
    air=ridgeAir(vec3(0.),range,night,valley);
-   tint*=1.-.19*smoothstep(850.,8400.,range)*(1.-night);
+   tint*=1.-(.19+.094*enhanced)*smoothstep(850.,8400.,range)*(1.-night);
    mist=1.-exp(-d*d*density*density);
    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
@@ -2097,6 +2158,18 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
  uniform float harbourLight,lensPower,enhanced;
  uniform highp sampler3D windSea;
  uniform float bloom;uniform vec4 hullPose,rip,diverBounds,divePose[${seaLifeSlots}],divers[${seaLifeSlots}],dives[${seaLifeSlots}];uniform int diverCount;uniform vec2 ripDir;
+ // A field of short, wind-driven facets. Combine two wave trains so
+ // highlights form and vanish in place. Fade each scale at its pixel limit.
+ float glitterBand(vec2 uv,float footprint,float rate){
+  float resolved=1.-smoothstep(.54,2.1,footprint);
+  if(resolved<=0.)return 0.;
+  float phase=weatherTime*rate;
+  vec2 cell=uv+vec2(-.23,.41)*phase;
+  vec2 tilt=textureLod(grain,cell/256.,0.).rg-.5;
+  vec2 crossSea=textureLod(grain,(mat2(.8,-.6,.6,.8)*uv+vec2(.36,.19)*phase)/256.,0.).ba-.5;
+  float slope=tilt.x+.69*crossSea.x+.28*tilt.y;
+  return resolved*smoothstep(.205,.545,slope)*(.74+.51*crossSea.y);
+ }
  // Signed edge distances for the deck footprint swept away from the
  // sun. Measuring in world units keeps the softness stable through turns.
  float shadeDeck(vec2 q,vec2 slope,vec2 size,float height){
@@ -2283,6 +2356,27 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float facet=smoothstep(.06,.34,spectrum.x-.45*spectrum.y+.31*spectrum.w);
    glint+=dusk*fetch*facet*(.8*pow(spec,62.)+1.6*pow(spec,420.));
   }
+  // Constrain capillary flashes to the sun path. The footprint includes
+  // foreshortening, so telephoto views resolve more of the same facets.
+  float glitter=0.;
+  if(enhanced>.5&&dusk>.001){
+   vec2 axis=normalize(lightDir.xz);
+   vec2 across=vec2(-axis.y,axis.x);
+   vec2 uv=vec2(dot(p.xz,across),dot(p.xz,axis))*vec2(.66,.44);
+   float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+   float spread=.158+.26*v.y;
+   float offAxis=dot(v.xz,across)/spread;
+   float path=exp(-offAxis*offAxis)*smoothstep(.38,.91,-dot(v.xz,axis));
+   if(path>.002){
+    vec2 shift=vec2(swell.x+.36*chop.y,swell.y+.17*ripple.x);
+    float stars=glitterBand(uv*3.5+shift,footprint*3.5,1.51)
+               +glitterBand(uv+shift*.61,footprint,.98)
+               +.81*glitterBand(uv*.25+shift*.47,footprint*.25,.64)
+               +.58*glitterBand(uv*.061+shift*.18,footprint*.061,.38);
+    float alignment=.21*pow(spec,4.)+.62*pow(spec,18.)+.48*pow(spec,87.);
+    glitter=dusk*path*alignment*stars*(1.-.93*shade)*(1.-mistLevel)*(1.-rainfall);
+   }
+  }
   // Moonlight should break into dim patches instead of white bands.
   glint*=mix(1.,(.085+.16*facets+.08*sparkle)*(.63+.37*cos(skyPlan.w)),night);
   if(night>.001){
@@ -2342,7 +2436,11 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
     whiteMark+=.19*(1.-smoothstep(.42,1.,length(vec2((u+.23)*6.,side*6.))));
    }else if(pose.w==2.)whiteMark=.56*(1.-smoothstep(.4,1.,flipper));
    else if(pose.w==0.)whiteMark=.21*smoothstep(.045,.17,side);
-   float transmission=exp(-depth*.093);
+   float transmission=exp(-depth*mix(.093,.067,enhanced));
+   if(enhanced>.5){
+    caustic+=.27*(1.-smoothstep(.01,.105,abs(spectrum.x+.51*chop.y)))*transmission;
+    mask*=1.-.19*smoothstep(.21,.59,abs(spectrum.y)+depth*.006);
+   }
    vec3 scatter=vec3(.018,.137,.168)*sunlit;
    vec3 hide=vec3(.009,.036,.051)+sunlit*(vec3(.08,.14,.14)*caustic+vec3(.32,.63,.58)*whiteMark);
    float cover=dives[i].z*(1.-.74*fresnel);
@@ -2396,6 +2494,25 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float lee=smoothstep(.44,.65,texture2D(grain,bottom+.0013*lightDir.xz).r);
    float clarity=(1.-beach)*(1.-smoothstep(19.,42.,metres))*(1.-smoothstep(720.,1250.,d));
    tint=mix(tint,tint*(1.-.52*lee)+vec3(.12,.095,.062)*relief,clarity);
+  }
+  if(enhanced>.5&&metres<94.&&shoreFade>0.){
+   // Sand reflects more light through the water than the dark granite bed.
+   float clearWater=(1.-rainfall*.87)*(1.-night)*(1.-mistLevel*.56);
+   float optical=depthBelow*(1.18-.4*beach);
+   vec3 absorption=exp(-vec3(.36,.095,.13)*optical);
+   vec3 bottomLight=tint*absorption+vec3(.008,.22,.213)*(1.-absorption);
+   float sunPool=1.-cloudCover(p.xz,weatherTime);
+   if(d<1600.&&optical<12.){
+    // Refracted, intersecting light filaments on the stationary seabed.
+    vec2 floorUV=(p.xz+1.9*n+warp*1.2)*.0024;
+    vec2 lens=texture2D(grain,floorUV+weatherTime*.0031).rg
+      +texture2D(grain,floorUV.yx*1.47-weatherTime*.0042).gb-1.;
+    vec2 line=1.-smoothstep(vec2(.007),vec2(.072),abs(lens));
+    float net=max(line.x,line.y)+line.x*line.y*.4;
+    bottomLight+=vec3(.14,.22,.17)*net*sunPool*exp(-.19*optical)*(1.-smoothstep(710.,1600.,d));
+   }
+   tint=mix(tint,bottomLight+vec3(.006,.057,.065),clearWater*.88);
+   visibleBed=mix(visibleBed,exp(-optical*.135)*(1.-smoothstep(61.,94.,metres)),clearWater);
   }
   c=mix(c,tint,visibleBed*shoreFade*(.76-.46*fresnel)*(1.-.51*rainfall-.32*dusk-.88*night));
   if(metres<90.&&beach<.6&&d<1800.){
@@ -2454,6 +2571,14 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    float strands=(1.-smoothstep(.03,.31,abs(retreat)))*smoothstep(.29,.7,flow.r+.32*detail.y);
    float pocket=(1.-peel)*cling*(.54+.46*flow.r);
    float froth=.76*abs(washHeight)*surf+max(suds,cling*.51)+.28*strands*resolved+.28*pocket;
+   if(enhanced>.5){
+    // Follow the distance contour around each exposed rock, including its lee.
+    vec2 stepUV=vec2(4./shoalSpan,0.);
+    vec2 gradient=vec2(texture2D(shoals,local+.5+stepUV).r,texture2D(shoals,local+.5+stepUV.yx).r)-coast.rr;
+    float windward=clamp(.48-10.*dot(gradient,gustDir),.08,.95);
+    float collar=1.-smoothstep(.4,2.9+windward*4.,abs(metres-2.1-1.1*lipPhase-1.3*chop.y));
+    froth+=collar*(.14+.61*windward)*(.21+.79*lace)*resolved;
+   }
    c=mix(c,foamTint,min(.92,froth*rockySurf*shoreFade*(.61+.29*breeze)));
   }
   // Blend directly into the sea so the ring cannot flicker against it.
@@ -2464,6 +2589,12 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    c=mix(c,vec3(.83,1.,.94),ring*.38*min(1.,6./aa));
   }
   float shadowCloud=cloudCover(p.xz,t);
+  // Hot cores approach ivory, with amber edges. Let cloud shadows
+  // interrupt the path instead of laying a continuous stripe over it.
+  if(glitter>0.){
+   vec3 warmth=mix(vec3(1.,.57,.18),vec3(1.,.96,.76),smoothstep(.05,.49,glitter));
+   c+=max(vec3(0.),1.-c)*(1.-exp(-4.8*glitter*warmth))*(1.-.79*shadowCloud);
+  }
   c*=sqrt(patchLight(shadowCloud,night,rainfall,mistLevel,dusk));
   c+=vec3(.029,.012,.004)*dusk*(1.-shadowCloud)*pow(max(0.,dot(normalize(p-cameraPosition),lightDir)),6.);
   // Let drifting banks vary the optical depth continuously across the sea.
@@ -3318,6 +3449,14 @@ for(let s of [-1,1]){
   box(s*26,42.6,j*10,.5,3.2,.5,rail)
  }
  for(let h of [42.4,44.1])box(s*26,h,-10,.53,.43,124,rail)
+ // Paired hose reels with a wound line, retaining plates and a brass nozzle.
+ for(const at of [-19,7]){
+  box(s*17.36,43.1,at,.68,3.45,3.45,steel)
+  roundPart(s*18.04,43.1,at,1.48,.85,0x9f3823,'x')
+  for(let i=0;i<4;i++)roundPart(s*(18.48+i*.035),43.1,at,1.29-.282*i,.07,i%2?0xd8b982:0xb59264,'x')
+  roundPart(s*18.72,43.1,at,.32,.26,navy,'x')
+  roundPart(s*18.16,42.53,at+1.53,.185,1.65,0xc89654)
+ }
  for(let z of [-34,19]){
   box(s*21,42.6,z,7,3,21,pearl)
   roundPart(s*21,45,z,3,18,0xf56621,'z')
@@ -3365,8 +3504,7 @@ for(let s of [-1,1]){
  box(0,58.62,end+s*6,12,.78,6,steel)
  box(0,59.18,end+s*6,11.44,.47,5.43,rail)
  roundPart(0,60.84,end,1.65,5,navy)
- box(0,63.49,end,14.5,.92,1.72,rail)
- box(0,63.94,end,12,.13,1.17,steel)
+ roundPart(0,62.67,end,1.92,.58,steel)
  for(let u of [-19,19]){
   box(u,58.65,end,2.46,.74,22,steel)
   for(let j of [-7,0,7])box(u,59.34,end+j,1.93,.69,4,rail)
@@ -3433,7 +3571,7 @@ function loadDeck(indices){
   }
   if(!loadedLanes[lane]){
    const mesh=new T.Mesh(laneCache.get(index),shipPaint)
-   mesh.position.x=lane*8-12;boat.add(mesh);loadedLanes.push(mesh)
+   mesh.receiveShadow=true;mesh.position.x=lane*8-12;boat.add(mesh);loadedLanes.push(mesh)
   }
   loadedLanes[lane].geometry=laneCache.get(index)
  })
@@ -3699,10 +3837,10 @@ const passengerVertex=`
 // A shared clear coat on the batched hulls. Evaluate the sky in world
 // space so the reflected horizon stays level while the vessel rolls.
 function marineFinish(shader,glassMask,site){
- Object.assign(shader.uniforms,{finishStrength:enhanced,finishSun:weather.lightDir,finishWet:weather.rainfall,
+ Object.assign(shader.uniforms,{finishGrain:{value:grain},finishStrength:enhanced,finishSun:weather.lightDir,finishWet:weather.rainfall,
   finishWarm:weather.dusk,finishDark:weather.night,finishFog:weather.mistLevel,finishClock:weather.weatherTime})
  shader.fragmentShader=`uniform float finishStrength,finishWet,finishWarm,finishDark,finishFog,finishClock;
- uniform vec3 finishSun;
+ uniform vec3 finishSun;uniform sampler2D finishGrain;
  `+shader.fragmentShader.replace('#include <opaque_fragment>',`
  if(finishStrength>.5){
   vec3 eyeDir=normalize(vViewPosition);
@@ -3720,6 +3858,19 @@ function marineFinish(shader,glassMask,site){
   horizon=mix(horizon,vec3(.21,.28,.36),finishWet);
   vec3 skyLight=mix(vec3(.018,.06,.083),horizon,up);
   float clearDay=(1.-finishDark)*(1.-.72*finishFog);
+  vec2 paintUV=vec2(${site}.x+.71*${site}.z,height-.12*${site}.z);
+  vec2 enamel=texture2D(finishGrain,paintUV*.0032).rg;
+  // Faint, hull-locked variation and a travelling sky reflection on glass.
+  float grainScale=1.-smoothstep(.42,1.8,length(fwidth(paintUV)));
+  outgoingLight*=1.+(enamel.r-.5)*.128*grainScale*(1.-paneMask);
+  if(paneMask>.5){
+   vec2 bearing=reflectedSky.xz/(1.24+abs(reflectedSky.y));
+   vec2 sky=texture2D(finishGrain,bearing*.047+vec2(.00036*finishClock,0.)).rg;
+   float cloud=smoothstep(.39,.76,sky.r+.21*(sky.g-.5));
+   skyLight*=.71+.65*cloud;
+   skyLight+=vec3(.19,.22,.24)*up*cloud;
+   outgoingLight*=.74+.26*smoothstep(.03,.41,abs(reflectedSky.y));
+  }
   float gloss=mix(.021+.04*wet,.38,paneMask);
   outgoingLight*=1.-.11*wet;
   outgoingLight+=skyLight*(gloss+(.22+.32*paneMask)*grazing)*(.09+.91*clearDay);
@@ -3749,7 +3900,7 @@ function marineWindows(geometry,material){
 const shipPaint=new T.MeshLambertMaterial({vertexColors:true})
 shipPaint.onBeforeCompile=shader=>{
  Object.assign(shader.uniforms,weather,{watchTime:clothClock,grain:{value:grain},reaction,gesture,greeting,stroll,photoAim,arrivalGuests})
- shader.vertexShader=passengerVertex+'attribute float saloon; varying vec3 shipSite; varying float lamp;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed=animateDeck(position);shipSite=position;lamp=saloon;')
+ shader.vertexShader=passengerVertex+'attribute float saloon; varying vec3 shipSite; varying float lamp;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed=animateDeck(position);shipSite=transformed;lamp=saloon;')
  shader.fragmentShader='uniform sampler2D grain; uniform float watchTime; varying vec3 shipSite; uniform float dusk,rainfall,mistLevel,night; varying float lamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
  // A little nonslip grain on painted decks and shade under deck lips.
  float deckNoise=texture2D(grain,(shipSite.xz+shipSite.y*.42)/210.).r;
@@ -3759,7 +3910,44 @@ shipPaint.onBeforeCompile=shader=>{
   float seam=abs(fract(shipSite.x/4.)-.5);
   outgoingLight*=mix(.80+.15*smoothstep(.01,.09,seam),.935,smoothstep(.7,3.,fwidth(shipSite.x)));
  }
- if(lamp>5.5){
+ #ifdef PLAYER_FERRY
+ if(finishStrength>.5){
+  float x=abs(shipSite.x),y=shipSite.y,z=shipSite.z;
+  vec3 nWorld=inverseTransformDirection(normal,viewMatrix);
+  float faceUp=max(0.,nWorld.y);
+  float lights=max(night,max(.31*dusk,.42*rainfall));
+  // Broad ambient occlusion remains soft inside the direct sun shadows.
+  float bridgeDist=min(abs(z+65.),abs(z-40.));
+  float overhang=smoothstep(41.,48.6,y)*(1.-smoothstep(48.4,48.7,y))*
+   (1.-smoothstep(12.7,16.8,bridgeDist))*(1.-smoothstep(19.5,24.,x));
+  float occlusion=.41*overhang;
+  if(y>40.9&&y<48.7){
+   vec2 sill=max(vec2(x-19.5,bridgeDist-13.),0.);
+   float sideWall=min(length(sill),length(max(vec2(x-17.,abs(z+10.)-39.),0.)));
+   occlusion+=.39*faceUp*exp(-.68*sideWall)*(1.-smoothstep(41.1,42.4,y));
+   float stack=length(max(vec2(abs(x-12.)-5.,abs(z)-8.),0.));
+   occlusion+=.46*faceUp*exp(-.48*stack)*smoothstep(46.6,47.,y);
+   // Warm lamps over each side entrance wash the wall and walking surface.
+   vec3 offset=vec3(x-19.9,y-48.1,bridgeDist);
+   float cone=exp(-.043*dot(offset,offset))*(1.-smoothstep(47.9,48.64,y));
+   float pool=exp(-.092*dot(offset.xz-vec2(2.2,0.),offset.xz-vec2(2.2,0.)));
+   outgoingLight+=vec3(1.,.63,.29)*lights*(.63*cone+.35*pool*faceUp)*(.21+diffuseColor.rgb);
+  }
+  if(y>14.9&&y<26.1){
+   float shelter=1.-smoothstep(73.,97.,abs(z+12.));
+   occlusion+=shelter*(.29+.18*smoothstep(21.,26.,y));
+   float lampRun=.5+.5*cos(.392699*z);
+   outgoingLight+=vec3(.83,.91,1.)*lights*shelter*(.068+.21*lampRun)*diffuseColor.rgb;
+  }
+  // Cool open-sky fill beneath ledges, warm bounce from sunset water.
+  outgoingLight*=1.-vec3(.99,.91,.79)*min(.74,occlusion);
+  float under=max(0.,-nWorld.y);
+  outgoingLight+=mix(vec3(.021,.047,.051),vec3(.064,.033,.015),dusk)*under*(1.-night)*diffuseColor.rgb;
+ }
+ #endif
+ if(lamp>8.5){
+  outgoingLight+=vec3(1.,.71,.39)*max(night,max(.31*dusk,.42*rainfall))*1.75;
+ }else if(lamp>5.5){
   // Pools of fluorescent light on the vehicle roofs and walking surface.
   float pool=.5+.5*cos(.392699*shipSite.z);
   outgoingLight+=diffuseColor.rgb*vec3(.92,.95,.87)*(.07+.52*night+.18*dusk)*(.27+.73*pool);
@@ -3780,6 +3968,13 @@ shipPaint.onBeforeCompile=shader=>{
  }else if(lamp>.5){
   float cabin=fract((abs(shipSite.x)>23.?shipSite.z*.1:shipSite.x/5.35)+.5);
   float warm=.48+.36*smoothstep(32.,36.,shipSite.y);
+  if(finishStrength>.5){
+   float bay=floor((abs(shipSite.x)>23.?shipSite.z*.1:shipSite.x/5.35)+.5);
+   float interior=.5+.5*sin(bay*17.3+floor(shipSite.y/8.));
+   float pool=1.-smoothstep(.04,.49,abs(cabin-.39-.25*interior));
+   warm*=.61+.28*interior+.37*pool;
+   outgoingLight+=vec3(.16,.073,.022)*pool*night;
+  }
   warm*=.62+.38*smoothstep(.03,.18,min(cabin,1.-cabin));
   outgoingLight+=lamp*vec3(1.,.56,.21)*warm*max(.72*dusk+.94*night,.37*rainfall+.25*mistLevel);
  }
@@ -3789,9 +3984,58 @@ shipPaint.onBeforeCompile=shader=>{
  }
  #include <opaque_fragment>
  `)
- marineFinish(shader,'float((lamp>.5&&lamp<2.5)||lamp>6.5)','shipSite')
+ marineFinish(shader,'float((lamp>.5&&lamp<2.5)||(lamp>6.5&&lamp<8.5))','shipSite')
 }
-boat.add(new T.Mesh(vessel,shipPaint))
+// Both radar bars share one draw. Their sweep follows the flag clock
+// so they keep turning when the camera is open.
+const radarBars=new T.InstancedMesh(new T.BoxGeometry(14.5,.94,1.76),new T.MeshLambertMaterial({color:pearl}),2)
+const radarPose=new T.Matrix4()
+function sweepRadar(){
+ radarBars.setMatrixAt(0,radarPose.makeRotationY(clothClock.value*2.15).setPosition(0,63.49,-65))
+ radarBars.setMatrixAt(1,radarPose.makeRotationY(clothClock.value*1.89+.78).setPosition(0,63.49,40))
+ radarBars.instanceMatrix.needsUpdate=true
+}
+sweepRadar()
+boat.add(radarBars)
+// Only this deck plan has the following door, funnel and floodlight positions.
+const flagshipPaint=shipPaint.clone()
+flagshipPaint.defines={...shipPaint.defines,PLAYER_FERRY:1}
+flagshipPaint.onBeforeCompile=shipPaint.onBeforeCompile
+const flagship=new T.Mesh(vessel,flagshipPaint)
+// Keep the moving crew and umbrellas registered with their deck shadows.
+flagship.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+flagship.customDepthMaterial.onBeforeCompile=shader=>{
+ Object.assign(shader.uniforms,weather,{watchTime:clothClock,reaction,gesture,greeting,stroll,photoAim,arrivalGuests})
+ shader.vertexShader=passengerVertex+shader.vertexShader.replace('#include <begin_vertex>','vec3 transformed=animateDeck(position);')
+}
+boat.add(flagship)
+// Only the ferry batch casts into this small, moving shadow map. Surrounding
+// forest shadows are projected from the canopy so no island needs a depth pass.
+if(R){
+ R.shadowMap.type=T.PCFShadowMap
+ R.shadowMap.autoUpdate=false
+ sun.shadow.mapSize.set(1024,1024)
+ Object.assign(sun.shadow.camera,{left:-133,right:133,top:133,bottom:-133,near:6,far:325})
+ sun.shadow.camera.updateProjectionMatrix()
+ sun.shadow.normalBias=.24
+ sun.shadow.bias=-.00036
+ sun.shadow.radius=1.45
+}
+function deckShadows(){
+ const on=!!enhanced.value
+ R.shadowMap.enabled=sun.castShadow=on
+ flagship.castShadow=flagship.receiveShadow=on
+ if(!on){
+  sun.target.position.set(0,0,0)
+  sun.position.copy(weather.lightDir.value)
+ }else{
+  sun.target.position.copy(boat.position)
+  sun.target.position.y+=37
+  sun.position.copy(sun.target.position).addScaledVector(weather.lightDir.value,163)
+  R.shadowMap.needsUpdate=true
+ }
+ sun.target.updateMatrixWorld()
+}
 paintPassage(boat,"player",29.1)
 fitGlazing(boat,paneVertices)
 function fitGlazing(boat,paneVertices){
@@ -3805,7 +4049,7 @@ function fitGlazing(boat,paneVertices){
  panes.setAttribute('frameUV',new T.BufferAttribute(frames,3))
  const glazing=new T.ShaderMaterial({
   transparent:true,depthWrite:false,side:T.FrontSide,
-  uniforms:{night:weather.night,dusk:weather.dusk,rainfall:weather.rainfall,watchTime:clothClock},
+  uniforms:{night:weather.night,dusk:weather.dusk,rainfall:weather.rainfall,watchTime:clothClock,enhanced,cloudMap:{value:grain}},
   vertexShader:`
    attribute vec3 frameUV;
    varying vec3 sight,plane,panes;
@@ -3815,7 +4059,7 @@ function fitGlazing(boat,paneVertices){
     gl_Position=projectionMatrix*p;
    }`,
   fragmentShader:`
-   uniform float night,dusk,rainfall,watchTime;
+   uniform float night,dusk,rainfall,watchTime,enhanced;uniform sampler2D cloudMap;
    varying vec3 sight,plane,panes;
    float lineCover(float d,float width,float pixel){
     return clamp((width+.5*pixel-abs(d))/pixel,0.,min(1.,2.*width/pixel));
@@ -3831,6 +4075,13 @@ function fitGlazing(boat,paneVertices){
     float farGlass=smoothstep(85.,320.,length(sight));
     tint+=vec3(.047,.061,.072)*(1.-smoothstep(.0,.22,abs(ray.y)));
     float opacity=.29+.12*sky+.31*grazing-.1*night;
+    if(enhanced>.5){
+     vec2 glassUV=ray.xz/(1.21+abs(ray.y));
+     float clouds=texture2D(cloudMap,.056*glassUV+vec2(watchTime*.0003,0.)).r;
+     tint*=.78+.43*clouds;
+     tint+=vec3(.21,.24,.27)*sky*smoothstep(.52,.79,clouds);
+     opacity-=.055*(1.-grazing);
+    }
     tint*=1.-night*.87;
     vec2 pixel=max(fwidth(panes.xy),vec2(.0001));
     if(panes.z>.5){
@@ -3853,7 +4104,11 @@ function fitGlazing(boat,paneVertices){
      }
      tint=mix(tint,vec3(.005,.016,.026),frame);
      opacity=mix(opacity,1.,frame);
-    }else opacity=mix(opacity,.79-night*.17,farGlass);
+    }else{
+     opacity=mix(opacity,.79-night*.17,farGlass);
+     // Read the warmth of the cabin even from a chase camera.
+     tint+=vec3(.19,.093,.029)*enhanced*night*(.36+.64*farGlass);
+    }
     gl_FragColor=vec4(tint,opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -3948,11 +4203,14 @@ if(R){
  sign.width=1024;sign.height=128
  let ctx=sign.getContext('2d')
  ctx.fillStyle='#153b59';ctx.textAlign='center';ctx.font='bold 91px Arial'
- ctx.fillText('ISLAND PASSAGE',512,97)
+ // Leave the central wheelhouse doors clear at every viewing angle.
+ ctx.font='bold 72px Arial'
+ ctx.fillText('ISLAND',222,91,344)
+ ctx.fillText('PASSAGE',802,91,366)
  let ink=new T.CanvasTexture(sign)
  ink.colorSpace=T.SRGBColorSpace;ink.anisotropy=min(4,R.capabilities.getMaxAnisotropy())
- let plate=new T.Mesh(new T.PlaneGeometry(27,3.45),new T.MeshBasicMaterial({map:ink,transparent:true,depthWrite:false}))
- plate.position.set(0,45.8,53.12);boat.add(plate)
+ let plate=new T.Mesh(new T.PlaneGeometry(35,4.375),new T.MeshBasicMaterial({map:ink,transparent:true,depthWrite:false}))
+ plate.position.set(0,46.05,53.17);boat.add(plate)
 }
 const retriever=R?deckRetriever(boat):null
 // A moving ribbon follows the hull and recent track. Its cross-section
@@ -3985,6 +4243,7 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
   float lift=profile.w*curl*crest*(3.1+.72*sin(run*.17-clock*4.+sign(profile.x)));
   // Follow the displaced sea behind the stern, including the spreading
   // pressure wave. Otherwise its crest cuts a dark arc through the foam.
+  lift+=enhanced*profile.w*crest*curl*(.78+.49*sin(run*.32-clock*4.7+sign(profile.x)*1.4));
   float swell=hullSurface(world).z;
   float wash=distance(world,seaCentre)<1230.?passingWash(world):0.;
   gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(0.,swell+1.44*wash+lift,0.),1.);
@@ -3993,7 +4252,7 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
   float clearance=min(.035,3.5/max(1.,cameraPosition.y));
   gl_Position.z-=abs(projectionMatrix[3][2])*clearance*smoothstep(-12.,24.,profile.y);
  }`,
- fragmentShader:`uniform sampler2D grain;uniform float clock,dusk,rainfall,mistLevel,night,bloom;
+ fragmentShader:`uniform sampler2D grain;uniform float clock,dusk,rainfall,mistLevel,night,bloom,enhanced;
  uniform int crossCount;
  uniform vec4 crossPose[3],crossScale[3];
  varying vec4 flow;varying vec2 world;
@@ -4040,6 +4299,14 @@ const foam=new T.Mesh(wakeGeometry,new T.ShaderMaterial({
   waterTint*=1.-.67*night;
   foamTint*=1.-.52*night-.24*rainfall-.11*mistLevel;
   vec3 color=mix(waterTint,foamTint,clamp(.28+lace*.58+crest*.13+wash*.13,0.,1.));
+  if(enhanced>.5){
+   float swirl=sin(dist*.128-clock*3.6+eddy.x*6.+sign(flow.x));
+   float jet=abs(lateral-12.-dist*.055-swirl*(1.7+.034*dist));
+   float boil=exp(-jet/(6.+dist*.063))*smoothstep(-6.,24.,aft)*(1.-smoothstep(60.,245.,dist));
+   strength+=boil*(.14+.54*bubbles+.28*lace);
+   color=mix(color,foamTint,boil*(.27+.51*lace));
+   color*=1.+bow*(.12*lip-.18*spill*(1.-lip));
+  }
   color=mix(color,foamTint,bow*lip*.64);
   float glimmers=smoothstep(.61,.82,.58*fine.b+.42*mid.g);
   float colony=smoothstep(-.8,.54,sin(world.x*.007+world.y*.003)+.64*cos(world.y*.009-clock*.13));
@@ -8241,20 +8508,32 @@ function navigationLights(){
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
     float d=length(p.xyz);
-    glow=tint*night*exp(-d*d*density*density);
+    bool windowLight=tint.b<0.;
+    glow=abs(tint)*night*exp(-d*d*density*density);
     gl_Position=projectionMatrix*p;
     sidelight=step(.65,abs(tint.r-tint.g));
     float pixels=lampHeight*projectionMatrix[1][1]*.5/max(1.,-p.z);
     float halo=clamp(12300./max(d,1.),12.,46.);
+    if(windowLight){
+     gl_PointSize=clamp(15.*pixels,1.,96.);
+     glow*=reflectedLamp?0.:smoothstep(.3,1.8,pixels);
+     sidelight=-1.;
+     return;
+    }
     if(reflectedLamp)glow*=mix(.72,.16,sidelight);
     gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),max(halo,min(160.,pixels*8.)),sidelight);
    }`,
-  fragmentShader:`varying vec3 glow;varying float sidelight;
+  fragmentShader:`varying vec3 glow;varying float sidelight;uniform float enhanced;
    void main(){
     float r=length(gl_PointCoord-.5);
+    if(sidelight<0.){
+     gl_FragColor=vec4(glow,.098*exp(-19.*r*r));
+     return;
+    }
     float beam=1.-smoothstep(.025,.115,r)+.38*exp(-8.*r);
     float side=1.32*(1.-smoothstep(.045,.138,r))+.67*exp(-14.*r);
-    gl_FragColor=vec4(glow,mix(beam,side,sidelight)*(1.-smoothstep(.39,.5,r)));
+    float halo=enhanced*.104*exp(-15.*r*r);
+    gl_FragColor=vec4(glow,(halo+mix(beam,side,sidelight))*(1.-smoothstep(.39,.5,r)));
    }`
  }))
  // Resolve the lamp core at the focal length of each pass, including prints.
@@ -8275,7 +8554,7 @@ function navigationLights(){
  }
  // Read the observer bearing in deck coordinates, ignoring the small
  // vertical component from waves. The bow points along local -Z.
- const eye=new V()
+ const eye=new V(),cabinLight=[1,.52,-.18]
  function running(body,w,h,z,stern,sternHeight,mast=0,mastZ=z){
   body.updateWorldMatrix(true,false)
   eye.copy(C.position).sub(body.position)
@@ -8296,6 +8575,9 @@ function navigationLights(){
   if(boat.visible){
    if(secured){boat.updateWorldMatrix(true,false);lamp(boat,0,80,-56,warm)}
    else running(boat,24.68,55.23,-79.96,112,34,80,-56)
+   if(enhanced.value&&C.position.distanceToSquared(boat.position)<1350**2){
+    for(const side of [-1,1])for(let j=-7;j<=5;j++)lamp(boat,side*25.2,34.5,j*10,cabinLight)
+   }
   }
   if(plane.body.visible&&plane.body.children[0].material.opacity>.35){
    plane.body.updateWorldMatrix(true,false)
@@ -13397,6 +13679,11 @@ function guardHairs(body,big,otter=false,first=0,end=body.count){
    let tip=root.clone().addScaledVector(normal,length*(fluffy?.88:otter?.58:.38))
    tip.y-=length*(fluffy?.41:1);tip.x+=length*(sin(root.x*1.6+root.y*.6)*.12+noise()*.21-.105)
    let shade=otter?.85+.28*noise():(.56+.48*noise())*(1+.24*normal.y)
+   // Comb neighbouring guard hairs in small clumps. Keep the original
+   // seeded stream so existing portraits retain their markings.
+   const wave=sin(root.x*3.2+root.y*.87+sin(root.z*2.1))
+   tip.z+=length*(.16*wave-.14)
+   shade*=1+.094*wave+.078*sin(root.z*4.9+root.y*2.2)
    for(let side of [-1,1,0]){
     let p=side?root.clone().addScaledVector(across,side):tip
     let f=shade*(otter?(side?.93:1.23):side===0?1.54:.84)
@@ -15155,6 +15442,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  // The viewfinder freezes navigation, but cloth still gets real frame time.
  // Saving a photo passes zero for both deltas to preserve the preview pose.
  clothClock.value+=ambientDt
+ if(boat.visible)sweepRadar()
  flyEnsign(boat,speed,ambientDt)
  for(const ferry of mooredFerries)flyEnsign(ferry,0,ambientDt)
  for(const ship of traffic)if((ship.kind==='Ferry'||ship===patrolShip)&&ship.body.visible)flyEnsign(ship.body,ship.pace/metresPerKnotSecond,ambientDt)
@@ -15168,6 +15456,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   ferry.rotation.y=0
  }
  placeFloaters()
+ deckShadows()
  lightBow();lightShips()
  exhaust.update(dt,shooting||photoOrbit?.ready)
  drive.visible=false
