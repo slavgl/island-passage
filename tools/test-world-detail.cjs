@@ -792,3 +792,35 @@ test('each ferry mural uses only its exposed box face on both sides',()=>{
   }
  }
 })
+
+test('sun glitter shadow projects every shore wall, stays fixed on pan and restores render targets',()=>{
+ const build=vm.runInNewContext(source.slice(source.indexOf('function islandSunMask('),source.indexOf('const coastSun='))+';islandSunMask',env)
+ const terrain=new T.BoxGeometry(20,80,20)
+ terrain.setDrawRange(0,6)
+ const mask=build(terrain),eye=new T.Vector3(24,80,4),light=new T.Vector3(-.4,.1,-1).normalize()
+ const viewfinder={},renderer={
+  active:viewfinder,passes:0,
+  getRenderTarget(){return this.active},
+  setRenderTarget(target){this.active=target},
+  render(scene){
+   this.passes++
+   assert.equal(this.active.texture,mask.uniforms.islandShade.value)
+   const mesh=scene.children[0]
+   assert.equal(mesh.geometry.attributes.position,terrain.attributes.position)
+   assert.equal(mesh.geometry.drawRange.count,Infinity)
+   assert.equal(mesh.material.side,T.DoubleSide)
+  }
+ }
+ const update=()=>mask.update(renderer,eye,light)
+ update()
+ assert.equal(renderer.active,viewfinder)
+ assert.ok(mask.uniforms.shadowSlope.value.distanceTo(new T.Vector2(-4,-10))<1e-6)
+ eye.set(490,40,500);update()
+ assert.equal(renderer.passes,1)
+ eye.x=2300;update()
+ assert.equal(mask.uniforms.shadowOrigin.value.x,2048)
+ light.y*=2;update()
+ mask.invalidate();update()
+ assert.equal(renderer.passes,4)
+ assert.equal(renderer.active,viewfinder)
+})

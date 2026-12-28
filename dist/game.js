@@ -2514,6 +2514,47 @@ function crossingWave(px,pz){
  return linerPower.value*envelope*cos(off*linerFrequency)
 }
 const seaUniforms={stormSea:weather.rainfall,enhanced,...washUniforms,linerWake:{value:linerWake},linerPower,bloom,harbourLight:{value:0},seaCentre:{value:new T.Vector2()},leeMap:{value:leeMap},seaTime:{value:0},seaGain:{value:0}}
+// A point at height y casts its shadow y * light.xz/light.y away
+// from the sun. Rasterize the union of island tops AND vertical walls
+// onto sea level, including terrain behind the camera. Eight metres per
+// texel, snapped to the world so camera motion cannot move the shadow.
+function islandSunMask(terrain){
+ const target=new T.WebGLRenderTarget(2048,2048,{format:T.RedFormat,depthBuffer:false})
+ const centre=new T.Vector2(),slope=new T.Vector2(),uniforms={
+  islandShade:{value:target.texture},shadowOrigin:{value:centre},shadowSlope:{value:slope}
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',terrain.attributes.position)
+ const scene=new T.Scene(),camera=new T.Camera()
+ scene.background=new T.Color(0)
+ const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
+  uniforms:{shadowOrigin:uniforms.shadowOrigin,shadowSlope:uniforms.shadowSlope},
+  side:T.DoubleSide,depthTest:false,depthWrite:false,
+  vertexShader:`uniform vec2 shadowOrigin,shadowSlope;
+   void main(){
+    vec2 projected=position.xz-position.y*shadowSlope;
+    gl_Position=vec4((projected-shadowOrigin)/8192.,0.,1.);
+   }`,
+  fragmentShader:'void main(){gl_FragColor=vec4(1.);}'
+ }))
+ mesh.frustumCulled=false
+ scene.add(mesh)
+ let valid=false
+ function update(renderer,eye,light){
+  const u=Math.round(eye.x/2048)*2048,v=Math.round(eye.z/2048)*2048
+  const x=light.x/max(.04,light.y),z=light.z/max(.04,light.y)
+  if(valid&&centre.x===u&&centre.y===v&&abs(x-slope.x)<.003&&abs(z-slope.y)<.003)return
+  centre.set(u,v);slope.set(x,z)
+  const previous=renderer.getRenderTarget()
+  try{
+   renderer.setRenderTarget(target)
+   renderer.render(scene,camera)
+   valid=true
+  }finally{renderer.setRenderTarget(previous)}
+ }
+ return {uniforms,update,invalidate(){valid=false}}
+}
+const coastSun=islandSunMask(geo)
 const swellShader=`
  uniform vec2 seaCentre;
  uniform sampler2D leeMap;
@@ -2613,7 +2654,7 @@ const pressureShader=`uniform vec4 bows[${bowSlots}],beams[${bowSlots}];uniform 
  }
 `
 const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
- uniforms:{...weather,...seaUniforms,windSea,
+ uniforms:{...weather,...seaUniforms,...coastSun.uniforms,windSea,
   bows,beams,bowCount,lensPower:{value:0},photoTarget:{value:false},divers:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
   divePose:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},
   diverBounds:{value:new T.Vector4()},dives:{value:Array.from({length:seaLifeSlots},()=>new T.Vector4())},diverCount:{value:0},
@@ -2642,6 +2683,19 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
  fragmentShader:cloudField+swashGLSL+bankGLSL+`varying float washHeight;varying vec3 p; varying vec4 clipPos,sea;
  uniform vec4 skyPlan;uniform bool photoTarget;uniform sampler2D grain,reflected,shoals,kelp;uniform vec2 shoalOrigin;uniform float shoalSpan;uniform vec3 checkpoint; uniform float t,density,dusk,rainfall,breeze,mistLevel,night,weatherTime;uniform vec3 lightDir,haze;uniform vec2 gustDir;
  uniform float harbourLight,lensPower,enhanced;
+ uniform sampler2D islandShade;
+ uniform vec2 shadowOrigin,shadowSlope;
+ float directSun(vec3 point){
+  // Sample in sea coordinates, independent of view angle or photo crop.
+  vec2 uv=(point.xz-point.y*shadowSlope-shadowOrigin)/16384.+.5;
+  vec2 edge=abs(uv-.5);
+  float fade=1.-smoothstep(.39,.5,max(edge.x,edge.y));
+  vec2 d=vec2(.8/2048.,0.);
+  float shade=texture2D(islandShade,uv).r*.4;
+  shade+=.15*(texture2D(islandShade,uv+d).r+texture2D(islandShade,uv-d).r+
+              texture2D(islandShade,uv+d.yx).r+texture2D(islandShade,uv-d.yx).r);
+  return 1.-smoothstep(.03,.94,shade)*fade*smoothstep(0.,.35,dusk);
+ }
  uniform highp sampler3D windSea;
  uniform float bloom;uniform vec4 hullPose,rip,diverBounds,divePose[${seaLifeSlots}],divers[${seaLifeSlots}],dives[${seaLifeSlots}];uniform int diverCount;uniform vec2 ripDir;
  // A field of short, wind-driven facets. Combine two wave trains so
@@ -2881,6 +2935,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    shade*=direct*(1.-smoothstep(665.,795.,length(rel)));
    c*=1.-.19*contact-.155*shade;
   }
+  float sunlight=dusk>.001?directSun(p):1.;
   float spec=max(dot(ray,lightDir),0.);
   vec3 sunTint=mix(vec3(1.,.94,.77),vec3(1.,.51,.18),dusk);
   sunTint=mix(sunTint,vec3(.48,.68,.99),night);
@@ -2915,7 +2970,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
                +.81*glitterBand(uv*.25+shift*.47,footprint*.25,.64)
                +.58*glitterBand(uv*.061+shift*.18,footprint*.061,.38);
     float alignment=.21*pow(spec,4.)+.62*pow(spec,18.)+.48*pow(spec,87.);
-    glitter=dusk*path*alignment*stars*(1.-.93*shade)*(1.-mistLevel)*(1.-rainfall);
+    glitter=sunlight*dusk*path*alignment*stars*(1.-.93*shade)*(1.-mistLevel)*(1.-rainfall);
    }
   }
   // Moonlight should break into dim patches instead of white bands.
@@ -2932,7 +2987,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
   glint*=1.-rainfall;
   glint*=(1.-mistLevel)*(1.-.84*shade);
   // Roll off highlights before they clip to yellow stripes.
-  vec3 gleam=sunTint*glint;
+  vec3 gleam=sunTint*glint*sunlight;
   c+=mix(gleam,(1.-c)*(1.-exp(-gleam*1.23)),dusk);
   vec3 foamTint=mix(vec3(.75,.89,.86),vec3(.23,.42,.49),night);
   foamTint=mix(foamTint,vec3(.91,.64,.47),dusk);
@@ -3154,7 +3209,7 @@ const water=new T.Mesh(oceanGrid(),new T.ShaderMaterial({
    c+=max(vec3(0.),1.-c)*(1.-exp(-4.8*glitter*warmth))*(1.-.79*shadowCloud);
   }
   c*=sqrt(patchLight(shadowCloud,night,rainfall,mistLevel,dusk));
-  c+=vec3(.029,.012,.004)*dusk*(1.-shadowCloud)*pow(max(0.,dot(normalize(p-cameraPosition),lightDir)),6.);
+  c+=vec3(.029,.012,.004)*sunlight*dusk*(1.-shadowCloud)*pow(max(0.,dot(normalize(p-cameraPosition),lightDir)),6.);
   // Let drifting banks vary the optical depth continuously across the sea.
   float optical=d*density*(1.+mistLevel*(.12+.26*warp.x+.14*warp.y));
   if(mistLevel>.01){
@@ -5556,7 +5611,17 @@ const lessons=new Set()
 try{
  for(const name of JSON.parse(localStorage.getItem(lessonKey)||'[]'))lessons.add(name)
 }catch{}
-if(lessons.has('returning'))controlTips=false
+function resetGuidedSteps(){
+ for(const step of ['returning','power','steer','orbit','zoom','buoys','photo','shutter','landscape','selfie','slow','stop'])lessons.delete(step)
+}
+// Older builds marked anyone with a voyage as returning, even without
+// a lesson. Actual completion and explicit opt-outs also stored tips=off.
+// Discard incidental actions from those unguided trips, keeping welcome,
+// discovery history and genuine in-progress tutorials independent.
+if(controlTips&&(!lessons.has('guidedControls')||lessons.has('returning'))){
+ resetGuidedSteps()
+ lessons.delete('guidedControls') // Persist the fresh start on the next sailing.
+}
 function completeLesson(name){
  if(lessons.has(name))return
  lessons.add(name)
@@ -5565,7 +5630,7 @@ function completeLesson(name){
 tipsButton.onclick=()=>{
  if(!opening)return
  controlTips=true
- for(const step of ['returning','power','steer','orbit','zoom','buoys','photo','shutter','landscape','selfie','slow','stop'])lessons.delete(step)
+ resetGuidedSteps()
  lessons.add('guidedControls')
  try{
   localStorage.setItem(lessonKey,JSON.stringify([...lessons]))
@@ -13557,11 +13622,6 @@ let hubStart=0
 const compactLandscape=matchMedia('(orientation:landscape) and (min-width:540px) and (max-height:540px)')
 const touchTips=matchMedia('(pointer:coarse)')
 function startTutorial(){
- // Migrate existing sailors once. A departure alone never completes a new tutorial.
- if(!lessons.has('guidedControls')&&departuresMade>0){
-  completeLesson('returning')
-  controlTips=false
- }
  completeLesson('guidedControls')
  return teaching()
 }
@@ -14223,6 +14283,7 @@ if(R){
  $('sea').addEventListener('webglcontextrestored',()=>{
   resize()
   graphicsLost=false
+  coastSun.invalidate()
   setTimeout(prepareViewfinder,0)
   last=performance.now()
   if(!opening)tell('3D view restored',1.5)
@@ -17023,6 +17084,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
  trimScenery()
  updateShoals()
  // Carry the fine grid along the photo pan for distant wildlife portraits.
+ if(weather.dusk.value>.001)coastSun.update(R,C.position,weather.lightDir.value)
  const centre=seaUniforms.seaCentre.value.set(C.position.x,C.position.z)
  if(photoOrbit){
   const {frame,seaBlend}=photoOrbit

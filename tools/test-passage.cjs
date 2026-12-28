@@ -610,6 +610,41 @@ test('sun exposure eases independently of frame rate and holds during capture',(
  assert.equal(ctx.adaptSun(1,0,.01),0)
 })
 
+test('older sailors receive the missing guide and tutorial without replaying completed lessons',()=>{
+ const init=source.slice(source.indexOf('const tipsKey='),source.indexOf('let coaching=null'))
+ const tutorial=source.slice(source.indexOf('function startTutorial('),source.indexOf('function lessonInput('))
+ const harbour=source.slice(source.indexOf('function revealHarbour('),source.indexOf('// Three uses different program keys'))
+ function launch(storage){
+  let welcomes=0
+  const ctx={opening:true,shelfChecked:true,harbourLoading:true,R:false,
+   $:id=>({remove(){},showModal(){assert.equal(id,'welcomeGuide');welcomes++}}),
+   localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}}
+  vm.runInNewContext(init+tutorial+harbour+';departuresMade=9;revealHarbour();this.started=startTutorial();this.history=lessons',ctx)
+  return {...ctx,welcomes}
+ }
+ const key='island-passage.lessons'
+ for(const previous of [[],['photo','stop'],['guidedControls','returning','steer','photo','stop']]){
+  const storage=new Map([[key,JSON.stringify(previous)]])
+  const first=launch(storage)
+  assert.equal(first.welcomes,1)
+  assert.equal(first.started,true)
+  assert.deepEqual([...first.history],['welcome','guidedControls'])
+  first.completeLesson('power')
+  const next=launch(storage)
+  assert.equal(next.welcomes,0)
+  assert.equal(next.started,true)
+  assert.ok(next.history.has('power'))
+ }
+ const seen=new Map([[key,JSON.stringify(['welcome','discovery','returning','guidedControls','power'])]])
+ const migrated=launch(seen)
+ assert.equal(migrated.welcomes,0)
+ assert.equal(migrated.started,true)
+ assert.ok(migrated.history.has('discovery')&&!migrated.history.has('power'))
+ const optedOut=launch(new Map([['island-passage.controlTips','off']]))
+ assert.equal(optedOut.welcomes,1)
+ assert.equal(optedOut.started,false)
+})
+
 test('Tutorial steps survive Start Over, new voyages and browser reloads',()=>{
  const storage=new Map()
  storage.setItem=storage.set
