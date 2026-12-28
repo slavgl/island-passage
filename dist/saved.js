@@ -25,7 +25,7 @@ const voyageShelf=(()=>{
   Wildlife:['Pod of orcas','Feeding frenzy','Whale','Whale & calf','Bubble-net feeding','Dolphins','Harbour porpoises','Sea otter','Harbour seals','Curious harbour seal','Sea lions','Black bears','Fishing bear','Bigfoot'],
   Birds:['Bald eagle','Perched gulls','Great blue heron','Belted kingfisher','Canada geese'],
   Vessels:['Ferry','Sailboat','Sailing regatta','Vessel in distress','Catamaran','Vintage schooner','Motorboat','Fishing boat','Tug and log boom','Superyacht','Container ship','Cruise ship','Frigate','Kayakers','Paddleboarders'],
-  Shore:['Lighthouse','Beach campers','Waterfront estate','Heart of Fulford','Shipwreck','Floating log','Cedar totem pole','Inukshuk','Driftwood orca','Driftwood bear and cub','Driftwood humpback','Driftwood bald eagle'],
+  Shore:['Lighthouse','Beach campers','Waterfront estate','Sheep farm','Horse paddock','Cattle farm','Vineyard','Heart of Fulford','Shipwreck','Floating log','Cedar totem pole','Inukshuk','Driftwood orca','Driftwood bear and cub','Driftwood humpback','Driftwood bald eagle'],
   Landmarks:[...waterfronts,...headlands].map(site=>site[2]),
   Sky:['Seaplane','Coast Guard']
  }
@@ -33,7 +33,7 @@ const voyageShelf=(()=>{
  const photoSlots=new Set(Object.values(photoGroups).flat().filter(name=>!related(name).length))
  function photoSlot(item){
   const name=item.collectible||item.name?.split(' · ')[0]
-  const slot=name==='Kayak'?'Kayakers':name
+  const slot=name==='Kayak'?'Kayakers':landmarkNames.get(name)||name
   return photoSlots.has(slot)?slot:null
  }
  const list=$('savedList'),rows=$('savedRows'),info=$('savedInfo'),button=$('savedButton')
@@ -109,7 +109,7 @@ const voyageShelf=(()=>{
      const cursor=q.result
      if(!cursor)return
      const slot=photoSlot(cursor.value)
-     if(slot&&!seen.has(slot)){slots.put(cursor.key,slot);seen.add(slot)}
+     if(slot&&!seen.has(slot)){slots.put(cursor.key,landmarkKeys.get(slot)||slot);seen.add(slot)}
      cursor.continue()
     }
    }
@@ -278,10 +278,10 @@ const voyageShelf=(()=>{
    for(const name of [photoSlot(item),...item.moments||[]]){
     if(!name||pending.has(name))continue
     pending.add(name)
-    const q=slots.get(name)
+    const q=slots.get(landmarkKeys.get(name)||name)
     q.onsuccess=()=>{
      if(q.result)return
-     slots.put(key,name)
+     slots.put(key,landmarkKeys.get(name)||name)
      earned.push([name,item])
     }
    }
@@ -358,7 +358,7 @@ const voyageShelf=(()=>{
   trips.onsuccess=()=>{departuresMade=Math.max(departuresMade,trips.result)}
   const request=store.transaction('collection').objectStore('collection').getAllKeys()
   request.onsuccess=()=>{
-   for(const name of request.result)discovered.add(name)
+   for(const name of request.result)discovered.add(landmarkNames.get(name)||name)
    indexReady=true
   }
  }).catch(()=>{})
@@ -444,7 +444,7 @@ const voyageShelf=(()=>{
   q.onsuccess=()=>{
    if(token!==page)return
    const cursor=q.result
-   if(cursor){keys.set(cursor.key,cursor.value);cursor.continue();return}
+   if(cursor){keys.set(landmarkNames.get(cursor.key)||cursor.key,cursor.value);cursor.continue();return}
    const all=Object.values(groups).flat()
    const unlocked=all.filter(name=>keys.has(name))
    for(const name of unlocked)discovered.add(name)

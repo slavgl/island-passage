@@ -223,10 +223,13 @@ function fitSouthApron(p,i){
  p[0]+=trim*c;p[i]-=trim*s
 }
 for(const ring of coast)for(const point of ring)fitSouthApron(point,1)
+const terrainTopology=[]
 for(let [original,fs] of land){
  for(const point of original)fitSouthApron(point,2)
  let vs=shapeIsland(original,fs)
- for(let [i,j,k] of fs){
+ const faces=gradeLandmarks(vs,fs)
+ terrainTopology.push([vs,faces])
+ for(let [i,j,k] of faces){
  let a=vs[i],b=vs[k],c=vs[j],h=(a[1]+b[1]+c[1])/3
  for(const p of [a,b,c]){
   villageGrass.push(1-smooth(145,320,landingDistance(p[0],p[2])))
@@ -1341,7 +1344,8 @@ function shadeIslandTops(geometry,islands){
  }
 }
 geo.computeVertexNormals()
-shadeIslandTops(geo,land)
+shadeIslandTops(geo,terrainTopology)
+terrainTopology.length=0
 {
  const attr=geo.attributes.normal,n=new V(),rim=new V()
  // Each strip has two triangles per tier. Keep some fractured relief
@@ -1512,7 +1516,7 @@ ground.onBeforeCompile=shader=>{
  shader.uniforms.canopy={value:canopy};shader.uniforms.villageMap=weather.villageMap
  shader.uniforms.skyClock=weather.weatherTime;shader.uniforms.skyNight=weather.night;shader.uniforms.surfWind=weather.breeze;shader.uniforms.skyDusk=weather.dusk;shader.uniforms.skyLight=weather.lightDir
  shader.uniforms.shoreHaze=weather.haze;shader.uniforms.skyRain=weather.rainfall;shader.uniforms.skyMist=weather.mistLevel
- shader.vertexShader='attribute vec2 habitat; varying vec2 climate; attribute float shoreType,village; varying float category,localGrass; varying vec3 site;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n site=position;category=shoreType;localGrass=village;climate=habitat;')
+ shader.vertexShader='attribute vec2 habitat; varying vec2 climate; attribute float shoreType,village; varying float category,localGrass; varying vec3 site;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n site=(modelMatrix*vec4(position,1.)).xyz;category=shoreType;localGrass=village;climate=habitat;')
  shader.fragmentShader=ridgeAirGLSL+'uniform vec3 shoreHaze;uniform float skyRain,skyMist;varying vec2 climate;\n'+shader.fragmentShader
  shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`
   #ifdef USE_FOG
@@ -1908,7 +1912,7 @@ function siteClear(x,z){
  if(artSites.some(([u,v])=>(u-x)**2+(v-z)**2<92**2))return true
  if(poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<64**2))return true
  if(landingDistance(x,z)<166||onApproach(x,z))return true
- return waterfronts.some(([a,b])=>(a-x)**2+(b-z)**2<78**2)||lightSites.some(([a,b])=>(a-x)**2+(b-z)**2<76**2)||villaSites.some(([a,b])=>(a-x)**2+(b-z)**2<100**2)||campSites.some(([a,b])=>(a-x)**2+(b-z)**2<48**2)
+ return landmarkSites.some(([a,b,,,,,radius])=>(a-x)**2+(b-z)**2<radius**2)||lightSites.some(([a,b])=>(a-x)**2+(b-z)**2<76**2)||villaSites.some(([a,b])=>(a-x)**2+(b-z)**2<100**2)||campSites.some(([a,b])=>(a-x)**2+(b-z)**2<48**2)
 }
 // Fill occasional gaps on low banks. Preserve the original lots, their
 // styles and the random stream used to generate the rest of the islands.
@@ -2093,7 +2097,7 @@ if(R){
  const roots=new Set(),lowPlants=new Map()
  for(let tree of trees){
   let [a,,c]=tree,id=cell(a,c,2000)
-  if(siteClear(a,c)||paddocks.some(f=>abs(f.x-a)<122&&abs(f.z-c)<122&&f.inside(a,c)))continue
+  if(siteClear(a,c)||paddocks.some(f=>abs(f.x-a)<295&&abs(f.z-c)<295&&f.inside(a,c)))continue
   // Broad openings follow a warped contour, with ragged edges at sapling scale.
   const u=a+49*sin(c*.009+a*.005),v=c+41*cos(a*.012-c*.006)
   const clearing=sin(u*.014+v*.009)+cos(v*.014-u*.005)+.38*sin(a*.041-c*.024)
@@ -3213,7 +3217,8 @@ function buildShore(){
    // Keep the low waterline rocks, but clear the actual rotated terrace
    // footprint of high outcrops before registering camera obstructions.
    const top=(ledge?base:h*.27)+h
-   const intrudes=terraces.some(site=>{
+   const intrudes=waterfronts.some(([u,v,,style,,height,r])=>
+    (style==='launch'||top>height-.6)&&(u-x)**2+(v-z)**2<r*r)||terraces.some(site=>{
     if(top<site.y+4||Math.abs(site.u-x)>180||Math.abs(site.v-z)>180)return false
     const a=x-nx*inset-site.u,b=z-nz*inset-site.v,r=1.42*size
     return abs(a*cos(site.angle)-b*sin(site.angle))<67+r&&abs(a*sin(site.angle)+b*cos(site.angle)+20)<33+r
@@ -4168,8 +4173,8 @@ for(let s of [-1,1]){
  easeFerryEdges(box(0,49,end,47,1,31,blue),0.22)
  easeFerryEdges(box(0,56.9,end,48,2.8,32,pearl),0.5)
  wheelhouse(boat,paneVertices,end,49.5,55.5,22,14,s,s<0)
+ if(s<0)fitSidelights(boat,roundPart,23,58.3,end-14.6,1.55)
  for(let side of [-1,1]){
-  box(side*23.75,55.25,end+s*14,1.6,1.5,1.7,side<0?red:green)
   easeFerryEdges(box(side*18,18,s*101,1.8,6,12,pearl),.26)
   box(side*18,21.06,s*101,1.86,.19,11.75,steel)
   box(side*16,12,s*110,3,8,3,rubber)
@@ -6273,13 +6278,21 @@ function ferryPort(main=false){
  }
  let state=main?752:242
  const random=()=> (state=state*16807%2147483647)/2147483647
- function label(text,u,y,v,w,h,rotation=PI){
+ function label(text,u,y,v,w,h,rotation=PI,depth=0){
   let canvas=document.createElement('canvas');canvas.width=1024;canvas.height=160
   let g=canvas.getContext('2d')
   g.fillStyle='#113f5b';g.fillRect(0,0,1024,160)
   g.fillStyle='white';g.textAlign='center';g.font='bold 116px Arial';g.fillText(text,512,120,978)
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
-  let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}))
+  // A freestanding sign has one printable face. Sample plain blue on
+  // the edges and back, keeping the lettering off the supporting gantry.
+  const panel=depth?new T.BoxGeometry(w,h,depth):new T.PlaneGeometry(w,h)
+  if(depth){
+   const {normal,uv}=panel.attributes
+   for(let i=0;i<normal.count;i++)if(normal.getZ(i)<.5)uv.setXY(i,.01,.01)
+   panel.clearGroups()
+  }
+  const m=new T.Mesh(panel,new T.MeshBasicMaterial({map,polygonOffset:!depth,polygonOffsetUnits:-2}))
   m.position.set(u,y,v);m.rotation.y=rotation;site.add(m)
  }
  // Ticketed traffic, a trailer staging area and short-stay parking.
@@ -6419,10 +6432,12 @@ function ferryPort(main=false){
   }
   // Cantilevered operations tower with glazing, balcony and roof aerials.
   let tx=-100,tz=478
-  block(tx,66,tz,39,102,43,paint)
+  // Stack the shaft and projecting head at y=69.5. Overlapping boxes
+  // used to leave two competing wall faces behind the station name.
+  block(tx,42.25,tz,39,54.5,43,paint)
   block(tx,56,tz,40,4,44,trim)
   for(let i=0;i<6;i++)block(tx-20,31+i*13,tz,1,6,15,windows)
-  block(tx+27,88,tz,57,37,43,concrete)
+  block(tx+18,87.5,tz,75,36,43,concrete)
   block(tx+16,108,tz,91,5,57,paint)
   block(tx+16,119,tz,83,18,49,windows)
   for(let j=-3;j<=3;j++)block(tx+16+j*12,119,tz,1.2,19,51,paint)
@@ -6434,8 +6449,8 @@ function ferryPort(main=false){
   }
   block(tx-5,136,tz,29,9,24,concrete)
   for(let i=0;i<4;i++)block(tx-14+i*11,143,tz,1,21+random()*22,1,dark)
-  label('SWARTZ BAY',tx+25,90,tz-22,56,10)
-  label('SWARTZ BAY',tx+25,90,tz+22,56,10,0)
+  label('SWARTZ BAY',tx+18,88,tz-22,56,10)
+  label('SWARTZ BAY',tx+18,88,tz+22,56,10,0)
  }
  const approach=shipyard()
  if(main){
@@ -6487,14 +6502,16 @@ function ferryPort(main=false){
  const road=accessRoads[main?4:5]
  paveApproach(approach,road)
  // Outbound highway signs frame the last visible stretch of pavement.
- const station=main?2980:1280,mid=road.axis(station),deck=main?37:25
+ // At Swartz Bay, span the straight section before the road turns
+ // behind the tower and keep the lettering above the apron lights.
+ const station=main?2980:1120,mid=road.axis(station),deck=main?37:16
+ const height=main?38:54
  for(const side of [-1,1]){
-  block(mid+side*75,deck+12,station,3,61,3,concrete)
+  block(mid+side*75,deck+(height-14)/2,station,3,height+23,3,concrete)
   block(mid+side*75,deck+2,station,6,16,6,asphalt)
  }
- block(mid,deck+40,station,155,4,4,concrete)
- block(mid,deck+38,station-3,130,21,2,dark)
- label(main?'VANCOUVER    ↑':'VICTORIA    ↑',mid,deck+38,station-4.2,127,19)
+ block(mid,deck+height+2,station,155,4,4,concrete)
+ label(main?'VANCOUVER    ↑':'VICTORIA    ↑',mid,deck+height,station-3,main?130:110,main?21:18,PI,2)
  site.add(approach.mesh())
  lot.finish()
  // Bundle the thousands of static boxes without creating per-car meshes.
@@ -7291,7 +7308,6 @@ function cottages(){
 }
 if(R){
  cottages();chimneySmoke();porchBatches=porchLife()
- for(const field of paddocks)buildFarm(field)
 }
 const sphere=new T.SphereGeometry(1,12,8)
 // Small haul-outs on low shoreline shelves. Cull each haul-out independently.
@@ -7347,7 +7363,7 @@ function tideLine(){
    if(!clearLog)return
    let line=end.clone().sub(start),mid=start.clone().lerp(end,.5)
    let scale=new V(r,line.length(),r)
-   if(deltaPort.contains(mid.x,mid.z)||artSites.some(([a,b])=>(a-mid.x)**2+(b-mid.z)**2<86**2))return
+   if(waterfronts.some(([x,z])=>(x-mid.x)**2+(z-mid.z)**2<80**2)||deltaPort.contains(mid.x,mid.z)||artSites.some(([a,b])=>(a-mid.x)**2+(b-mid.z)**2<86**2))return
    wood.push([new T.Matrix4().compose(mid,new T.Quaternion().setFromUnitVectors(up,line.normalize()),scale),color])
   }
   if(h<26&&(channel||random()<.65)){
@@ -8793,6 +8809,22 @@ function deckDoor(box,x,y,z,face,h,style){
  }
  part(0,.025,1.06,.05,.07,metal)
 }
+// Fit the lens and its dark housing into the vessel's existing batch.
+// The same local centre drives the night glow and its water reflection.
+function fitSidelights(body,cylinder,beam,base,z,k=1){
+ const y=base+.71*k,r=.41*k
+ body.userData.sidelights={beam,y,z,r}
+ for(const side of [-1,1]){
+  const x=side*beam
+  cylinder(x,base+.13*k,z,.53*k,.38*k,0x16242b)
+  cylinder(x,base+.36*k,z,.45*k,.14*k,0x9ba6a3)
+  cylinder(x,y,z,r,.56*k,side<0?0xb52219:0x087948)
+  cylinder(x,base+1.08*k,z,.47*k,.18*k,0x172631)
+ }
+}
+function railLights(body,tube,...mount){
+ fitSidelights(body,(x,y,z,r,h,c)=>tube([x,y-h/2,z],[x,y+h/2,z],r,c,10),...mount)
+}
 function shipyard(timber=false){
  const cuts=timber?[]:null,belts=[],decks=[]
  const points=[],colors=[]
@@ -9178,6 +9210,7 @@ function coastalVessel(yacht,role='fishing'){
   door(0,H,45.12,"aft",8.3,"glass");door(0,21.6,30.12,"aft",7,"glass")
   cabin(H,13,-39,45,10);cabin(21,10,-25,30,9)
   tier(20,1.6,14,-36,59,white);tier(29,1.6,11,-23,42,white)
+  railLights(body,tube,10.28,30.6,-21.9,1.2)
   for(let s of [-1,1]){
    tube([s*11,11,56],[s*11,21,47],.8,white)
    tube([s*8,30,23],[s*8,37,19],.6,steel)
@@ -9221,6 +9254,7 @@ function coastalVessel(yacht,role='fishing'){
   cabin(H,10,-24,-3,11)
   door(0,H,-2.88,"aft",8,"steel")
   tier(19,1,11,-25,-1,0xd64223)
+  railLights(body,tube,10.36,20,-23.9,1.15)
   tube([0,20,-9],[0,35,-9],.69,white)
   tube([-6,30,-9],[6,30,-9],.48,white)
   tube([-3,34,-9],[3,34,-9],.6,ink)
@@ -9319,10 +9353,7 @@ function smallCraft(sail,race=-1,distress=false){
  }
  const team=[0xdd4637,0x068ea1,0xf7a724,0x3059b4][race]
  if(sail){
-  for(const side of [-1,1]){
-   tube([side*8,8.65,-12],[side*8,9.64,-12],.49,navy,8)
-   tube([side*8,9.64,-12],[side*8,10.23,-12],.41,side<0?0xb42a21:0x187853,8)
-  }
+  railLights(craft,tube,8,last[6][1]+2.84,-12,.91)
   tube([0,12,0],[0,60,0],.56,rail)
   tube([-6,41,0],[6,41,0],.25,steel)
   for(const side of [-1,1]){
@@ -9380,6 +9411,7 @@ function smallCraft(sail,race=-1,distress=false){
   // Pilothouse cruiser. Extend the visor and fit a raised spinning radar.
   tier(12.18,.52,6.33,-7.03,10.8,white)
   tier(12.7,.29,6.35,-7.04,10.82,trim)
+  railLights(craft,tube,5.8,12.99,-6.34,.92)
   tier(13,.37,2.25,-4,-.6,navy)
   tier(13.37,.16,2,-3.77,-.8,0x52848a)
   tube([0,13,4],[0,17,4],.42,rail)
@@ -9395,7 +9427,6 @@ function smallCraft(sail,race=-1,distress=false){
    tube([side*5,13,6],[side*5.9,21.7,8],.092,steel)
    tube([side*5.8,11.75,-4.4],[side*5.8,11.75,8.9],.14,rail)
    tube([side*6.05,8.48,-5.55],[side*6.05,8.48,9.6],.18,navy)
-   tube([side*5.5,13.2,2],[side*6,13.2,2],.41,side>0?green:red,8)
    tube([side*4.3,8.5,-5.68],[side*1.2,11.24,-5.07],.093,rubber)
    tube([side*9,4.48,16],[side*9.53,4.48,1],.16,white)
    tube([side*9.52,4.48,1],[side*8.09,4.76,-12],.16,white)
@@ -10007,7 +10038,7 @@ function navigationLights(){
      return;
     }
     if(reflectedLamp)glow*=mix(.72,.16,sidelight);
-    gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),max(halo,min(128.,pixels*6.)),sidelight);
+    gl_PointSize=mix(clamp(7600./max(d,1.),7.,34.),max(halo,min(96.,pixels*4.2)),sidelight);
    }`,
   fragmentShader:`varying vec3 glow;varying float sidelight;uniform float enhanced;
    void main(){
@@ -10043,14 +10074,18 @@ function navigationLights(){
  // Read the observer bearing in deck coordinates, ignoring the small
  // vertical component from waves. The bow points along local -Z.
  const eye=new V(),cabinLight=[1,.52,-.18]
- function running(body,w,h,z,stern,sternHeight,mast=0,mastZ=z){
+ function running(body,stern,sternHeight,mast=0,mastZ=0){
+  const {beam,y,z,r}=body.userData.sidelights
   body.updateWorldMatrix(true,false)
   eye.copy(C.position).sub(body.position)
   const m=body.matrixWorld.elements
   const side=eye.x*m[0]+eye.z*m[2],ahead=-eye.x*m[8]-eye.z*m[10]
   const angle=Math.atan2(side,ahead)/rad
-  lamp(body,-w,h,z,red,sideVisibility(-angle))
-  lamp(body,w,h,z,green,sideVisibility(angle))
+  // Put the point just outside the visible lens surface, including
+  // bow-on views where a fixed outboard offset sinks behind the rim.
+  const offset=1.05*r/max(.001,Math.hypot(side,ahead))
+  lamp(body,-beam+side*offset,y,z-ahead*offset,red,sideVisibility(-angle))
+  lamp(body,beam+side*offset,y,z-ahead*offset,green,sideVisibility(angle))
   const aft=smooth(104,121,abs(angle))
   if(mast)lamp(body,0,mast,mastZ,white,1-aft)
   lamp(body,0,sternHeight,stern,white,aft)
@@ -10062,7 +10097,7 @@ function navigationLights(){
   n=0
   if(boat.visible){
    if(secured){boat.updateWorldMatrix(true,false);lamp(boat,0,80,-56,warm)}
-   else running(boat,24.68,55.23,-79.96,112,34,80,-56)
+   else running(boat,112,34,80,-56)
    if(enhanced.value&&C.position.distanceToSquared(boat.position)<1350**2){
     for(const side of [-1,1])for(let j=-7;j<=5;j++)lamp(boat,side*25.2,34.5,j*10,cabinLight)
    }
@@ -10084,17 +10119,17 @@ function navigationLights(){
     body.updateWorldMatrix(true,false)
     lamp(body,0,50.5,2,white);lamp(body,0,35.3,41.7,white)
    }else if(body.userData.ferry){
-    const {wing,bridgeY,bridgeZ,mastY,length}=body.userData.ferry
-    running(body,wing+1.91,bridgeY+.66,bridgeZ-10.98,length,18,mastY,bridgeZ)
-   }else if(s===patrolShip)running(body,15,40,-47,109,14,81,-33)
-   else if(s.kind==='Catamaran')running(body,14,8,-17,39,8,71,0)
-   else if(s.kind==='Cruise ship')running(body,35.64,75,-141,211,28,88,-122)
-   else if(s.kind==='Container ship')running(body,33.54,73,98.5,197,27,91,115)
-   else if(s.kind==='Vintage schooner')running(body,13,10,-22,48,14)
-   else if(s.kind==='Tug and log boom')running(body,12,31,-135,161,3,48)
-   else if(s.kind==='Sailboat'||s.kind==='Sailing regatta')running(body,8.52,9.97,-12,24,8)
-   else if(s.kind==='Motorboat')running(body,6.3,13,-5,25,7,18,4)
-   else if(s.kind==='Fishing boat')running(body,11,20,-19,37,11,35.4,-9)
+    const {bridgeZ,mastY,length}=body.userData.ferry
+    running(body,length,18,mastY,bridgeZ)
+   }else if(s===patrolShip)running(body,109,14,81,-33)
+   else if(s.kind==='Catamaran')running(body,39,8,71,0)
+   else if(s.kind==='Cruise ship')running(body,211,28,88,-122)
+   else if(s.kind==='Container ship')running(body,197,27,91,115)
+   else if(s.kind==='Vintage schooner')running(body,48,14)
+   else if(s.kind==='Tug and log boom')running(body,161,3,48,-135)
+   else if(s.kind==='Sailboat'||s.kind==='Sailing regatta')running(body,24,8)
+   else if(s.kind==='Motorboat')running(body,25,7,18,4)
+   else if(s.kind==='Fishing boat')running(body,37,11,35.4,-9)
    else if(s.kind==='Paddleboarders'){
     for(const board of body.children)if(board.visible){board.updateWorldMatrix(true,false);lamp(board,0,2,-5,white)}
    }else if(s.kind==='Kayak'){
@@ -10102,7 +10137,7 @@ function navigationLights(){
     lamp(body,0,4.2,12,white)
    }
   }
-  if(trouble.body.visible)running(trouble.body,8.52,9.97,-12,24,8)
+  if(trouble.body.visible)running(trouble.body,24,8)
   for(let {dock,number} of pierLights){
    dock.updateWorldMatrix(true,false)
    for(let side of [-1,1]){
@@ -11161,7 +11196,7 @@ function checkTraffic(X,Z,A){
  scorePass(logbook,clearance,speed,false,nearest)
  return false
 }
-const coastScenes=[]
+const coastScenes=paddocks.map(buildFarm)
 let cedarScene
 function carvingBase(){
  const yard=shipyard()
@@ -11895,7 +11930,7 @@ function porpoises(x,z,angle){
 }
 if(R){
  buildDeltaport()
- waterfronts.forEach(waterfront);headlands.forEach(sandstone)
+ landmarkSites.forEach(waterfront)
  driftSites.forEach(driftwoodArt)
  stoneSites.forEach(stoneFigure)
  villaSites.forEach(mansion);campSites.forEach(beachCamp)
@@ -12053,7 +12088,8 @@ function updateCoastScenes(){
   if(scene.disabled||scene.local&&!scene.bank)continue
   scene.travel?.()
   let p=scene.body.position,dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz)
-  scene.body.visible=d<(scene.discovery?1600:3400)
+  // Farm meshes already follow the scenery camera and its zoom range.
+  if(!scene.sceneryTile)scene.body.visible=d<(scene.discovery?1600:3400)
   if(scene.kind==='Belted kingfisher'){
    if(d<scene.range&&scene.diveStart===undefined)scene.diveStart=t-1.4
    if(d>scene.range+200)scene.diveStart=undefined
@@ -12163,7 +12199,7 @@ function moveTag(tag,left,top){
 function markerClearance(actor){
  if(actor===flight)return 10
  if(actor.kind==='Ferry')return actor.body.userData.ferry.mastY-actor.body.userData.ferry.bridgeY*.55
- return actor.eye??subjectHeights[actor.kind]??10
+ return actor.markerLift??actor.eye??subjectHeights[actor.kind]??10
 }
 // Anchor both sizes of the marker to the travelling group. Use the
 // individual surfaced animal only for visibility, taps and photo framing.
@@ -15691,14 +15727,6 @@ function dressSubject({actor,name},restore,updates,observing=false){
    })
    facialDetails.layers.set(1)
   }
- }else if(name==='Superyacht'||name==='Fishing boat'){
-  // The deck rails, winch and bridge are already part of these hulls.
-  fittings(body,add=>{
-   for(let s of [-1,1]){
-    if(name==='Superyacht')add(s*10,29,-17,.35,.38,.78,s>0?green:red)
-    else add(s*10,19,-14,.38,.48,.76,s>0?green:red)
-   }
-  })
  }else if(name==='Seaplane'){
   fittings(body,add=>{
    for(let s of [-1,1]){

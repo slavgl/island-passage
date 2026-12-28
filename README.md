@@ -171,7 +171,20 @@ Look for a belted kingfisher diving from a perch, a sea otter floating near kelp
 
 Moving traffic trails animated foam scaled to vessel size and cruise speed. The tug also leaves eddies around each timber bundle. Anchored vessels produce no wake. In the viewfinder, paddles, radar, fishing gear and foam animate while navigation pauses.
 
-Look for artists' studios and marinas around Salt Spring, residential floats at Pender, fishing wharves at Mayne and sandstone bluffs along Galiano. The open Strait has longer swells. Tugs tow log booms along fixed lanes. Leave room for the entire tow, including the line. Vintage schooners, working fishing boats and a Coast Guard helicopter can appear in the field journal.
+Ten photographable island landmarks use real places as references. Buildings, docks and terrain are stylized and positions are adjusted for views from the game routes. The Port Washington store is a historical interpretation. Previously unlocked waterfront and bluff slots retain their first photos and original captions.
+
+| Area | What to look for |
+| --- | --- |
+| Fulford approach | The [Rock Salt](https://rocksaltrestaurant.com/) and [Mercantile](https://saltspringmercantile.com/) storefronts in Fulford Village and [Mahoi House](https://parks.canada.ca/pn-np/bc/gulf/culture/hawaienne-hawaiian) on Russell Island |
+| Salt Spring coast | The red farmhouse, barn and sheep at [Ruckle Heritage Farm](https://bcparks.ca/ruckle-park/) |
+| North Pender | The flag deck at [Otter Bay Marina](https://otterbay-marina.ca/bookings) and twin floats at [Port Washington](https://www.crd.ca/programs-services/getting-around/docks-moorage/port-washington-pender-island) |
+| Mayne | Kayaks at the [Village Bay Boat Launch](https://mayneisland.com/wp-content/uploads/2022/09/maynehiking2018.pdf) and the long [Miners Bay wharf](https://www.crd.ca/programs-services/getting-around/docks-moorage/miners-bay-mayne-island) below Springwater Lodge |
+| Active Pass | [Galiano Bluffs](https://galianoclub.org/club-programs/parks/bluffs-park/) above the channel |
+| Roam Around | The terraced [Poets Cove](https://www.poetscove.com/gallery) resort on South Pender and grazing goats on Saturna’s [Brown Ridge](https://parks.canada.ca/pn-np/bc/gulf/activ/prefere-favourites) |
+
+Sheep farms, horse paddocks, cattle farms and vineyards each have a separate discovery under Shore.
+
+The open Strait has longer swells. Tugs tow log booms along fixed lanes. Leave room for the entire tow, including the line. Vintage schooners, working fishing boats and a Coast Guard helicopter can appear in the field journal.
 
 Low rock ledges host two distinct kinds of wildlife. Harbour seals have spotted coats and rest low against the rock. Sea lions have longer necks and often sit upright. Each has a separate journal entry. Open the viewfinder to watch the group breathe, blink and shift position independently.
 

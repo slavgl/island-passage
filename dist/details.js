@@ -135,10 +135,6 @@ function surveyFarms(homes){
    if(fields.some(f=>Math.hypot(f.x-x,f.z-z)<950))continue
    if(built.some(p=>p!==home&&Math.hypot(p[0]-x,p[2]-z)<85))continue
    const ground=(u,v)=>height(x+c*u+s*v,z-s*u+c*v)
-   const inside=(u,v)=>{
-    const lateral=abs(c*(u-x)-s*(v-z)),depth=s*(u-x)+c*(v-z)
-    return depth> -41&&depth<106&&lateral<54-.31*max(0,depth-35)
-   }
    let good=true
    const levels=[]
    for(let j=-3;j<=3&&good;j++)for(let i=-4;i<=4;i++){
@@ -148,6 +144,14 @@ function surveyFarms(homes){
     levels.push(h)
    }
    if(!good||max(...levels)-min(...levels)>27)continue
+   // Leave an opening down to the beach so conifers don't fill the
+   // view from the rail. Stop at water rather than cutting across a cove.
+   let reach=45
+   while(reach<285&&ground(0,reach)>0)reach+=12
+   const inside=(u,v)=>{
+    const lateral=abs(c*(u-x)-s*(v-z)),depth=s*(u-x)+c*(v-z)
+    return depth> -41&&depth<reach&&lateral<55-.073*max(0,depth-35)+4*sin(depth*.09+x)
+   }
    fields.push({x,z,angle,dir,inside,ground,kind:['sheep','vines','horse','cow'][fields.length%4]})
    break
   }
@@ -270,6 +274,11 @@ function buildFarm(field){
  sceneryTiles.push(mesh);S.add(mesh)
  if(vine)mesh.add(...trellis)
  else pastureAnimals(field,mesh)
+ // The mesh uses absolute terrain heights. Aim just above the pasture,
+ // keeping the marker offset independent of the elevation of the farm.
+ const name={sheep:'Sheep farm',horse:'Horse paddock',cow:'Cattle farm',vines:'Vineyard'}[kind]
+ return {kind:name,body:mesh,origin:mesh.position.clone(),angle,eye:ground(0,0)+(vine?3:5),
+  r:27,range:1120,sceneryTile:true,markerLift:vine?6:14}
 }
 function vineyard(yard,field,next){
  const {tube,tier}=yard,{ground}=field,tips=[],grapes=[],shade=[]
@@ -328,9 +337,9 @@ const pastureModels=new Map()
 function pastureModel(kind,variant){
  const key=kind+variant
  if(pastureModels.has(key))return pastureModels.get(key)
- const sheep=kind==='sheep',horse=kind==='horse',dog=kind==='dog',cow=kind==='cow'
+ const goat=kind==='goat',sheep=kind==='sheep',horse=kind==='horse',dog=kind==='dog',cow=kind==='cow'
  const white=0xefe4cb,black=0x282326,brown=0x834427
- const coat=sheep?(variant===3?0x654f40:white):dog?0x292933:horse?[brown,0x4b3025,0xb69a70][variant%3]:variant%2?0x8e492d:0x342a26
+ const coat=goat?[0xeee3ca,0x91572f,0x39312d,0xc4ad91][variant]:sheep?(variant===3?0x654f40:white):dog?0x292933:horse?[brown,0x4b3025,0xb69a70][variant%3]:variant%2?0x8e492d:0x342a26
  const leg=sheep?0x3c3028:coat,hair=variant===2&&horse?0xefe1ae:0x251c19
  const positions=[],colors=[],indices=[],hinges=[]
  let joint=0
@@ -354,24 +363,25 @@ function pastureModel(kind,variant){
   for(let k=1;k<N-1;k++)indices.push(first,first+k+1,first+k,end,end+k,end+k+1)
  }
  const H=horse?3.24:dog?2.12:sheep?2.16:2.85
- const depth=dog?.63:horse?.97:1.09
+ const depth=goat?.81:dog?.63:horse?.97:1.09
  const span=dog?1.45:horse?2.04:1.83
  const sections=[[-1.07,.08,.26],[-1,.03,.67],[-.8,.03,.97],[-.55,0,1],[-.24,-.05,1.04],[.13,-.063,1.07],[.47,0,1.02],[.73,.04,.97],[.92,.09,.78],[1,.07,.36]]
  sweep(sections.map(([x,y,r])=>[x*span,H+y,0,r*depth,r*depth*.77]),coat,16,sheep)
  for(const s of [-1,1])for(const front of [-1,1]){
   const x=front*span*.69+.18*s*front,z=s*depth*.47,hind=front<0
   const knee=x+(hind?-.31:.05),toe=x+(hind?-.22:.18)
-  const size=dog?.71:1
+  const size=dog?.71:goat?.82:1
   sweep([[x,H,z,.51*size,.324*size],[x+(hind?.23:0),H*.68,z,.34*size,.251*size],
    [knee,H*.43,z,.16*size,.158*size],[toe-.08,.46,z,.097*size,.11*size],[toe,.18,z,.125*size,.13*size]],leg,7)
   if(horse&&s===1)sweep([[toe-.062,.8,z,.135,.145],[toe,.24,z,.132,.14]],white,8)
   sweep([[toe,.38,z,.12,.13],[toe+.03,.16,z,.168,.154],[toe+.08,-.055,z,.202,.17]],dog?white:black,7)
  }
  joint=2
- sweep([[-span,H+.4,0,.114,.12],[-span-.33,H+.16,0,.175,.174],
+ if(goat)sweep([[-span,H+.32,0,.15,.14],[-span-.4,H+.76,0,.18,.16],[-span-.53,H+1,0,.04,.04]],coat,7)
+ else sweep([[-span,H+.4,0,.114,.12],[-span-.33,H+.16,0,.175,.174],
   [-span-.5,H-(dog?-.18:.66),.03,.17,.18],[-span-.76,H-(dog?-.54:horse?2.46:sheep?.87:1.73),.14,.067,.082]],dog?white:sheep?coat:hair,8)
  joint=1
- const lift=horse?1.94:dog?1.03:sheep?.82:.6
+ const lift=goat?1.07:horse?1.94:dog?1.03:sheep?.82:.6
  const neck=span+(horse?1.05:cow?.83:.53),eye=neck+.45,Y=H+lift
  sweep([[span*.56,H,0,depth*.88,depth*.56],[span*.87,H+.41*lift,0,depth*.65,depth*.49],
   [neck,Y,0,horse?.39:.46,.381]],dog?white:coat,11,sheep)
@@ -381,6 +391,10 @@ function pastureModel(kind,variant){
    const f=j/10,x=1.33+f*1.69,h=H+.94+f*1.45
    sweep([[x,h,0,.137,.13],[x-.21,h-.32,.36,.118,.097],[x-.44,h-.92,.47,.024,.03]],hair,5)
   }
+ }
+ if(goat){
+  for(const s of [-1,1])sweep([[neck,Y+.28,s*.21,.156,.14],[neck-.12,Y+.83,s*.34,.118,.098],[neck-.51,Y+1.25,s*.43,.079,.071],[neck-.98,Y+1.38,s*.51,.01,.01]],0x47362b,8)
+  sweep([[eye,Y-.28,0,.19,.18],[eye-.19,Y-1,0,.037,.08]],hair,6)
  }
  const face=sheep?black:coat
  sweep([[neck-.22,Y,0,.26,.31],[neck+.16,Y+.02,0,.51,.433],[eye,Y-.09,0,.43,.39],
@@ -403,15 +417,15 @@ function pastureModel(kind,variant){
  pastureModels.set(key,g)
  return g
 }
-function pastureAnimals(field,mesh){
+function pastureAnimals(field,mesh,spots){
  const {ground,kind,dir}=field
- const stock=kind==='sheep'?8:kind==='horse'?3:5,shadows=[[dir*22,0,-15,11.83,8.44,.54,0,1],[dir*7,0,-12,5.32,2.86,.45,0,1]]
+ const stock=spots?spots.length-1:kind==='sheep'?8:kind==='horse'?3:5,shadows=spots?[]:[[dir*22,0,-15,11.83,8.44,.54,0,1],[dir*7,0,-12,5.32,2.86,.45,0,1]]
  for(let i=0;i<=stock;i++){
-  const dog=i===stock,type=dog?'dog':kind
-  const u=dog?-dir*35:dir*(-24+i%3*21+3*sin(i*5)+Math.floor(i/3)*4),v=dog?14:-2+Math.floor(i/3)*10.4+2.63*cos(i*3.5)
+  const dog=!spots&&i===stock,type=dog?'dog':kind
+  const u=spots?spots[i][0]:dog?-dir*35:dir*(-24+i%3*21+3*sin(i*5)+Math.floor(i/3)*4),v=spots?spots[i][1]:dog?14:-2+Math.floor(i/3)*10.4+2.63*cos(i*3.5)
   const model=pastureModel(type,i%4),material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const animal=new T.Mesh(model,material),yaw=dog?(dir>0?0:PI):.28+2.69*i+field.x*.015
-  const size=(dog?.83:type==='horse'?1.59:type==='sheep'?1.16:1.57)*(i%4===2?.78:1)
+  const size=(dog?.83:type==='goat'?1.37:type==='horse'?1.59:type==='sheep'?1.16:1.57)*(i%4===2?.78:1)
   const y=ground(u,v)
   shadows.push([u,0,v,size*3.34,size*1.45,.55,yaw])
   animal.position.set(u,y,v)

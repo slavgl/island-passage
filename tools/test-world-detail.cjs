@@ -418,6 +418,24 @@ test('shared flotation panels stay close to the chest at different scales',()=>{
  }
 })
 
+test('both hull builders mount the glow at the red port and green starboard lenses',()=>{
+ const ctx={}
+ vm.runInNewContext(source.slice(source.indexOf('function fitSidelights('),source.indexOf('function shipyard(')),ctx)
+ for(const kit of [true,false]){
+  const body=new T.Group(),parts=[]
+  if(kit)ctx.fitSidelights(body,(...args)=>parts.push(args),9,12,-41,1.16)
+  else ctx.railLights(body,([x,a,z],[,b],r,c)=>parts.push([x,(a+b)/2,z,r,b-a,c]),9,12,-41,1.16)
+  const {beam,y,z,r}=body.userData.sidelights
+  assert.equal(beam,9)
+  assert.equal(z,-41)
+  for(const side of [-1,1]){
+   const [x,h,d,radius,,color]=parts.find(p=>p[5]===(side<0?0xb52219:0x087948))
+   assert.deepEqual([x,h,d,radius],[side*beam,y,z,r])
+   assert.ok(parts.some(p=>p[0]===x&&p[1]-p[4]/2<12&&p[1]+p[4]/2>12))
+  }
+ }
+})
+
 test('navigation lights overlap at the bow and fade smoothly through both sectors',()=>{
  const ctx={smooth:(a,b,n)=>{const u=Math.min(1,Math.max(0,(n-a)/(b-a)));return u*u*(3-2*u)}}
  vm.runInNewContext(source.slice(source.indexOf('function sideVisibility('),source.indexOf('function navigationLights(')),ctx)
@@ -640,8 +658,12 @@ test('farm fences, vines and grazing animals stay finite on sloping ground',()=>
  vm.runInNewContext('vinePaint=new T.MeshLambertMaterial()',env)
  const ground=(x,z)=>30+.11*x-.18*z
  for(const kind of ['sheep','cow','horse','vines']){
-  env.buildFarm({ground,kind,x:0,z:0,dir:1,angle:.32})
+  const scene=env.buildFarm({ground,kind,x:0,z:0,dir:1,angle:.32})
   const model=sceneryTiles.at(-1)
+  assert.equal(scene.body,model)
+  assert.equal(scene.kind,({sheep:'Sheep farm',cow:'Cattle farm',horse:'Horse paddock',vines:'Vineyard'})[kind])
+  assert.ok(scene.eye>ground(0,0)&&scene.eye<ground(0,0)+8)
+  assert.ok(scene.range<model.userData.range)
   model.traverse(part=>{
    assert.ok(part.geometry.attributes.position.array.every(Number.isFinite))
    part.updateMatrix()
@@ -670,6 +692,8 @@ test('farm survey respects foreshore, slope, neighbour and spacing limits',()=>{
  assert.equal(sites.length,4)
  for(const f of sites){
   assert.ok(f.inside(f.x,f.z))
+  assert.ok(f.inside(f.x,f.z+165))
+  assert.ok(!f.inside(f.x+80,f.z+165))
   assert.ok(sites.every(other=>other===f||Math.hypot(other.x-f.x,other.z-f.z)>=950))
  }
  context.clearTerrain=p=>200+p.z
@@ -677,4 +701,54 @@ test('farm survey respects foreshore, slope, neighbour and spacing limits',()=>{
  context.clearTerrain=()=>200
  context.nearShore=()=>true
  assert.equal(context.surveyFarms(homes).length,0)
+})
+
+test('landmark sites resolve to real shoreline edges and grading preserves the island footprints',()=>{
+ const regions=fs.readFileSync(require.resolve('../dist/regions.js'),'utf8')
+ const terrain=fs.readFileSync(require.resolve('../dist/land.js'),'utf8')
+ const {land,landmarkSites,gradeLandmarks}=vm.runInNewContext(terrain+'\n'+regions.slice(0,regions.indexOf('const deltaPort='))+
+  ';({land,landmarkSites,gradeLandmarks})',{...env})
+ const shores=new Set()
+ let added=0
+ for(const [v,faces] of land){
+  const rim=new Set()
+  for(const f of faces)for(let j=0;j<3;j++){
+   const a=f[j],b=f[(j+1)%3],key=Math.min(a,b)*1e6+Math.max(a,b)
+   if(!rim.delete(key))rim.add(key)
+  }
+  for(const key of rim){
+   const a=v[Math.floor(key/1e6)],b=v[key%1e6]
+   shores.add([0,2].map(j=>Math.round((a[j]+b[j])/2)).join())
+  }
+  const area=fs=>fs.reduce((sum,[i,j,k])=>{
+   const a=v[i],b=v[j],c=v[k]
+   return sum+Math.abs((a[0]-b[0])*(a[2]-c[2])-(a[0]-c[0])*(a[2]-b[2]))
+  },0)
+  for(const p of v){p.dry=.3;p.shade=.4}
+  const before=area(faces),graded=gradeLandmarks(v,faces)
+  added+=graded.length-faces.length
+  assert.ok(Math.abs(area(graded)-before)<.001)
+  assert.ok(v.every(p=>p.every(Number.isFinite)&&Number.isFinite(p.shade+p.dry)))
+ }
+ assert.ok(added>0&&added<6000)
+ for(const [x,z,name] of landmarkSites)assert.ok(shores.has([x,z].join()),name)
+})
+
+test('both landmark cliffs share the island shader and Brown Ridge supports grazing goats',()=>{
+ const regions=fs.readFileSync(require.resolve('../dist/regions.js'),'utf8')
+ const ground=new T.MeshLambertMaterial()
+ const make=vm.runInNewContext(regions.slice(regions.indexOf('function landmarkCliff('),regions.indexOf('// All dimensions below'))+';landmarkCliff',{...env,ground})
+ for(const style of ['ridge','bluff']){
+  const root=new T.Group()
+  make(style,style==='ridge'?51:79,root,11,.4)
+  const cliff=root.children.find(m=>m.material===ground)
+  const attrs=cliff.geometry.attributes
+  for(const key of ['village','habitat','shoreType'])assert.equal(attrs[key].count,attrs.position.count)
+  assert.ok(attrs.village.array.includes(-1)&&attrs.village.array.includes(0))
+  assert.equal(root.children.filter(m=>m.geometry.attributes.joint).length,style==='ridge'?5:0)
+  for(const m of root.children){
+   assert.ok(m.geometry.attributes.position.array.every(Number.isFinite))
+   assert.ok(m.position.toArray().every(Number.isFinite))
+  }
+ }
 })

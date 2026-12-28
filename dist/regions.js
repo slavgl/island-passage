@@ -1,17 +1,81 @@
-// Fictional places anchored on measured shoreline segments. Local +Z faces the sea.
+// Shoreline midpoints in the compressed game map. Local +Z faces the sea.
+// The fifth column is the permanent collection key used by earlier voyages.
+// Last columns give bank elevation, scenery clearance, framing radius, eye and offshore focus.
 const waterfronts=[
- [-6384,4552,'Salt Spring studios','studio'],
- [-5894,7702,'Salt Spring marina','marina'],
- [2402,938,'Pender boathouses','cottage'],
- [1776,-1592,'Pender float homes','cottage'],
- [1152,-4672,'Mayne fishing wharf','fish'],
- [542,-6528,'Active Pass chandlery','fish'],
- [6730,3716,'South Pender landing','cottage'],
- [-3086,5153,'Salt Spring pottery','studio']
+ [-6766,4156,'Fulford Village','village','Salt Spring studios',9,100,66,19,3],
+ [-4692,5917,'Mahoi House','home','Salt Spring marina',12,105,48,21,2],
+ [2829,149,'Otter Bay Marina','club','Pender boathouses',16,192,82,18,22],
+ [1729,-1800,'Port Washington','store','Pender float homes',7,104,65,15,21],
+ [1152,-4672,'Village Bay Boat Launch','launch','Mayne fishing wharf',5,70,42,7,2],
+ [2277,-6060,'Miners Bay','lodge','Active Pass chandlery',10,110,74,18,36],
+ [8611,5453,'Poets Cove','resort','South Pender landing',13,148,101,31,14],
+ [-2389,4596,'Ruckle Heritage Farm','farm','Salt Spring pottery',14,142,85,26,2]
 ]
 const headlands=[
- [9844,890,'Saturna bluffs'],[1637,7654,'Moresby cliffs']
+ [13777,4040,'Brown Ridge','ridge','Saturna bluffs',51,144,104,64,36],
+ [1883,-6896,'Galiano Bluffs','bluff','Moresby cliffs',79,203,139,53,34]
 ]
+const landmarkSites=[...waterfronts,...headlands]
+const landmarkNames=new Map(landmarkSites.map(s=>[s[4],s[2]]))
+const landmarkKeys=new Map(landmarkSites.map(s=>[s[2],s[4]]))
+
+function gradeLandmarks(vertices,faces){
+ for(const [x,z,,style,,height,radius] of landmarkSites){
+  const reach=style==='bluff'?312:style==='club'?285:radius
+  for(const p of vertices){
+   if(abs(p[0]-x)>reach+115||abs(p[2]-z)>reach+115)continue
+   if(style==='bluff'&&p[2]>z+60)continue
+   const k=1-smooth(reach,reach+115,Math.hypot(p[0]-x,p[2]-z))
+   p[1]+=(height-p[1])*k
+  }
+ }
+ // The first inland vertex may be hundreds of metres away. Subdivide
+ // long edges crossing the building pads. Shared edges use one midpoint.
+ const nearby=waterfronts.filter(([x,z])=>vertices.some(p=>abs(p[0]-x)<350&&abs(p[2]-z)<350))
+ if(!nearby.length)return faces
+ // Keep the coast rim collinear with the original cliff walls. Only
+ // interior edges can be bent away from the source height interpolation.
+ const cuts=new Map(),result=[],boundary=new Set()
+ const edgeKey=(i,j)=>min(i,j)*1000000+max(i,j)
+ for(const face of faces)for(let i=0;i<3;i++){
+  const key=edgeKey(face[i],face[(i+1)%3])
+  if(!boundary.delete(key))boundary.add(key)
+ }
+ function split(i,j,k){
+  const edges=[[i,j,k],[j,k,i],[k,i,j]].map(([a,b,c])=>[a,b,c,
+   (vertices[a][0]-vertices[b][0])**2+(vertices[a][2]-vertices[b][2])**2])
+  for(const [i,j,k,len] of edges.sort((a,b)=>b[3]-a[3])){
+   const a=vertices[i],b=vertices[j],dx=b[0]-a[0],dz=b[2]-a[2]
+   if(len>25*25){
+    const key=edgeKey(i,j)
+    if(!cuts.has(key)){
+     let cut=-1
+     for(const [x,z,,style,,height,r] of nearby){
+      const f=min(1,max(0,((x-a[0])*dx+(z-a[2])*dz)/len))
+      if((a[0]+f*dx-x)**2+(a[2]+f*dz-z)**2>(r+42)**2)continue
+      const m=a.map((v,n)=>(v+b[n])/2)
+      const d=Math.hypot(m[0]-x,m[2]-z)
+      const pad=style==='club'?157:r*.82
+      if(!boundary.has(key))m[1]+=(height-m[1])*(1-smooth(pad,pad+56,d))
+      m.dry=(a.dry+b.dry)*.5;m.shade=(a.shade+b.shade)*.5
+      cut=vertices.push(m)-1
+      if(boundary.has(key)){
+       boundary.add(edgeKey(i,cut))
+       boundary.add(edgeKey(cut,j))
+      }
+      break
+     }
+     cuts.set(key,cut)
+    }
+    const mid=cuts.get(key)
+    if(mid>=0){split(i,mid,k);split(mid,j,k);return}
+   }
+  }
+  result.push([i,j,k])
+ }
+ for(const face of faces)split(...face)
+ return result
+}
 // Roberts Bank, separate from the ferry causeway. Quay midpoint near
 // 49.0205 N, 123.151 W. Local +X runs NE, +Z faces the Strait.
 const deltaPort={x:14576,z:-24474,angle:1.009,length:1110,depth:488,
@@ -95,153 +159,317 @@ function coastalLocation(a,b){
  const edge=shores.find(([p,q])=>abs((p[0]+q[0])/2-a)<=.51&&abs((p[2]+q[2])/2-b)<=.51)
  return [0,2].map(i=>Math.round((edge[0][i]+edge[1][i])/2))
 }
-function waterfront([a,b,name,style]){
- const site=coastalLocation(a,b),bank=shoreAnchor(site)
- const residential=style==='cottage',fishing=style==='fish',studio=style==='studio'
- const scene=shoreScene(site,name,83,19,50,1020),{body,angle}=scene
+// Adapted from island and park references. Work in shoreline coordinates
+// so that a change to the photo target cannot move a pier or its collision box.
+function waterfront([a,b,name,style,,bank,,radius,eye,depth]){
+ const site=coastalLocation(a,b)
+ const scene=shoreScene(site,name,radius,eye,depth,1350),{body,angle}=scene
  scene.regional=true
- const yard=shipyard(),{tier,tube,triangle,bridge,cap,mesh}=yard
- const trim=0xffedcc,post=0x51433c,dock=0x956e52,roof=0x344351
- const palette=studio?[0xb64e38,0x318e86,0xe3a23e,0x62829b]:residential?[0x855039,0x547266]:fishing?[0x9e3826,0x426078,0xc4b689]:[0x2c6c86,0x8a5142,0xe6c694]
- const floats=[]
- const half=residential?45:77
- const point=(x,z)=>[body.position.x+x*cos(angle)+z*sin(angle),body.position.z-x*sin(angle)+z*cos(angle)]
- function dockBox(x,z,w,d){obstacle(point(x,z),-angle,w,d)}
- function pile(x,z,h){
-  tube([x,-5,z],[x,h,z],1.25,post)
-  tube([x,h,z],[x,h+1.2,z],1.31,trim)
+ if(style==='club'){body.position.x-=99;scene.origin.copy(body.position)}
+ const root=new T.Group()
+ root.position.z=-depth
+ body.add(root)
+ const yard=shipyard(),{triangle,tier,tube}=yard,people=[],floats=[],tips=[],shadows=[]
+ const cream=0xfff0cd,wood=0x88573b,beam=0x583828,green=0x235747,slate=0x354451,red=0xad3926,glass=0x203e4a
+ const point=(x,z)=>[body.position.x+x*cos(angle)+(z-depth)*sin(angle),body.position.z-x*sin(angle)+(z-depth)*cos(angle)]
+ const block=(x,z,w,d)=>obstacle(point(x,z),-angle,w,d)
+ const ground=(x,z)=>{
+  const [u,v]=point(x,z)
+  const h=400-clearTerrain(new V(u,400,v),new V(u,0,v),'ground')
+  return Number.isFinite(h)?h:bank
  }
- // Treated timber deck, inclined gangway and the floating fingers.
- tier(3,2,half,-24,1,dock)
- dockBox(0,-12,half*2,26)
- dockBox(0,-36,12,24)
- for(let s of [-1,1]){
-  tube([s*4,bank.y+1,-53],[s*4,5,-19],1.3,dock)
-  tube([s*4,bank.y+5,-53],[s*4,9,-19],.39,trim)
-  for(let j=0;j<=6;j++){
-   let y=bank.y+1+(4-bank.y)*j/6,z=-53+34*j/6
-   tube([s*4,y,z],[s*4,y+4,z],.35,trim)
-   if(s>0)tube([-4,y,z],[4,y,z],1.22,dock)
-  }
+ const box=(x,y,z,w,h,d,c)=>tier(y,h,w/2,z-d/2,z+d/2,c,0,x)
+ function quad(a,b,c,d,color){triangle(a,b,c,color);triangle(a,c,d,color)}
+ function sign(x,y,z,w,label,color){
+  const canvas=document.createElement('canvas')
+  canvas.width=768;canvas.height=128
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle=color;ctx.fillRect(0,0,768,128)
+  ctx.strokeStyle=ctx.fillStyle='#ffefce';ctx.lineWidth=4;ctx.strokeRect(8,8,752,112)
+  ctx.font='bold 86px Georgia';ctx.textAlign='center';ctx.fillText(label,384,93,706)
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
+  const board=new T.Mesh(new T.PlaneGeometry(w,w/6),new T.MeshLambertMaterial({map}))
+  board.material.polygonOffset=true
+  board.material.polygonOffsetFactor=-2
+  board.material.polygonOffsetUnits=-3
+  board.position.set(x,y,z+.25);root.add(board)
  }
- for(let x=-half;x<=half;x+=14){pile(x,-1,9);pile(x,-23,10)}
- for(let i=0;i<palette.length;i++){
-  let x=(i-(palette.length-1)*.5)*(residential?42:35)
-  let h=studio?17+i%2*5:residential?14+i*3:19+(i*5)%8,w=residential?13:14
-  const siding=new T.Color(palette[i]).multiplyScalar(.62).getHex()
-  tier(5,h,w,-26,-5,palette[i],0,x)
-  for(let z of [-26,-5])triangle([x-w,h+5,z],[x+w,h+5,z],[x,h+15,z],palette[i])
-  for(let s of [-1,1]){
-   const edge=x+s*(w+2)
-   const A=[edge,h+4,-28],B=[edge,h+4,-3],C=[x,h+15,-3],D=[x,h+15,-28]
-   triangle(A,B,C,roof);triangle(A,C,D,roof);tube(B,C,.65,trim)
-   tier(10,7,3.6,-5,-4.45,trim,0,x+s*8)
-   tier(10.6,5.8,3,-4.45,-4.2,0x203e4a,0,x+s*8)
-   tier(10.6,5.8,.19,-4.2,-4,trim,0,x+s*8)
-  }
-  // Clapboard shadows, corner boards and a small loft window.
-  for(let j=7;j<h+5;j+=2.35)tier(j,.23,w,-5.15,-4.67,siding,0,x)
-  for(let s of [-1,1]){
-   tier(5,h,.46,-5.55,-4.86,trim,0,x+s*(w-.5))
-   tier(9.44,.64,4.17,-5.05,-3.83,trim,0,x+s*8)
-   tier(13.8,.28,3.3,-4.38,-4,trim,0,x+s*8)
-  }
-  tier(h+5.4,4.55,2.6,-5.52,-4.8,trim,0,x)
-  tier(h+5.92,3.53,2.05,-4.84,-4.61,0x203e4a,0,x)
-  tier(h+5.92,3.53,.16,-4.65,-4.45,trim,0,x)
-  if(!studio){
-   tier(16,1,4.25,-5.32,-1.32,roof,0,x)
-   for(let s of [-1,1])tube([x+s*3.57,13,-5],[x+s*3.57,16,-1.7],.26,trim)
-  }
-  tier(5,11,2.8,-5,-4.3,roof,0,x)
-  tier(11,4,2,-4.3,-4,0x203e4a,0,x)
-  tier(h+7,9,1.7,-21,-18,0x835340,0,x+6)
-  if(studio)for(let j=-5;j<=5;j++)tier(17,1,1.24,-5,1,j%2?trim:palette[(i+1)%4],0,x+j*2.5)
+ function person(x,y,z,turn,coat,vest=0){
+  people.push([x,y,z,turn,coat,vest,people.length%2?0xbc805d:0xe6ad81,people.length%2?0x402820:slate,'watch'])
  }
- for(let i=-1;i<=1;i++){
-  if(residential&&i===0)continue
-  let x=i*(residential?28:50)
-  tier(.9,1.5,4,0,49,dock,0,x)
-  for(let j=2;j<49;j+=4)tier(2.41,.1,3.9,j,j+.36,post,0,x)
-  for(let j of [8,46])pile(x-3,j,6)
-  dockBox(x,24,9,49)
-  // Rods face open water from the ends of the outer floating fingers.
-  if(i!==0){
-   const [u,v]=point(x,47)
-   const pose=new T.Matrix4().makeTranslation(u,-1.1,v).multiply(new T.Matrix4().makeRotationY(angle)).multiply(new T.Matrix4().makeTranslation(0,0,-16))
-   porches.push({pose,base:new V(u,0,v),key:abs(u*.73+v*.11)%1,dock:true})
-  }
-  const side=i===1?-1:1,u=x+side*13
-  if(residential||style==='marina'&&i===0){
-   const home=residential&&i<0
-   const craft=liveaboard(home,a,i)
-   craft.position.set(u,0,26)
-   body.add(craft);floats.push(craft)
-   dockBox(u,26,home?16:14,home?34:38)
-   continue
-  }
-  const boatColor=[0xc35127,0x215573,0x26756b,0xe8dfcc,0x864833][(abs(a+b)+i+1)%5]
-  const hull=(y,k)=>[[-4,9],[-6,16],[-5.8,25],[-4,32],[0,37],[4,32],[5.8,25],[6,16],[4,9]]
-   .map(([dx,z])=>[u+dx*k,y+max(0,z-25)*.106,z])
-  bridge(hull(-2,.69),hull(3,1),boatColor)
-  bridge(hull(3,1),hull(4,1),trim);cap(hull(4,1),dock)
-  tier(4,1.68,4,14,26,trim,.34,u)
-  tier(5.68,2.68,3.66,15,24,0x203e4a,.44,u)
-  tier(8.36,.66,4.12,14,25,trim,0,u)
-  for(let s of [-1,1]){
-   for(let v of [16,20,23])tube([u+s*3.67,5.67,v],[u+s*3.27,8.36,v],.21,trim)
-   tube([u+s*4,5,31],[u,6.9,37],.15,trim)
-   for(let v of [16,23])tube([u+s*6,1.36,v],[u+s*6,3.96,v],.72,trim)
-  }
-  dockBox(u,23,12,28)
-  if(!fishing&&i!==0&&(i<0||residential)){
-   const mast=34+6*(i+1)
-   tube([u,4,22],[u,mast,22],.42,trim)
-   for(let v of [10,36])tube([u,4,v],[u,mast-2,22],.14,roof)
-   triangle([u,mast,22],[u,mast-4,22],[u+6,mast-2,22],boatColor)
-  }else{
-   tube([u,7,18],[u,18,18],.5,trim)
-   if(!fishing){
-    for(let side of [-1,1]){
-     tube([u+side*4,5,10],[u+side*4,10,10],.21,trim)
-     tube([u+side*4,10,10],[u+side*4,9,17],.21,trim)
-    }
-    tier(9.6,.54,4.5,9,17,i===0?0xe9b352:0x3d7f87,0,u)
-    tube([u,17,18],[u,18,18],1.34,trim)
-   }
-   for(let j=0;j<(fishing?3:1);j++)tier(4+1.6*j,1.5,3,10,14,j%2?0xf0a32a:0x177a81,0,u)
+ function trees(coords){
+  for(const [x,z] of coords){
+   const y=ground(x,z)
+   tips.push(...orchardTree(yard,x,y,z,x*.72))
+   shadows.push([x,0,z,8,5,.44])
   }
  }
- if(fishing){
-  tube([66,5,-10],[66,39,-10],1.7,0xdc8b29)
-  tube([66,38,-10],[39,45,22],1.3,0xe9aa40)
-  tube([39,45,22],[39,12,22],.27,roof)
-  tier(7,5,4,18,26,0x3e6451,0,39)
+ function fence(x,z,count,step){
+  for(let i=0;i<=count;i++){
+   const u=x+step*i,y=ground(u,z)
+   box(u,y-.8,z,.68,5,.64,wood)
+   if(i)for(const h of [1.4,3.5])tube([u-step,ground(u-step,z)+h,z],[u,y+h,z],.29,wood,5)
+  }
  }
- if(residential){
+ function roof(x,y,z,w,d,h,color,wall){
+  for(const end of [-1,1]){
+   const v=z+end*d/2
+   triangle([x-w/2,y,v],[x,y+h,v],[x+w/2,y,v],wall)
+   for(const s of [-1,1])tube([x,y+h+.2,v+end],[x+s*(w/2+1.4),y-.4,v+end],.52,cream,4)
+  }
+  for(const side of [-1,1]){
+   const u=x+side*(w/2+1.4)
+   quad([x,y+h,z-d/2-1],[u,y-.6,z-d/2-1],[u,y-.6,z+d/2+1],[x,y+h,z+d/2+1],color)
+   for(let k=1;k<d+2;k+=2)tube([x,y+h,z-d/2-1+k],[u,y-.57,z-d/2-1+k],.104,color,4)
+  }
+ }
+ function house(x,z,w,d,levels,wall,paint,roofColor,rise,label='',porch=true){
+  const front=z+d/2,base=max(...[-1,0,1].flatMap(i=>[-1,1].map(j=>ground(x+i*w/2,z+j*d/2))))+1.4
+  const top=base+levels*11
+  localBlock(body,x,z-depth,w,d,top+rise)
+  box(x,base-3,z,w,3,d,0x716860)
+  box(x,base,z,w,top-base,d,wall)
+  for(let h=base+1;h<top;h+=.97)box(x,h,front,w,.105,.14,wall)
   for(const s of [-1,1]){
-   deckChair(yard,s*38,5,-.88,s>0?0xf2c153:0x398987)
-   garden(yard,s*12,5,-2,4)
-   garden(yard,s*35,5,-12,4)
+   box(x+s*(w/2-.35),base,front,.78,top-base,.63,paint)
+   for(let k=0;k<levels;k++)for(let j=-1;j<=1;j++){
+    box(x+s*w/2,base+k*11+2.6,z+j*d*.31,.36,5.6,d*.19,cream)
+    box(x+s*(w/2+.19),base+k*11+3,z+j*d*.31,.09,4.8,d*.16,glass)
+   }
   }
-  logStack(yard,-5.4,5,-2.35)
-  porchCoffee(yard,5.2,5,-1.5)
-  // Rack runs along the central boardwalk.
-  kayakRack(yard,0,5,-14,0xeb9026)
-  tender(yard,34,24)
-  tube([34,4,37],[31,3,38],.13,trim)
-  dockBox(34,24,8,18)
-  airDrift(body,-15,30,-19,1.17)
+  const n=max(1,Math.floor(w/16)),step=w/(2*n+1)
+  for(let k=0;k<levels;k++){
+   for(let j=-n;j<=n;j++){
+    const u=x+step*j,y=base+k*11,door=!j&&!k,span=door?4.6:step*.6
+    box(u,y+(door?0:2),front+.18,span+1,door?8.8:6.7,.55,paint)
+    box(u,y+(door?0:2.52),front+.5,span,door?8.3:5.7,.21,door?green:glass)
+    if(door)box(u,y+4,front+.66,3.4,3.6,.16,glass)
+    else{
+     box(u,y+2.5,front+.66,.25,5.7,.24,cream)
+     box(u,y+5.5,front+.66,span,.27,.26,cream)
+     box(u,y+1.8,front+.56,span+1.4,.44,1.18,cream)
+    }
+   }
+  }
+  roof(x,top,z,w,d,rise,roofColor,wall)
+  if(label)sign(x,top+rise*.32,front,min(w*.63,rise*2.4),label,paint)
+  else{
+   box(x,top+.8,front,w*.15,rise*.39,.64,paint)
+   box(x,top+1.25,front+.42,w*.12,rise*.31,.2,glass)
+  }
+  box(x+w*.31,top,z-3,2.7,rise*.75,3.2,0x904e36)
+  if(porch){
+   box(x,base-1,front+3,w+2,1,7,wood)
+   quad([x-w/2,base+10.8,front],[x+w/2,base+10.8,front],[x+w/2,base+9,front+7],[x-w/2,base+9,front+7],roofColor)
+   box(x,base+8.47,front+6.93,w,.74,.66,paint)
+   for(let i=0;i<=5;i++)box(x+(w-2)*(i/5-.5),base,front+6,.54,9,.55,paint)
+   for(const s of [-1,1]){
+    const u=x+s*(w/4+2)
+    box(u,base+3.1,front+6,w/2-4,.41,.52,paint)
+    for(let j=4;j<w/2;j+=1.51)box(x+s*j,base,front+6,.24,3.1,.24,paint)
+   }
+   for(let i=0;i<4;i++)box(x,base-3.4,front+7+i,7,3-i*.68,1.09,wood)
+  }
+  shadows.push([x,0,z,w*.61,d*.66,.55,0,1])
+  return base
  }
- const buildings=mesh()
- lightWindows(buildings.geometry,buildings.material,true)
- body.add(buildings)
- dockHands(scene,residential,fishing?0xe99e29:0x27837b)
- const workers=scene.animate
+
+ function pier(x,z,w,d,h=3){
+  box(x,h-1.6,z,w,1.6,d,beam)
+  box(x,h-.56,z,w+.38,.56,d,0xac8461)
+  if(z+d/2>0)block(x,z,w,d)
+  for(const side of [-1,1]){
+   const n=Math.ceil(d/15)
+   for(let i=0;i<=n;i++){
+    const u=x+side*(w/2-.2),v=z+d*(i/n-.5)
+    tube([u,-4,v],[u,h+2,v],.74,beam,8)
+    tube([u,h+2,v],[u,h+2.56,v],.78,cream,8)
+   }
+  }
+  for(let j=1;j<d;j+=1.6)box(x,h-.02,z+j-d/2,w,.055,.083,wood)
+ }
+ function ramp(x,z,h,end,bottom,w,color,rail=true){
+  const v=(u,f,offset)=>[x+u,h+(bottom-h)*f+offset,z+(end-z)*f]
+  quad(v(-w/2,0,0),v(w/2,0,0),v(w/2,1,0),v(-w/2,1,0),color)
+  const n=Math.ceil((end-z)/6)
+  for(const side of [-w/2,w/2]){
+   tube(v(side,0,0),v(side,1,0),.42,color)
+   if(rail){
+    tube(v(side,0,3),v(side,1,3),.19,cream)
+    for(let j=0;j<=n;j++)tube(v(side,j/n,0),v(side,j/n,3),.14,cream)
+   }
+  }
+  if(!rail)for(let i=1;i<n*6;i++)tube(v(-w/2,i/(n*6),0),v(w/2,i/(n*6),0),.089,slate)
+  if(end>0)block(x,max(0,z)/2+end/2,w,end-max(0,z))
+ }
+ function berth(x,z,sail,hullColor){
+  const kit=shipyard(),{tube,tier,triangle}=kit
+  const ring=(y,k)=>[[-4,-14],[-6,-7],[-5.8,2],[-4,9],[0,14],[4,9],[5.8,2],[6,-7],[4,-14]].map(([u,v])=>[u*k,y+max(0,v-2)*.106,v])
+  kit.bridge(ring(-2,.69),ring(3,1),hullColor)
+  kit.bridge(ring(3,1),ring(4,1),cream);kit.cap(ring(4,1),wood)
+  tier(4,1.68,4,-9,3,cream,.34)
+  tier(5.68,2.68,3.66,-8,1,glass,.44)
+  tier(8.36,.66,4.12,-9,2,cream)
+  for(const s of [-1,1]){
+   for(const v of [-7,-3,0])tube([s*3.67,5.67,v],[s*3.27,8.36,v],.21,cream)
+   tube([s*4,5,8],[0,6.9,14],.15,cream)
+   for(const v of [-7,0])tube([s*6,1.36,v],[s*6,3.96,v],.66,cream)
+  }
+  const h=sail?39+sin(x)*6:15
+  tube([0,4,0],[0,h,0],.34,cream)
+  if(sail){
+   for(const v of [-13,13])tube([0,4,v],[0,h-2,0],.128,slate)
+   triangle([0,h,0],[0,h-3,0],[5,h-2,0],red)
+   tube([0,12,0],[0,12,-12],.79,cream)
+  }else tube([-4,14,0],[4,14,0],.34,cream)
+  const craft=kit.mesh()
+  craft.position.set(x,0,z);root.add(craft);floats.push(craft);block(x,z,12,29)
+ }
+ if(style==='village'){
+  const y=house(-12,-23,41,26,1,red,cream,slate,14)
+  sign(-12,y+15,-9.45,21,'ROCK SALT','#822f22')
+  house(29,-22,35,24,1,0xccaf74,green,0x4c6055,11,'MERCANTILE')
+  house(-46,-28,22,23,1,0x497d83,cream,slate,8)
+  pier(-10,-1,56,14,y)
+  for(const u of [-29,-18,-5,7]){
+   porchCoffee(yard,u,y,.8)
+   deckChair(yard,u-3,y,-1,green)
+   garden(yard,u,y,4,3.7)
+  }
+  person(-11,y,1,1,green);person(-8,y,2,-1,red)
+  trees([[51,-13],[-41,-6],[18,-44]])
+ }else if(style==='home'||style==='farm'){
+  const farm=style==='farm',x=farm?18:0
+  const y=house(x,-37,32,32,farm?2:1,farm?red:0xfff9e8,farm?cream:green,farm?slate:0x829397,farm?17:12)
+  if(farm){
+   const by=house(-38,-49,36,38,1,0x894431,cream,0x575450,14,'',false)
+   box(-38,by,-29,34,11,1,0x953e2b)
+   for(const u of [-43,-33]){
+    box(u,by,-28.35,9.8,10.6,.5,0x713426)
+    for(const s of [-1,1]){
+     tube([u-4.8*s,by,-28],[u+4.8*s,by+10,-28],.27,cream,4)
+     box(u+4.7*s,by,-28,.36,10.6,.45,cream)
+    }
+   }
+   house(43,-41,18,24,1,red,cream,slate,9)
+   // Projecting bay and fretwork on the farmhouse.
+   box(10,y,-19,10,21,6,red)
+   roof(10,y+21,-19,10,6,9,slate,red)
+   for(const h of [y+2,y+13]){
+    box(10,h,-15.86,8,7,.4,cream)
+    for(const j of [-1,0,1])box(10+2.5*j,h+.6,-15.56,2,5.8,.23,glass)
+   }
+   fence(-63,-4,6,10);fence(29,-6,4,9)
+   pastureAnimals({ground,kind:'sheep',dir:1,x:a,angle},root,[[-51,-18],[-39,-13],[-29,-16],[-24,-10],[-15,-21]])
+   trees([[-65,-30],[57,-16],[44,-11],[-8,-24],[-11,-43]])
+  }else{
+   trees([[-27,-14],[-36,-28],[24,-25],[35,-18],[27,-8],[-21,-40]])
+   fence(-38,-6,3,9)
+   for(let j=0;j<11;j++)box(2*sin(j*.38),ground(0,j-11)-.29,j-11,5,.48,1.32,0xc6ab81)
+   pier(14,7,5,23,bank+.6);ramp(14,18,bank+.6,39,2,4,wood);pier(14,43,12,8,2)
+  }
+ }else if(style==='launch'){
+  ramp(0,-20,bank+.42,1,bank+.39,17,0x9a9488,false)
+  ramp(0,1,bank+.39,28,-3,17,0x9a9488,false)
+  kayakRack(yard,-19,ground(-19,-19),-19,0xde4826)
+  kayakRack(yard,-19,ground(-19,-12),-12,0xfaa428)
+  const y=ground(18,-16)
+  const cart=shipyard()
+  tender(cart,0,0)
+  const skiff=cart.mesh();skiff.position.set(18,y+2,-16);root.add(skiff)
+  for(const s of [-1,1]){
+   tube([18+s*3,y+1,-16],[18+s*4,y+1,-16],1.21,slate,10)
+   tube([18+s*3,y+1.6,-19],[18,y+1.6,-30],.31,slate)
+   tube([s*10,bank-2,-1],[s*10,bank+4,-1],.55,wood)
+  }
+  person(12,y,-14,1,slate,0xf99226);person(-12,bank,-7,-1,red,0xf7bd38)
+  fence(-39,-21,3,8);trees([[29,-22],[-32,-12]])
+
+ }else if(style==='store'||style==='lodge'){
+  const lodge=style==='lodge',length=lodge?84:36,h=bank+1
+  house(lodge?-22:7,-27,lodge?49:36,29,lodge?2:1,0xf4e9d5,green,slate,lodge?12:14,lodge?'SPRINGWATER':'GENERAL STORE')
+  house(lodge?29:-29,-22,19,19,1,lodge?0x69868b:red,cream,slate,8)
+  if(lodge){
+   // Upper gallery facing Active Pass.
+   box(-22,bank+12,-11,50,.86,6,wood)
+   for(const y of [bank+15,bank+21])box(-22,y,-8,50,.57,.47,cream)
+   for(let j=-46;j<=2;j+=2)box(j,bank+12,-8,.31,j%8===0?9:3,.3,cream)
+  }
+  pier(0,length/2-2,9,length+4,h)
+  pier(0,length+4.5,21,9,h)
+  for(const s of [-1,1]){
+   tube([s*4,h+2,-2],[s*4,h+2,length],.25,cream)
+   ramp(s*8,length+9,h,length+31,2,5,slate)
+   pier(s*20,length+34,31,6,2)
+   box(s*20,2,length+36.8,30,.24,.44,0xffca39)
+   pier(s*36,length+19,5,36,2)
+   berth(s*46,length+18,false,s>0?red:green)
+  }
+  person(2,h,length-5,2,red);person(-2,h,length+3,0,slate)
+  trees([[46,-19],[-51,-17],[34,-8]])
+ }else if(style==='club'||style==='resort'){
+  const hotel=style==='resort',h=bank+1
+  if(hotel){
+   for(const side of [-1,1]){
+    house(side*46,-47,40,36,2,0xa8643f,beam,0x455043,13)
+    house(side*26,-64,27,33,3,0xb97649,beam,slate,13)
+   }
+   const y=house(0,-42,44,35,3,0xb57953,beam,0x464342,16,'POETS COVE')
+   for(const j of [-1,0,1]){
+    const u=j*14
+    box(u,y,-22,3.4,33,3.4,0x77685c)
+    for(const v of [y+11,y+22]){
+     box(u,v,-21,14,.72,7,beam)
+     box(u,v+3,-17.6,14,.4,.4,wood)
+     for(let i=-6;i<=6;i+=2)box(u+i,v,-17.6,.19,3,.19,slate)
+    }
+   }
+   box(37,bank,-11,27,.38,15,cream);box(37,bank+.4,-11,25,.15,13,0x40babb)
+   for(const u of [-47,-35,-23]){
+    tube([u,bank,-10],[u,bank+9,-10],.18,beam)
+    const rim=i=>[u+5*cos(PI*i/4),bank+8,-10+5*sin(PI*i/4)]
+    for(let i=0;i<8;i++)triangle(rim(i),rim(i+1),[u,bank+10,-10],i%2?cream:0xb75028)
+    deckChair(yard,u,bank,-9,cream)
+   }
+  }else{
+   house(-23,-26,37,24,1,0x496980,cream,0x8b4333,12,'')
+   pier(18,-3,39,19,h)
+   sign(18,h-2,6.53,21,'OTTER BAY','#274452')
+   for(let j=0;j<5;j++){
+    const u=j*8+2
+    tube([u,h,-7],[u,h+21,-7],.24,cream)
+    box(u+3,h+16,-7,6,4,.14,[red,cream,0x2874aa,0xf5b52f,red][j])
+    garden(yard,u,h,4,3)
+   }
+  }
+  trees([[-57,-11],[59,-12],[66,-24]])
+  ramp(0,0,h,32,2.6,6,wood)
+  pier(0,36,hotel?156:124,8,2.6)
+  for(const s of [-1,1]){
+   for(let j=0;j<(hotel?3:2);j++){
+    const u=s*(15+26*j)
+    pier(u,56,4,33,2.6)
+    berth(u-s*9,56,j!==1||hotel,j===0?green:j===1?slate:red)
+   }
+  }
+  if(!hotel)pier(-60,53,7,42,4)
+  person(-4,2.6,36,1,red);person(5,2.6,36,-1,green)
+ }else{
+  landmarkCliff(style,bank,root,a,angle)
+ }
+ if(tips.length)root.add(fruitBoughs(tips))
+ if(shadows.length)contactPads(root,shadows,ground)
+ if(style!=='ridge'&&style!=='bluff'){
+  const buildings=yard.mesh()
+  lightWindows(buildings.geometry,buildings.material,true)
+  root.add(buildings)
+ }
+ const visitors=people.length?crewRig(people):null
+ if(visitors)root.add(visitors)
  scene.animate=(time=t)=>{
-  workers(time)
+  visitors?.userData.pose(time)
   for(const craft of floats){
-   const [u,v]=point(craft.position.x,26)
+   const [u,v]=point(craft.position.x,craft.position.z)
    const wave=seaLevel(u,v,time)
    craft.position.y=.4*wave+.12*sin(time*1.35+u)
    craft.rotation.z=.023*sin(time+u)+wave*.018
@@ -250,51 +478,80 @@ function waterfront([a,b,name,style]){
  }
 }
 
-
-// Undercuts and pockets are cut into the added rock skin. Its back edge
-// remains on land and the navigable coast polygon stays untouched.
-function sandstone([a,b,name]){
- const site=coastalLocation(a,b),{y}=shoreAnchor(site)
- const scene=shoreScene(site,name,66,13,9,820),{body}=scene
- const {triangle,mesh}=shipyard()
- scene.regional=true
- const H=min(54,y+8)
- const palette=[0x927353,0xa58a67,0x79624f,0xb29672]
- const dark=new T.Color(0x191c1a),stone=new T.Color()
- function vertex(i,j){
-  const x=i*1.5,h=j*H/32,v=h+.039*x+1.2*sin(x*.18)+.7*cos(x*.49)
-  const strata=sin(v*1.37)+.5*sin(v*2.91)
-  const taper=1-smooth(19,54,abs(x+4*sin(v*.19)))
-  const curl=sin(x*.23+v*.12)+sin(x*.56-h*.27)
-  const pocket=smooth(.45,1.7,cos(x*1.23+.54*sin(h*2))+cos(v*1.55+sin(x*.5)))
-  const ledge=.72+.13*sin(x*.11+a)+.09*cos(x*.22+b)
-  const z=-31+taper*(1-smooth(H*(ledge-.18),H*ledge,h))*(41+strata*.77+curl*1.23-1.58*pocket)
-  stone.set(palette[Math.floor(abs(v)*.53)%4])
-  stone.lerp(dark,min(.97,.35*pocket+.17*(1-smooth(1,7,h))))
-  return {p:[x,h-1,z],color:stone.getHex()}
- }
+function landmarkCliff(style,bank,root,a,angle){
+ const ridge=style==='ridge',width=ridge?116:198
+ const {triangle,mesh,bridge,cap}=shipyard()
+ const crest=x=>bank+(1-smooth(width*.55,width,abs(x)))*(ridge?25+13*sin(x*.029):14+7*cos(x*.043)+2*sin(x*.19))
+ const lip=x=>ridge?7:14+4*sin(x*.12)
+ const slope=(x,z)=>bank+(crest(x)-bank)*smooth(-82,lip(x),z)
+ const grass=ridge?0xb3a15a:0x686f3b
  let last
- for(let i=-36;i<=36;i++){
-  const column=Array.from({length:33},(_,j)=>vertex(i,j))
-  if(last)for(let j=0;j<32;j++){
-   const A=last[j],B=column[j],C=column[j+1],D=last[j+1]
-   triangle(A.p,B.p,C.p,A.color);triangle(C.p,D.p,A.p,D.color)
+ for(let i=-96;i<=96;i++){
+  const x=width*i/96,y=crest(x),column=[]
+  for(let j=0;j<=42;j++){
+   const f=j/42,v=y*f-3*(1-f),bend=sin(.06*x)+.52*sin(.14*x)+.65*cos(.31*x)
+   const strata=sin(j*1.77)+.47*sin(j*4.2)
+   const h=v+sin(PI*f)*(bend*1.75+x*.017)
+   const groove=sin(.16*x+v*.042)+.55*sin(.34*x-v*.037)
+   const taper=1-smooth(width*.72,width,abs(x))
+   const depth=-12+taper*(12+lip(x)+(1-f)*(ridge?6:11)+sin(PI*f)*(strata*1.1+groove*4))
+   column.push([x,h,depth])
+  }
+  for(let k=1;k<=18;k++){
+   const z=lip(x)-(lip(x)+87)*k/18
+   column.push([x,slope(x,z)-smooth(-80,-87,z)*2,z])
+  }
+  if(last)for(let j=0;j<column.length-1;j++){
+   const p=last[j],q=column[j],r=column[j+1],v=last[j+1],tint=j<42?0:grass
+   triangle(p,q,r,tint);triangle(p,r,v,tint)
   }
   last=column
  }
- const cliff=mesh()
- cliff.material.onBeforeCompile=shader=>{
-  shader.uniforms.grain={value:grain}
-  shader.vertexShader='varying vec3 facePos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfacePos=position;')
-  shader.fragmentShader='varying vec3 facePos;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-   #include <color_fragment>
-   vec3 fleck=texture2D(grain,facePos.xy*.017).rgb;
-   float beds=sin(facePos.y*5.2+facePos.x*.35+fleck.r);
-   diffuseColor.rgb*=.82+.35*fleck.g+.13*beds*(1.-smoothstep(.2,1.,fwidth(facePos.y)));
-  `)
+ // Unequal tilted blocks fracture the outcrop across the bedding.
+ let seed=729
+ const rand=()=> (seed=seed*16807%2147483647)/2147483647
+ for(let i=0;i<230;i++){
+  const x=width*(rand()-.5)*1.85,h=crest(x),f=rand()**1.36
+  const w=5+rand()*17,d=4+rand()*11,high=4+rand()*22
+  const y=f*h-4,z=lip(x)+(1-f)*8-6-23*smooth(width*.72,width,abs(x))
+  const tilt=.34*(rand()-.5)
+  const rim=Array.from({length:8},(_,j)=>{
+   const t=(j+rand()*.53)*PI/4
+   return [w*cos(t),d*sin(t),rand()*high*.31]
+  })
+  const ring=(k,r)=>rim.map(([u,v,q])=>[x+u*r+k*3,min(crest(x+u*r)-1,y+high*k+u*tilt+q),z+r*v-k*2])
+  const top=ring(1,.69),middle=ring(.61,1)
+  bridge(ring(-.48,.86),middle,0)
+  bridge(middle,top,0)
+  cap(top,0)
  }
- body.add(cliff)
-
+ // Reuse the coast material for mineral seams, lichen, the wet line and
+ // storm haze. Mark the top separately for wind-dried grass above the rock.
+ const cliff=mesh(),g=cliff.geometry,n=g.attributes.position.count
+ const turf=new Float32Array(n).fill(-1),climate=new Float32Array(n*2)
+ for(let j=0;j<n;j++){
+  if(g.attributes.color.getY(j)>0){
+   turf[j]=0
+   climate[2*j]=ridge?.93:.56
+  }
+ }
+ g.setAttribute('village',new T.BufferAttribute(turf,1))
+ g.setAttribute('habitat',new T.BufferAttribute(climate,2))
+ g.setAttribute('shoreType',new T.BufferAttribute(new Float32Array(n),1))
+ cliff.material=ground
+ root.add(cliff)
+ const grove=shipyard()
+ for(let i=0;i<(ridge?10:56);i++){
+  const x=width*.91*sin(i*4.32),z=-18-31*(.5+.5*cos(i*2.31)),y=slope(x,z),height=13+10*cos(i*5.2)
+  grove.tube([x,y-2,z],[x+2,y+height,z],.5,0x513927)
+  for(let k=1;k<6;k++){
+   const top=[x+2,y+height*(.38+k*.14),z]
+   const rim=j=>[x+2+(7-k)*cos(j*PI/4),top[1]-height*.39+sin(j),z+(7-k)*sin(j*PI/4)]
+   for(let j=0;j<8;j++)grove.triangle(rim(j),rim(j+1),top,k%2?0x294d38:0x365538)
+  }
+ }
+ if(ridge)pastureAnimals({kind:'goat',ground:slope,dir:1,angle,x:a},root,[[-25,-3],[-13,2],[3,-3],[17,3],[29,0]])
+ root.add(grove.mesh())
 }
 
 // All dimensions below are local to the vessel. The tow and hull share
@@ -316,6 +573,7 @@ function tugAndBoom(){
  bridge(outline(1,14.15),outline(2.4,14.63),0xb34a32,hullCode("steel",12))
  bridge(outline(8.8,15.94),outline(9.6,16.15),0xeccba1,hullCode("steel",12))
  tier(31.95,.48,12,-147,-122,orange)
+ railLights(group,tube,11.3,32.43,-145.8,1.18)
  for(let x of [-5,0,5]){
   tube([x,22,-145],[x,30,-144],.43,paint)
   tube([x,22,-124],[x,30,-125],.43,paint)
@@ -433,6 +691,9 @@ function tallShip(){
   const n=Math.ceil(Math.hypot(A[0]-B[0],A[2]-B[2])/6)
   for(let j=0;j<n;j++)tube(rail(j/n,0),rail(j/n,3),.19,ivory,4)
  }
+ // The forward stanchions carry the lanterns above the rising sheer.
+ const [beam,deckY,bowZ]=last[5]
+ railLights(group,tube,beam,deckY+3.22,bowZ,1.16)
  tier(8,5.5,8,25,44,wood)
  door(0,8,25,"bow",5.45,"wood")
  tier(13.5,.88,8.8,24,45,ivory)

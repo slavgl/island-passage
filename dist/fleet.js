@@ -192,8 +192,8 @@ function buildPattern(model){
   deck(H-7,1.45,2*wing,24,2,accent,z)
   wheelhouse(parts,bridgeGlass,z,H-5.55,H-.2,wing-1.9,10,sign||-1)
   deck(H-.2,1.1,2*wing+1,25,2,shell,z)
+  if(sign<=0)fitSidelights(body,cyl,wing-1,H+.9,z-10.6,1.45)
   for(let face of [-1,1]){
-   box(face*(wing+.75),H+.57,z-9.7,1.91,1.32,2.3,face>0?green:red)
    cyl(face*8,H+2.3,z,1.7,3.1,rail)
    cyl(face*11,H+4.4,z+1,.16,8.4,steel)
   }
@@ -444,11 +444,11 @@ function patrolFrigate(){
  tier(31,2,15,-54,-23,grey)
  tier(33,5.4,13.7,-52,-25,grey,-.57)
  tier(38.4,1.2,15.3,-54,-24,light)
+ fitSidelights(body,cyl,14.5,39.6,-52.5,1.26)
  for(let j=-4;j<=4;j++)box(j*2.84,35.8,-52.45,2.45,3.54,.4,glass).userData.lamp=2
  for(const side of [-1,1]){
   for(let j=0;j<6;j++)box(side*14.1,35.8,-49+j*3.94,.56,3.6,3.33,glass).userData.lamp=2
   for(let j=0;j<19;j++)cyl(side*14.25,18,-55+j*5.6,.66,.68,black,'x')
-  box(side*14.8,39.5,-47,1,1.2,1.5,side===1?green:red)
   for(let z of [-42,30]){
    box(side*14.4,17,z,.73,6.78,3.55,slate)
    box(side*14.8,17,z,.25,6.4,3.17,light)

@@ -28,6 +28,7 @@ function passageShip(kind){
    if(s===1)for(let i=-31;i<-13;i+=2)tube([-10,5.8,i],[10,5.8,i],.12,rail)
    crowd.push([s*12.24,6,12*s],[s*12.24,6,29])
   }
+  railLights(body,tube,14,8.1,-23)
   tier(4.7,1.5,11,-16,34,white);tier(6.2,.16,8,13,33,teak,0,0,.85)
   tier(6.2,3,9,-13,13,white,1);tier(9.2,3.7,8,-12,13,glass,1.4)
   yard.door(0,6.36,13.04,"aft",6,"glass")
@@ -217,6 +218,7 @@ function passageShip(kind){
    }
    for(let x=-30;x<=30;x+=6)tube([x,sunDeck+5.0,-142],[x,sunDeck+9.0,-140],.32,white)
    tier(sunDeck,5,35,-140,-110,white,1);tier(sunDeck+5.0,4,35,-142,-112,shadow,2);tier(sunDeck+9.0,1,36,-143,-110,white)
+   railLights(body,tube,35.75,sunDeck+4.6,-138.8,1.62)
    // Bridge wings and a raked signal mast.
    for(const s of [-1,1]){
     for(let z=-139;z<-112;z+=5)tube([s*35,sunDeck+5.0,z],[s*33,sunDeck+9.0,z],.27,rail)
@@ -298,6 +300,7 @@ function passageShip(kind){
      for(let x=-15;x<=15;x+=5)tier(y,1.56,1.35,114+s*12-.21,114+s*12+.21,glass,0,x)
     }
    }
+   railLights(body,tube,33,79,99.2,1.62)
    tier(70,4,33,99,128,white);tier(74,4,33,99,128,glass,1);tier(78,1,34,98,129,white)
    for(let x=-30;x<=30;x+=4){
     for(const z of [99,128])tier(74,4,.21,z-.18,z+.18,rail,0,x)

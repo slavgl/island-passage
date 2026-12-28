@@ -94,9 +94,13 @@ test('the collection covers distinct photo subjects, named vessels and special e
  const {photoSlot,photoSlots,groups,entries}=vm.runInNewContext(regions.slice(0,regions.indexOf('const deltaPort='))+
   moments+catalog+layout+';({photoSlot,photoSlots,groups,entries:momentEntries})')
  const slots=Object.values(groups).flat()
- assert.equal(slots.length,64)
- assert.equal(new Set(slots).size,64)
- assert.equal(photoSlots.size,33)
+ assert.equal(slots.length,68)
+ assert.equal(new Set(slots).size,68)
+ assert.equal(photoSlots.size,37)
+ for(const name of ['Sheep farm','Horse paddock','Cattle farm','Vineyard']){
+  assert.ok(groups.Shore.includes(name))
+  assert.equal(photoSlot({name}),name)
+ }
  for(const [moment,,subject] of entries){
   assert.ok(slots.includes(moment),moment)
   assert.ok(!slots.includes(subject),subject)
@@ -110,7 +114,17 @@ test('the collection covers distinct photo subjects, named vessels and special e
  assert.equal(photoSlot({name:'Sailboat',collectible:'Vessel in distress'}),'Vessel in distress')
  assert.equal(photoSlot({name:'Frigate · Cape Sentinel'}),'Frigate')
  assert.equal(photoSlot({name:'Gull'}),null)
- assert.equal(photoSlot({name:'Salt Spring marina'}),'Salt Spring marina')
+ const {landmarkKeys,landmarkNames}=vm.runInNewContext(regions.slice(0,regions.indexOf('const deltaPort='))+
+  ';({landmarkKeys,landmarkNames})')
+ assert.equal(landmarkKeys.size,10)
+ assert.equal(landmarkNames.size,10)
+ for(const [legacy,name] of landmarkNames){
+  assert.ok(groups.Landmarks.includes(name))
+  assert.equal(photoSlot({name:legacy}),name)
+  assert.equal(landmarkKeys.get(name),legacy)
+  assert.equal(photoSlot({name}),name)
+ }
+ assert.equal(photoSlot({name:'Salt Spring marina'}),'Mahoi House')
 })
 
 test('special moments depend on the shutter pose and scene and can stack',()=>{
