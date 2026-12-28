@@ -275,31 +275,51 @@ function waterfront([a,b,name,style,,bank,,radius,eye,depth]){
  }
 
  function pier(x,z,w,d,h=3){
-  box(x,h-1.6,z,w,1.6,d,beam)
-  box(x,h-.56,z,w+.38,.56,d,0xac8461)
+  // The joists stop below the boards. Never draw two deck faces at h.
+  box(x,h-1.6,z,w,1.04,d,beam)
+  const boards=Math.ceil(d/1.6),pitch=d/boards
+  for(let i=0;i<boards;i++){
+   const v=z-d/2+i*pitch
+   tier(h-.56,.56,w/2+.19,v,v+pitch-.035,[0xac8461,0xa47c59,0xb08762,0xa9815e][i%4],0,x)
+  }
   if(z+d/2>0)block(x,z,w,d)
   for(const side of [-1,1]){
    const n=Math.ceil(d/15)
    for(let i=0;i<=n;i++){
-    const u=x+side*(w/2-.2),v=z+d*(i/n-.5)
-    tube([u,-4,v],[u,h+2,v],.74,beam,8)
-    tube([u,h+2,v],[u,h+2.56,v],.78,cream,8)
+    const u=x+side*(w/2+.44),v=z+d*(i/n-.5)
+    tube([u,-4,v],[u,h+2,v],.57,beam,8)
+    tube([u,h+2,v],[u,h+2.42,v],.61,cream,8)
    }
   }
-  for(let j=1;j<d;j+=1.6)box(x,h-.02,z+j-d/2,w,.055,.083,wood)
  }
  function ramp(x,z,h,end,bottom,w,color,rail=true){
   const v=(u,f,offset)=>[x+u,h+(bottom-h)*f+offset,z+(end-z)*f]
-  quad(v(-w/2,0,0),v(w/2,0,0),v(w/2,1,0),v(-w/2,1,0),color)
-  const n=Math.ceil((end-z)/6)
-  for(const side of [-w/2,w/2]){
-   tube(v(side,0,0),v(side,1,0),.42,color)
-   if(rail){
-    tube(v(side,0,3),v(side,1,3),.19,cream)
-    for(let j=0;j<=n;j++)tube(v(side,j/n,0),v(side,j/n,3),.14,cream)
+  if(rail){
+   // Divide the exact drop into equal risers. The float forms the last
+   // tread, so neither landing needs to overlap the staircase.
+   const risers=Math.ceil((h-bottom)/.74),count=risers-1
+   const run=(end-z)/count,rise=(h-bottom)/risers
+   for(let i=0;i<count;i++){
+    const y=h-rise*(i+1),back=z+i*run,front=z+(i+1)*run
+    tier(y-rise-.21,rise+.21,w/2,back,front,i%2?0xaf865e:0xa77c55,0,x)
+    // Vertical fascia catches the shadow under the nosing.
+    box(x,y-.26,front+.022,w,.26,.07,0x654531)
    }
+   for(const u of [-w/2,w/2]){
+    const a=v(u,0,0),b=v(u,1,0)
+    quad(a,b,v(u,1,-1.24),v(u,0,-1.24),color)
+    tube(a,b,.24,color)
+    for(const height of [1.59,3.34])tube(v(u,0,height),v(u,1,height),height>2?.21:.105,cream,8)
+    const posts=Math.ceil((end-z)/5)
+    for(let j=0;j<=posts;j++)tube(v(u,j/posts,-.37),v(u,j/posts,3.34),.16,cream)
+   }
+  }else{
+   // The public launch is a continuous ribbed slipway.
+   quad(v(-w/2,0,0),v(w/2,0,0),v(w/2,1,0),v(-w/2,1,0),color)
+   for(const side of [-w/2,w/2])tube(v(side,0,0),v(side,1,0),.42,color)
+   const n=Math.ceil(end-z)
+   for(let i=1;i<n;i++)tube(v(-w/2,i/n,0),v(w/2,i/n,0),.089,slate)
   }
-  if(!rail)for(let i=1;i<n*6;i++)tube(v(-w/2,i/(n*6),0),v(w/2,i/(n*6),0),.089,slate)
   if(end>0)block(x,max(0,z)/2+end/2,w,end-max(0,z))
  }
  function berth(x,z,sail,hullColor){
@@ -366,7 +386,9 @@ function waterfront([a,b,name,style,,bank,,radius,eye,depth]){
    trees([[-27,-14],[-36,-28],[24,-25],[35,-18],[27,-8],[-21,-40]])
    fence(-38,-6,3,9)
    for(let j=0;j<11;j++)box(2*sin(j*.38),ground(0,j-11)-.29,j-11,5,.48,1.32,0xc6ab81)
-   pier(14,7,5,23,bank+.6);ramp(14,18,bank+.6,39,2,4,wood);pier(14,43,12,8,2)
+   pier(14,6,7,20,bank+.6)
+   ramp(14,16,bank+.6,39,2,6,wood)
+   pier(14,44,14,10,2)
   }
  }else if(style==='launch'){
   ramp(0,-20,bank+.42,1,bank+.39,17,0x9a9488,false)
@@ -402,8 +424,8 @@ function waterfront([a,b,name,style,,bank,,radius,eye,depth]){
    ramp(s*8,length+9,h,length+31,2,5,slate)
    pier(s*20,length+34,31,6,2)
    box(s*20,2,length+36.8,30,.24,.44,0xffca39)
-   pier(s*36,length+19,5,36,2)
-   berth(s*46,length+18,false,s>0?red:green)
+   pier(s*38,length+19,5,36,2)
+   berth(s*48,length+18,false,s>0?red:green)
   }
   person(2,h,length-5,2,red);person(-2,h,length+3,0,slate)
   trees([[46,-19],[-51,-17],[34,-8]])
@@ -448,11 +470,11 @@ function waterfront([a,b,name,style,,bank,,radius,eye,depth]){
   for(const s of [-1,1]){
    for(let j=0;j<(hotel?3:2);j++){
     const u=s*(15+26*j)
-    pier(u,56,4,33,2.6)
+    pier(u,56,4,32,2.6)
     berth(u-s*9,56,j!==1||hotel,j===0?green:j===1?slate:red)
    }
   }
-  if(!hotel)pier(-60,53,7,42,4)
+  if(!hotel)pier(-60,57,7,34,4)
   person(-4,2.6,36,1,red);person(5,2.6,36,-1,green)
  }else{
   landmarkCliff(style,bank,root,a,angle)
@@ -1768,7 +1790,7 @@ function landingVillage(dock,index){
    g.fillStyle='#ffedc5';g.font='bold 68px Georgia';g.textAlign='center'
    g.fillText(shops[index],384,86,724)
    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
-   const sign=new T.Mesh(new T.PlaneGeometry(61,10),new T.MeshBasicMaterial({map}))
+   const sign=new T.Mesh(new T.PlaneGeometry(61,10),new T.MeshBasicMaterial({map,polygonOffset:true,polygonOffsetUnits:-2}))
    sign.rotation.y=PI;sign.position.set(x,34,v-34.3);dock.add(sign)
   }
   const car=palette[(index+i+3)%6]

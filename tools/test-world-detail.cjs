@@ -752,3 +752,43 @@ test('both landmark cliffs share the island shader and Brown Ridge supports graz
   }
  }
 })
+
+test('Mahoi House stairs descend evenly between non-overlapping landings',()=>{
+ const src=fs.readFileSync(require.resolve('../dist/regions.js'),'utf8')
+ const steps=[],landings=[]
+ const code=src.slice(src.indexOf(' function pier('),src.indexOf(' function berth('))
+ const site=src.match(/   pier\(14,6,.*\r?\n.*\r?\n.*/)[0]
+ const ctx={max:Math.max,bank:12,wood:1,beam:2,cream:3,box(){},tube(){},quad(){},
+  block(x,z,w,d){landings.push([z-d/2,z+d/2])},
+  tier(y,h,w,z,end){if(w===3)steps.push([z,end,y+h])}}
+ vm.runInNewContext(code+site,ctx)
+ assert.equal(landings.length,3)
+ assert.ok(steps.length>10)
+ assert.equal(landings[0][1],steps[0][0])
+ assert.equal(landings[2][0],steps.at(-1)[1])
+ const heights=[12.6,...steps.map(s=>s[2]),2]
+ const rise=10.6/(steps.length+1)
+ for(let i=1;i<heights.length;i++)assert.ok(Math.abs(heights[i-1]-heights[i]-rise)<1e-6)
+})
+
+test('each ferry mural uses only its exposed box face on both sides',()=>{
+ const src=fs.readFileSync(require.resolve('../dist/fleet.js'),'utf8')
+ const paint=new Proxy({},{get:()=>()=>{}})
+ const ctx={...env,Path2D:class {},document:{createElement:()=>({getContext:()=>paint})}}
+ const draw=vm.runInNewContext(src.slice(src.indexOf('function paintPassage('),src.indexOf('function portraitFerry('))+';paintPassage',ctx)
+ for(const model of ['player','classic','island','spirit','salish']){
+  const body=new T.Group()
+  draw(body,model,28)
+  assert.equal(body.children.length,2)
+  for(const part of body.children){
+   const {position,normal,uv}=part.geometry.attributes
+   const side=Math.sign(part.position.x),corners=new Set()
+   for(let i=0;i<position.count;i++){
+    if(normal.getX(i)!==side)continue
+    assert.ok(side*(position.getX(i)+part.position.x)>28)
+    corners.add([uv.getX(i),uv.getY(i)].join())
+   }
+   assert.equal(corners.size,4)
+  }
+ }
+})

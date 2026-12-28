@@ -28,7 +28,7 @@ function fleetLettering(name){
  p.font='bold 77px Georgia';p.textAlign='center';p.fillStyle=name==='329'?'#162d3e':'#102d49'
  p.fillText(name.toUpperCase(),c.width/2,94,c.width-14)
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- return new T.MeshLambertMaterial({map,alphaTest:.35,side:T.FrontSide})
+ return new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2,side:T.FrontSide})
 }
 function buildPattern(model){
  const spec={...ferryTypes[model],model,outlets:[]}
@@ -372,18 +372,24 @@ function paintPassage(body,model,B){
    p.restore()
   }
  }
+ // Paint the illustration directly on the exposed face. A separate
+ // plane 0.06 units above its backing used to flicker at ferry distances.
+ const rimX=3400*.27/length,rimY=200*.11/height
+ p.fillStyle='#112d43'
+ for(const u of [0,3400-rimX])p.fillRect(u,0,rimX,200)
+ for(const v of [0,200-rimY])p.fillRect(0,v,3400,rimY)
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- const mat=new T.MeshLambertMaterial({map})
- const backing=new T.BoxGeometry(.7,height,length)
- const edge=new T.MeshLambertMaterial({color:navy})
+ const mat=new T.MeshLambertMaterial({map,polygonOffset:true,polygonOffsetFactor:-.25,polygonOffsetUnits:-1})
  for(const side of [-1,1]){
-  const band=new T.Mesh(backing,edge)
-  band.position.set(side*(B-.24),y,z);body.add(band)
-  const panel=new T.PlaneGeometry(length-.54,height-.22)
-  // Mirror the port artwork so both pods swim toward local -Z.
-  if(side===1)for(let i=0;i<4;i++)panel.attributes.uv.setX(i,1-panel.attributes.uv.getX(i))
+  const panel=new T.BoxGeometry(.76,height,length)
+  const {normal,uv}=panel.attributes
+  for(let i=0;i<uv.count;i++){
+   // Sample the border on the edges. Both pods swim toward local -Z.
+   if(normal.getX(i)!==side)uv.setXY(i,.001,.005)
+   else if(side===1)uv.setX(i,1-uv.getX(i))
+  }
   const mural=new T.Mesh(panel,mat)
-  mural.rotation.y=side*PI/2;mural.position.set(side*(B+.17),y,z);body.add(mural)
+  mural.position.set(side*(B-.21),y,z);body.add(mural)
  }
 }
 function portraitFerry(body,restore){

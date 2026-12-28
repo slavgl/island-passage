@@ -1993,7 +1993,7 @@ if(R){
  const needles=new T.ShaderMaterial({
   uniforms:{...weather,atlas:{value:atlas},shadeMap:{value:canopy}},side:T.DoubleSide,
   transparent:true,forceSinglePass:true,depthWrite:true,
-  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap,shadeMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation,leafTransmission;
+  vertexShader:cloudField+ridgeAirGLSL+`uniform sampler2D villageMap,shadeMap;uniform float density,breeze,weatherTime,rainfall,dusk,night,mistLevel; uniform vec3 lightDir; uniform vec2 gustDir; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation,leafTransmission,boughHeight;
   void main(){
    vec4 base=instanceMatrix[3];
    vec3 right=vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x);
@@ -2002,6 +2002,7 @@ if(R){
    vec3 axis=mix(vec3(0.,1.,0.),up,smoothstep(.6,1.,pitch)*.54);
    float range=length(cameraPosition.xz-base.xz);
    layer=position.z;
+   boughHeight=uv.y;
    bool branch=layer>.5;
    float apparentRange=range*clamp(2.1/projectionMatrix[1].y,.55,1.);
    if(branch&&apparentRange>930.){
@@ -2067,7 +2068,7 @@ if(R){
    elevation=(world.y-cameraPosition.y)/max(1.,length(world-cameraPosition));
    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`,
-  fragmentShader:stormAirGLSL+`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation,leafTransmission;
+  fragmentShader:stormAirGLSL+`uniform vec3 haze;uniform float dusk,rainfall,night;uniform sampler2D atlas; varying vec2 tex;varying vec3 tint,air;varying float mist,treeFade,layer,elevation,leafTransmission,boughHeight;
   void main(){
    vec4 leaf=texture2D(atlas,tex);
    if(layer>.5&&leaf.r>leaf.g*.98)discard;
@@ -2077,6 +2078,9 @@ if(R){
    // for nearly clear pixels over another tree or the bright horizon.
    if(leaf.a<.28||treeFade<.001)discard;
    float coverage=.64+.36*smoothstep(.28,.66,leaf.a);
+   // Feather the cut at the base of each secondary crown. A sharp
+   // horizontal crop is especially visible through the telephoto lens.
+   if(layer>.5)coverage*=smoothstep(0.,.21,boughHeight)*smoothstep(.28,.54,leaf.a);
    vec3 foliage=leaf.rgb*tint/max(leaf.a,.65)*mix(vec3(1.),vec3(.88,.69,.55),dusk)*(1.-rainfall*.32)*mix(vec3(1.),vec3(.1,.17,.31),night);
    float hollow=1.-smoothstep(.39,.97,leaf.a);
    foliage+=mix(vec3(.043,.063,.012),vec3(.115,.052,.009),dusk)*leafTransmission*(.18+.82*hollow);
@@ -2215,6 +2219,13 @@ if(R){
  ]))
  // Crossed, world-oriented boughs add parallax up close. Share the
  // instance data with the distant silhouettes and fade before culling.
+ // A fading branch must never occlude an entire tree drawn later.
+ // Draw all primary silhouettes first, then depth-test the boughs against
+ // those silhouettes without replacing their depth. Share the atlas and wind.
+ const boughMaterial=new T.ShaderMaterial({
+  uniforms:needles.uniforms,vertexShader:needles.vertexShader,fragmentShader:needles.fragmentShader,
+  side:T.DoubleSide,transparent:true,forceSinglePass:true,depthWrite:false
+ })
  const fins=new T.PlaneGeometry(1,1,1,2)
  const verts=fins.attributes.position
  for(let i=0;i<verts.count;i++)verts.setZ(i,1)
@@ -2246,7 +2257,8 @@ if(R){
    mesh.setColorAt(i,new T.Color(type,.79+forestRand()*.34+grove*.19+exposure*.22,.86+forestRand()*.29-.21*exposure))
   })
   mesh.computeBoundingSphere();mesh.boundingSphere.radius+=220;mesh.userData.range=22000;sceneryTiles.push(mesh);S.add(mesh)
-  const branches=new T.InstancedMesh(fins,needles,0)
+  mesh.renderOrder=-.5
+  const branches=new T.InstancedMesh(fins,boughMaterial,0)
   branches.count=mesh.count
   branches.instanceMatrix=mesh.instanceMatrix;branches.instanceColor=mesh.instanceColor
   branches.boundingSphere=mesh.boundingSphere;branches.userData.boughs=true
@@ -5100,7 +5112,7 @@ if(R){
  ctx.fillText('PASSAGE',802,91,366)
  let ink=new T.CanvasTexture(sign)
  ink.colorSpace=T.SRGBColorSpace;ink.anisotropy=min(4,R.capabilities.getMaxAnisotropy())
- let plate=new T.Mesh(new T.PlaneGeometry(35,4.375),new T.MeshBasicMaterial({map:ink,transparent:true,depthWrite:false}))
+ let plate=new T.Mesh(new T.PlaneGeometry(35,4.375),new T.MeshBasicMaterial({map:ink,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2}))
  plate.position.set(0,46.05,53.17);boat.add(plate)
 }
 const retriever=R?deckRetriever(boat):null
@@ -6254,7 +6266,7 @@ function terminal({point:[a,b],axis,name,number,occupied,model},index){
  g.fillStyle='#ffefd4';g.font=number?'bold 128px Arial':'bold 70px Arial'
  g.textAlign='center';g.textBaseline='middle';g.fillText(number||name,board.width/2,83,board.width-26)
  const texture=new T.CanvasTexture(board);texture.colorSpace=T.SRGBColorSpace
- const sign=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:texture,transparent:true}))
+ const sign=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2}))
  sign.rotation.y=PI;sign.position.set(u,35,188);dock.add(sign)
 }
 if(R)terminals.forEach(terminal)
@@ -9121,7 +9133,7 @@ function partyDeck(body){
   strip.tier(.2,.39,5.5,12.91,13.15,color,0,side*5.5)
   for(let j=0;j<6;j++)strip.tier(.69,1.36+1.12*cos(j*2),.21,4.2,4.26,color,0,side*(.37+j*.63))
   const led=strip.mesh()
-  led.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true})
+  led.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false})
   stage.add(led)
   beams.push({side,beam,halo,led})
  }
@@ -9784,7 +9796,7 @@ function nameCraft(ship){
   const [w,y,z,width,height]=spec
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=64
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
-  const mat=new T.MeshLambertMaterial({map,alphaTest:.35})
+  const mat=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2})
   const small=ship.kind==='Sailboat'||ship.kind==='Motorboat'
   const geometry=new T.PlaneGeometry(width,height,small?14:1)
   ship.plates=ship.kind==='Vintage schooner'?[0]:[-1,1]
@@ -14447,7 +14459,9 @@ function drawScope(capture=false,dt=0){
  const gate=$('scopeFrame').getBoundingClientRect().height/innerHeight
  binoculars.gate??=gate
  C.fov=2*Math.atan(Math.tan(26*rad)*binoculars.gate/(capture?1:gate)/zoom)/rad
- C.near=1
+ // The player hull is hidden in free photo. Use that clearance to
+ // retain depth precision on distant railings, trees and hull markings.
+ C.near=8
  C.aspect=capture?1.5:innerWidth/innerHeight
  C.updateProjectionMatrix()
  const pan=binoculars.pan

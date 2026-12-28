@@ -1461,7 +1461,7 @@ function salmonRun(body){
  fill('M930 136 Q1214 61 1438 131 Q1189 93 930 136 M1450 32 Q1609 -23 1736 15 Q1596 3 1450 32',shell)
  fish(626,90,.64,tide);fish(932,67,.7,red);fish(1358,84,1.03,tide);fish(1785,80,.85,red)
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- const mat=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true})
+ const mat=new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2,side:T.DoubleSide,forceSinglePass:true})
  // Crop the bow end of the canvas and start the painted panel at
  // z=-44, leaving 8.5 units behind the nameboard edge at z=-52.5.
  const geo=new T.PlaneGeometry(229,14)

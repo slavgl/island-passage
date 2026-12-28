@@ -1060,7 +1060,7 @@ function ferryMarkings(group){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals()
- const marks=new T.Mesh(g,new T.MeshLambertMaterial({map,transparent:true,depthWrite:false}))
+ const marks=new T.Mesh(g,new T.MeshLambertMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2}))
  marks.receiveShadow=true
  group.add(marks)
 }
@@ -1277,7 +1277,7 @@ function airframe(body){
   const c=document.createElement('canvas');c.width=512;c.height=h===w?512:112
   paint(c.getContext('2d'))
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide}))
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-2,side:T.DoubleSide}))
   body.add(m);return m
  }
  for(const s of [-1,1]){
