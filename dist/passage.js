@@ -612,11 +612,15 @@ function gullRock(site){
    bird.add(head,torso);body.add(bird)
    heads.push({head,jaw,s,bird,feet,wings,x,z})
  }
- let launch=-100
+ scene.react=(range,blast)=>{
+  if(range>1050)scene.reactionAt=undefined
+  if(scene.reactionAt===undefined&&(blast&&range<750||range<260&&abs(speed)>3||
+     range<500&&abs(passingWash(body.position.x,body.position.z))>.25))scene.reactionAt=t+.08+range/2200
+  const age=t-(scene.reactionAt??-Infinity)
+  scene.away=age>.45&&age<9.3
+ }
  scene.animate=(time=t)=>{
-  const range=Math.hypot(body.position.x-x,body.position.z-z)
-  if(time<launch)launch=-100
-  if(range<260&&abs(speed)>3&&time-launch>17)launch=time
+  const launch=scene.reactionAt??-100
   heads.forEach(({head,jaw,s,bird,feet,wings,x:u,z:v},i)=>{
   const age=time-launch-i*.27
   const lift=smooth(0,1.8,age)*(1-smooth(6,9,age))
@@ -839,11 +843,11 @@ function seatedCamper(side,kit){
   }
   clothes.cap(prev,color)
  }
- function limb(a,b,r,s,tone){
+ function limb(a,b,r,s,tone,target=clothes){
   const axis=new V(...b).sub(new V(...a)).normalize(),u=axis.clone().cross(new V(1,0,0)).normalize(),v=u.clone().cross(axis)
   const ring=(p,r)=>Array.from({length:10},(_,i)=>new V(...p).addScaledVector(u,r*cos(i*PI/5)).addScaledVector(v,r*sin(i*PI/5)).toArray())
   const start=ring(a,r),end=ring(b,s)
-  clothes.bridge(start,end,tone);clothes.cap(start,tone);clothes.cap(end,tone)
+  target.bridge(start,end,tone);target.cap(start,tone);target.cap(end,tone)
  }
  const w=side>0?1.22:1.12
  profile([[0,4.75,0,1,.73],[0,5.15,-.11,1.17,.97],[0,5.72,-.19,1.08,.88],
@@ -852,6 +856,9 @@ function seatedCamper(side,kit){
  profile([[0,7.43,-.34,1.05,.85],[0,7.72,-.25,1.09,.88],[0,7.91,-.35,.92,.71]],trim)
  tube([0,5.11,-1.108],[0,7.52,-1.35],.046,0x31302b)
  tube([0,7.47,-1.37],[0,7.19,-1.4],.064,0xc9b28f)
+ // Keep the skewer in the right hand. Pivot the free sleeve and hand
+ // about the shoulder on the seaward camper only.
+ const sleeve=shipyard()
  const parts=figure(add=>{
   add(0,7.96,-.75,.342,.726,.398,skin)
   for(const j of [-1,1]){
@@ -864,8 +871,17 @@ function seatedCamper(side,kit){
    profile([[x,2.52,z,.46,.85],[x,2.79,z,.44,.81],[x,3.1,z+.25,.36,.45]],boot)
    for(let i=0;i<3;i++)tube([x-.21,2.81+i*.08,z-.71+i*.14],[x+.21,2.81+i*.08,z-.71+i*.14],.029,0xc2ae87,4)
    const shoulder=[j*w,7.09,-.53],elbow=[j*1.42,5.92,-1.23],hand=[j*.87,5.82,-2.62]
-   limb(shoulder,elbow,.47,.41,coat)
+   const mobile=j<0&&side>0
+   if(!mobile)limb(shoulder,elbow,.47,.41,coat)
    add(...shoulder,.48,.47,.47,coat)
+   if(mobile){
+    limb(shoulder,elbow,.47,.41,coat,sleeve)
+    limb(elbow,hand,.43,.32,coat,sleeve)
+    limb([j*.96,5.84,-2.39],hand,.353,.34,trim,sleeve)
+    limb(hand,[-.82,5.81,-3.16],.24,.21,skin,sleeve)
+    limb([-.69,5.86,-2.75],[-.55,6,-3.01],.125,.09,skin,sleeve)
+    continue
+   }
    add(...elbow,.42,.42,.42,coat)
    limb(elbow,hand,.43,.32,coat)
    limb([j*.96,5.84,-2.39],hand,.353,.34,trim)
@@ -918,11 +934,26 @@ function seatedCamper(side,kit){
  const skewer=point(.82,5.84,-2.9),end=[1.32*side,5.41,6-side*.15]
  kit.tube(skewer,end,.064,0x70452c)
  kit.tube(end,[end[0]-side*.68,5.35,end[2]+side*.11],.32,0xf5dfbb,10)
- group.userData.relax=time=>{
+ const arm=side>0?sleeve.mesh():null
+ if(arm){
+  arm.position.set(-w,7.09,-.53)
+  arm.geometry.translate(w,-7.09,.53)
+  wornFinish(arm.material,'cloth')
+  group.add(arm)
+ }
+ group.userData.relax=(time,age=Infinity)=>{
   const t=time+side*2.3
   const look=smooth(.32,.96,sin(.73*t))
   head.rotation.set(-.32+.31*look+.023*sin(1.9*t),.16*cos(t*.76)+side*.21*look,.049*sin(.84*t))
   head.position.y=8.6+.035*cos(t*1.68)
+  const elapsed=age-(side<0?.38:0)
+  const lookOut=smooth(0,.65,elapsed)*(1-smooth(3.9,5.1,elapsed))
+  head.rotation.y+=(side*1.14-head.rotation.y)*lookOut
+  head.rotation.x+=.22*lookOut
+  if(arm){
+   const lift=smooth(.31,1.13,age)*(1-smooth(3.3,4.2,age))
+   arm.rotation.set(2.01*lift,.24*lift,(.35+.28*sin(7.8*time))*lift,'ZXY')
+  }
  }
  return group
 }
@@ -1188,6 +1219,7 @@ function crewVests(parent,people){
 }
 let crewCloth
 function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
+ const lookoutIndex=people.findIndex(person=>person[8]==='watch')
  crewCloth??=wornFinish(detailPaint.clone(),'cloth')
  const mesh=new T.InstancedMesh(detailShape,crewCloth,people.length*100)
  mesh.name='Crew'
@@ -1266,14 +1298,14 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
    const side=i%2?1:-1
    const breath=sin(clock*1.78),shift=.15*sin(clock*.87)+.06*sin(clock*.37)
    const glance=smooth(.35,.88,sin(clock*.69))
-   const greet=task==='watch'&&i===0?smooth(.38,1,hornAge)*(1-smooth(2,2.72,hornAge)):0
+   const greet=i===lookoutIndex?smooth(.38,1,hornAge)*(1-smooth(2,2.72,hornAge)):0
    const check=(1-greet)*smooth(.54,.96,cos(clock*.51))
    const brim=task==='cap'&&wardrobe[i].kind===4?smooth(.895,.991,sin(clock*.48)):0
    const pull=task==='trim'?smooth(.12,.94,sin(clock*.72))*(.6+.4*cos(clock*3)):work?.5-.5*cos(2*PI*(time%18)/9):0
    const lean=.03+.16*check+.21*pull+.023*breath-.5*pitch
    const {feet,kind,hair,shades,locks,woman,height,build}=wardrobe[i]
    const sos=task==='sos'
-   const facingNow=sos?rescueBearing+.12*(i-1):facing
+   const facingNow=sos?rescueBearing+.12*(i-1):facing+greet*Math.atan2(sin(rescueBearing-facing),cos(rescueBearing-facing))*.68
    if(sos)for(const side of sides){
     const u=side*.99*build,v=side*.52-.19
     feet[side<0?0:1]=surface(x+u*cos(facingNow)+v*sin(facingNow),z-u*sin(facingNow)+v*cos(facingNow),y)

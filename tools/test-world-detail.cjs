@@ -824,3 +824,110 @@ test('sun glitter shadow projects every shore wall, stays fixed on pan and resto
  assert.equal(renderer.passes,4)
  assert.equal(renderer.active,viewfinder)
 })
+
+test('passing ships answer once per pass, with a delay on voyage time and silent gestures when muted',()=>{
+ const ctx={t:50,x:7,z:3,audio:{},muted:false,signal:{value:new T.Vector4()}}
+ const body={},other={}
+ vm.runInNewContext(source.slice(source.indexOf('let hornAt='),source.indexOf('function horn()'))+
+  'this.due=()=>answerAt;this.pending=()=>answerShip;this.leave=b=>replies.delete(b)',ctx)
+ assert.ok(ctx.acknowledge({body},1100))
+ assert.equal(ctx.due(),52.85)
+ assert.equal(ctx.pending().body,body)
+ ctx.t=54
+ assert.equal(ctx.acknowledge({body:other},1300),false)
+ ctx.t=71
+ assert.equal(ctx.acknowledge({body},240),false)
+ ctx.leave(body)
+ ctx.muted=true
+ assert.ok(ctx.acknowledge({body},250))
+ assert.equal(ctx.due(),52.85)
+ assert.equal(ctx.signal.value.z,71)
+})
+
+test('a seal stays with a quiet observer, dives for a fast ferry or orca and returns after danger passes',()=>{
+ const ctx={...env,grain:null,t:20,speed:3,pod:[],x:0,z:300,angleDiff:x=>x,
+  figure(build){let n=0;build(()=>n++,()=>n);return new T.InstancedMesh(env.detailShape,env.detailPaint,n)}}
+ for(const file of ['encounters','tidepool'])vm.runInNewContext(fs.readFileSync(require.resolve('../dist/'+file+'.js'),'utf8'),ctx)
+ const actor={body:new T.Group()}
+ ctx.buildSwimmingSeal(actor)
+ actor.react(300,false)
+ assert.equal(actor.reactionAt,undefined)
+ ctx.speed=18;actor.react(300,false)
+ ctx.t+=2;actor.react(300,false);actor.animate()
+ assert.ok(actor.away&&!actor.body.children[0].visible)
+ ctx.t+=14;actor.react(300,false)
+ assert.equal(actor.away,true)
+ ctx.speed=0;ctx.t+=7;actor.react(300,false);actor.animate()
+ assert.equal(actor.away,false)
+ assert.equal(actor.body.children[0].visible,true)
+ ctx.pod=[{kind:'orca',body:new T.Group()}]
+ actor.react(800,false)
+ assert.ok(actor.reactionAt>ctx.t)
+})
+
+test('light craft rock back after the crest and return to level on undisturbed water',()=>{
+ const ctx={...env,trouble:null,rideSea(body){body.rotation.set(0,0,0)},
+  washPath:[new T.Vector4(0,0,.8,1),new T.Vector4(0,90,1.6,1)],washCount:{value:2}}
+ vm.runInNewContext(source.slice(source.indexOf('function passingWash('),source.indexOf('const washGLSL'))+
+  source.slice(source.indexOf('function floatCraft('),source.indexOf('// A finite Kelvin')),ctx)
+ const ship={kind:'Kayak',body:new T.Group(),heading:0,length:18,width:4}
+ ship.body.position.set(72,0,45)
+ ctx.floatCraft(ship,1)
+ assert.ok(Math.abs(ship.body.rotation.z)>.01&&Math.abs(ship.body.rotation.z)<.14)
+ ctx.washCount.value=0;ctx.floatCraft(ship,2)
+ assert.equal(ship.body.rotation.z,0)
+})
+
+test('a bow-riding pair holds station through a course change and dives when the ferry stops',()=>{
+ const ctx={...env,t:6,x:0,z:0,yaw:0,halfLength:98,speed:16,turn:0,metresPerKnotSecond:6.48,
+  secured:true,binoculars:false,birds:[],traffic:[],pacing:{},frenzy:null,dry:()=>false,hitsPier:()=>false,
+  updateCoastScenes(){},shoreWatch(){},flyBy(){},$(){return {hidden:true}},swimStroke(){},dolphinBank(){},
+  overlapShip:()=>false,pod:[true,false].map(lead=>({kind:'dolphin',body:new T.Group(),ride:true,lead,side:1,start:0,energy:1}))}
+ vm.runInNewContext(source.slice(source.indexOf('function updateLife('),source.indexOf('function tell(')),ctx)
+ ctx.updateLife(.1)
+ const [a,b]=ctx.pod.map(s=>s.body.position.clone())
+ assert.ok(a.distanceTo(b)>38&&a.x>30&&a.z< -110)
+ ctx.x=300;ctx.yaw=Math.PI/2;ctx.updateLife(.1)
+ assert.ok(Math.abs(ctx.pod[0].body.position.x-300+a.z)<.001)
+ ctx.speed=0;ctx.updateLife(.1);ctx.t+=2;ctx.updateLife(.1)
+ assert.ok(ctx.pod.every(s=>s.dove&&!s.body.visible))
+})
+
+test('gulls follow a feeding patch and disperse after the pod has moved on',()=>{
+ const bird={a:320,c:0,height:88,radius:0,body:new T.Group(),materials:[],wings:[],born:-5}
+ const ctx={...env,t:1,x:0,z:0,speed:0,sceneKey:'sunset',birds:[bird],secured:true,pacing:{},frenzy:null,
+  pod:[{lead:true,net:{},start:0,u:700,v:0}],updateCoastScenes(){},shoreWatch(){},flyBy(){},$(){return {hidden:true}}}
+ const start=source.indexOf('function updateLife(')
+ vm.runInNewContext(source.slice(start,source.indexOf(' pacing.impactRisk=',start))+'}',ctx)
+ ctx.updateLife(.1)
+ assert.equal(bird.body.position.x,320)
+ ctx.t=8;ctx.pod=[];ctx.updateLife(.1)
+ assert.equal(bird.body.position.x,700)
+ ctx.t=21;ctx.updateLife(.1)
+ assert.equal(bird.body.position.x,320)
+ assert.equal(bird.gather,null)
+})
+
+test('otter grooming keeps each claw below or beside the eyes through the complete portrait cycle',()=>{
+ const actor={body:new T.Group()}
+ const ctx={...env,shoreScene:()=>actor,t:1,angleDiff:x=>x,water:{material:{uniforms:{t:{value:1}}}},
+  weather:{weatherTime:{value:1}},pod:[],flight:null,traffic:[],hazards:[],frenzy:{body:{visible:false}},
+  otterFamily(a){a.shell=a.pup={visible:false};a.cradle=()=>{}}}
+ for(const [start,end] of [['function figure(','function paddleStroke('],['function otter(site)','function kingfisher('],['function subjectMotion(','function composedFrame(']]){
+  assert.ok(source.indexOf(end)>source.indexOf(start))
+  vm.runInNewContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx)
+ }
+ ctx.otter()
+ const pose=ctx.subjectMotion({item:{actor},restore:[],frame:{eye:new T.Vector3(0,5,60)}})
+ const mesh=actor.body.children[0],m=new T.Matrix4()
+ for(let frame=0;frame<=300;frame++){
+  pose(frame/30)
+  mesh.getMatrixAt(actor.head,m)
+  const head=m.clone().invert()
+  for(const j of actor.paws.slice(1)){
+   mesh.getMatrixAt(j,m)
+   const p=new T.Vector3().setFromMatrixPosition(m).applyMatrix4(head)
+   assert.ok(p.x<-.54||p.y<.08||p.z<.6,'paw crossed muzzle at frame '+frame)
+  }
+ }
+})

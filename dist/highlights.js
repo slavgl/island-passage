@@ -655,6 +655,7 @@ globalThis.voyageHighlights=(()=>{
     if(c.style==='departure'||c.style==='arrival')cue('gullA',.027,.48)
     if(/eagle/i.test(kind))cue('eagle',.095,-.22)
     if(/sea lions/i.test(kind))cue('lion',.1,.25)
+    if(/harbour seal/i.test(kind))cue('blow',.051,.25,1.84)
     if(/otter/i.test(kind))cue('otter',.09)
     if(c.style==='deck')cue('deck',.08)
     if(o?.land)cue('gullB',.032,-.5)

@@ -193,6 +193,19 @@ function buildSwimmingSeal(actor){
  whisk.layers.set(1) // Fine whiskers stay out of the lower-resolution reflection.
  head.add(face,whisk)
  const original=face.instanceMatrix.array.slice(),blinkPose=new T.Matrix4()
+ const ring=ripples(actor.body)
+ actor.react=(distance,blast)=>{
+  const p=actor.body.position
+  // A hunting pod can clear the water even when the player sits still.
+  const predator=distance<2300&&pod.some(o=>o.kind==='orca'&&o.body.visible&&
+   Math.hypot(o.body.position.x-p.x,o.body.position.z-p.z)<370)
+  const alarm=predator||distance<140||distance<220+min(250,abs(speed)*9)&&abs(speed)>8
+  if(actor.reactionAt===undefined&&(alarm||blast&&distance<670))actor.reactionAt=t+.16+distance/1800
+  const age=t-(actor.reactionAt??Infinity)
+  if(age>7&&alarm)actor.reactionAt=t-7
+  else if(age>13)actor.reactionAt=undefined
+  actor.away=age>.32&&(age<9.5||alarm)
+ }
  actor.animate=(clock=t)=>{
   const f=clock%12,peek=smooth(.3,2.4,f)*(1-smooth(8.2,10.3,f))
   const p=actor.body.position
@@ -212,8 +225,12 @@ function buildSwimmingSeal(actor){
    face.setMatrixAt(i,blinkPose)
   }
   face.instanceMatrix.needsUpdate=true
-  head.position.y=.11+1.87*peek+.23*sin(2.51*clock)
-  head.rotation.set(-.11-.16*peek+.064*cos(1.93*clock),
+  const age=clock-(actor.reactionAt??Infinity)
+  const dive=smooth(0,1.07,age)*(1-smooth(8.3,10.1,age))
+  ring(0,0,age<8?(age-.22)/2.34:(age-9.24)/2.1,13)
+  head.position.y=.11+1.87*peek+.23*sin(2.51*clock)-10*dive
+  head.visible=dive<.8
+  head.rotation.set(-.11-.16*peek+.064*cos(1.93*clock)+.67*sin(PI*dive),
    angleDiff(Math.atan2(x-p.x,z-p.z)-actor.body.rotation.y)+.71*(smooth(-.84,.84,sin(.74*clock))-.5),
    .27*sin(1.72*clock)*peek,'YXZ')
  }

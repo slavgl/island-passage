@@ -69,3 +69,20 @@ test('catamaran viewfinder and saved loops use soft canvas without periodic meta
  check(t=>saved.tick(t%6))
  saved.stop()
 })
+
+test('sea lion portraits retry a still decoding call and seal portraits use a softer breath',()=>{
+ const ctx={currentTime:0,state:'running',createGain:()=>({gain:{setTargetAtTime(){}},connect(){}})}
+ const env={flight:null,traffic:[]},events=[]
+ vm.runInNewContext(soundscape,env)
+ const mix={voice:()=>({source:{stop(){}}}),mix(){},bed:ctx.createGain(),waterBus:ctx.createGain(),
+  master:ctx.createGain(),ambience:()=>({adjust(){}}),play(id,gain){events.push([id,gain]);return events.length>1}}
+ const live=env.makeSoundscape(ctx,mix)
+ for(const name of ['Sea lions','Harbour seals','Curious harbour seal']){
+  const shot={item:{actor:{kind:name},name},restore:[]}
+  for(const time of [0,.4,.55,1,1.3]){shot.motion=time;live.portrait(shot)}
+  const saved=env.motionSound(ctx,{name},mix)
+  ctx.currentTime+=.4;saved.tick(.4)
+ }
+ assert.deepEqual(events.map(e=>e[0]),['lion','lion','lion','blow','blow','blow','blow'])
+ assert.ok(events.slice(3).every(e=>e[1]<events[1][1]))
+})

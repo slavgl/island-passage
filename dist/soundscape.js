@@ -64,7 +64,11 @@ function motionSound(ctx,item,{voice,mix,call,play,master,limiter,ambience}){
   if(now-start>.19&&now-lastCall>9){
    lastCall=now
    if(/Sea otter/.test(name))cue('otter',.106)
-   else if(/Sea lions/.test(name))cue('lion',.19)
+   else if(/Sea lions/i.test(name)){
+    if(cue('lion',.19)===false)lastCall=now-8.5
+   }else if(/harbour seals?$/i.test(name)){
+    if(cue('blow',.067,1.84)===false)lastCall=now-8.5
+   }
    else if(/eagle/i.test(name)&&!land)cue('eagle',.065)
    else if(/gull/i.test(name))cue('gullA',.058)
    else if(/bear|Bigfoot/i.test(name))effect(0,.08,null,.042,[[0,0,600],[.18,1,1240],[.64,0,670]])
@@ -180,7 +184,10 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
  function wildlife(name,pan,gain){
   const rate=.94+.11*Math.random()
   switch(name){
-   case 'Sea lions':play('lion',gain*.23,pan,rate);break
+   case 'Sea lions':return play('lion',gain*.23,pan,rate)
+   case 'Curious harbour seal':case 'Harbour seals':
+    // A short surface breath, distinct from the colony's barking.
+    return play('blow',gain*.082,pan,1.82*rate)
    case 'Bald eagle':play('eagle',gain*.071,pan,.985+.03*Math.random());break
    case 'Sea otter':
     if(ready('feeding',5))play('otter',gain*.125,pan)
@@ -277,14 +284,14 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    const level=1-smooth(80,range,Math.hypot(p.x-x,p.z-z))
    if(level>best&&now>=(token.get(label)||0)){name=label;best=level;pan=panAt(p.x,p.z)}
   }
-  for(const site of haulouts)if(site.kind==='Sea lions')consider(site.kind,site,850)
+  for(const site of haulouts)consider(site.kind,site,site.kind==='Sea lions'?850:470)
   for(const actor of [...coastScenes,...bears,...legends]){
-   if(actor.body.visible&&/otter|bears|Bigfoot/i.test(actor.kind)&&!(actor.big&&legendHeard))
+   if(actor.body.visible&&!actor.away&&/otter|bears|Bigfoot|harbour seal/i.test(actor.kind)&&!(actor.big&&legendHeard))
     consider(actor.kind,actor.body.position,actor.big?1000:actor.paws?305:495)
   }
   for(const bird of birds)if(bird.eagle&&bird.body.visible)consider('Bald eagle',bird.body.position,830)
   if(!name)return
-  wildlife(name,pan,best)
+  if(wildlife(name,pan,best)===false){nextCue=now+.45;return}
   token.set(name,now+(name==='Bald eagle'?29:name==='Beach campers'?3:12))
   nextCue=now+3+Math.random()*2
  }
@@ -328,7 +335,7 @@ function makeSoundscape(ctx,{voice,mix,call,play,position,panAt,bed,waterBus,gul
    shot.sailAt=now+breezeInterval()
   }
   if(s>shot.nextCall){
-   wildlife(name,0,1)
+   if(wildlife(actor.heads?actor.kind:name,0,1)===false){shot.nextCall=s+.45;return}
    if(/^(Whale|Bubble-net)/.test(name)&&s<1)play('blow',.16,0)
    if(name==='Ferry'||name==='Fishing boat')play('deck',.068,0)
    shot.nextCall=s+7+Math.random()*4
