@@ -641,18 +641,35 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   // stills, slow pans and the reflected sky must not sparkle.
   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float forwardGlow=pow(facing,9.);
-  float lod=clamp(log2(.42*slope),0.,1.8);
-  for(int i=0;i<20;i++){
-   float h=(float(i)+.37+.26*jitter)/20.;
-   vec3 p=vec3(start+span*h,h);
+  // A grazing ray can cross 90 horizontal voxels. Keep the projected
+  // distance per sample smooth as the lens tilts across the horizon.
+  float travel=length(span)*128.;
+  float steps=clamp(17.+.44*travel,20.,42.);
+  // Distort the bank as one continuous field. Keep wisps anchored to
+  // the moving deck instead of stamping them on each sampled slice.
+  vec2 flow=start+span*.42;
+  vec3 billow=textureLod(grain,flow*.63,0.).rgb-.5;
+  vec3 fray=textureLod(grain,flow*1.84+billow.xy*.004,0.).rgb-.5;
+  vec3 thread=textureLod(grain,flow*4.17+fray.xy*.002,0.).rgb-.5;
+  vec3 warp=billow+.47*fray+.19*thread;
+  start+=warp.xy*.014;
+  float stride=1./steps;
+  float lod=clamp(log2(max(1.,travel*stride*1.12)),0.,1.4);
+  float extinction=(.29+.18*rainfall)*slope*20.*stride;
+  for(int i=0;i<42;i++){
+   float h=(float(i)+.5+.085*(jitter-.5))*stride;
+   if(h>=1.)break;
+   vec3 p=vec3(start+span*h,h+warp.z*.108);
    float core=textureLod(cloudBank,p,lod).r;
    if(core<.016)continue;
    float shade=textureLod(cloudBank,p+sunStep*.54,max(.75,lod)).r;
    float farShade=textureLod(cloudBank,p+sunStep*1.76,1.65).r;
-   float erosion=textureLod(grain,p.xy*.61+vec2(h*.016,-h*.023)+weatherTime*.00013,0.).g;
-   // Fine curls break up the silhouette, leaving the dense interior intact.
-   float curl=textureLod(grain,p.xy*2.33-vec2(h*.13,h*.11)+weatherTime*.00019,0.).b;
-   float density=smoothstep(.035,.72,core+(.46*(erosion-.5)+.27*(curl-.5))*(1.-core));
+   // Filter detail along the ray. Unfiltered texels repeat in stripes
+   // where successive depth slices project to the same curl.
+   float erosion=textureLod(grain,p.xy*.44+vec2(h*.016,-h*.023)+weatherTime*.00013,lod*.68).g;
+   float curl=warp.x+.45*warp.z;
+   float edge=smoothstep(.016,.21,core)*(1.-core);
+   float density=smoothstep(.035,.72,core+(.23*(erosion-.5)+.19*curl)*edge);
    float optical=2.5*shade+1.57*farShade+.48*density;
    float direct=exp(-optical);
    // One wider scattering lobe lets skylight leak into thick shoulders.
@@ -661,7 +678,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    vec3 lit=mix(base,light,min(1.,scatter*scatter));
    lit+=base*(.12+.26*h)*density;
    lit+=light*(.1+.59*forwardGlow)*direct*(1.-density*.64)*(1.-rainfall);
-   float opacity=1.-exp(-density*(.29+.18*rainfall)*slope);
+   float opacity=1.-exp(-density*extinction);
    sum+=trans*opacity*lit;
    trans*=1.-opacity;
    if(trans<.018)break;
