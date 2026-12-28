@@ -8497,20 +8497,63 @@ function smallCraft(sail,race=-1,distress=false){
 }
 // Sheltered swimming area alongside the anchored yacht. Keep the swimmers
 // at water height independently of the hull's roll and pitch.
+// Inflatable faces local +Z. Reuse the mould across anchored yachts.
+let flamingoMould
+function flamingoFloat(){
+ if(flamingoMould)return flamingoMould.clone()
+ const float=flamingoMould=new T.Group()
+ float.name='Flamingo float'
+ const pink=0xff5087,rose=0xdd2866,blush=0xff91af,black=0x191c31
+ const vinyl=new T.MeshPhongMaterial({color:pink,shininess:48,specular:0x694153})
+ const ring=new T.Mesh(new T.TorusGeometry(2.31,.837,12,44),vinyl)
+ ring.rotation.x=-PI/2;ring.scale.y=1.12;ring.scale.z=.91
+ const neck=new T.CatmullRomCurve3([
+  new V(0,0,2.47),new V(0,.93,2.96),new V(0,1.84,2.98),
+  new V(0,2.97,2.42),new V(0,3.78,2.61),new V(0,4.02,3.23)
+ ])
+ float.add(ring,new T.Mesh(new T.TubeGeometry(neck,28,.43,10,false),vinyl))
+ float.add(figure(add=>{
+  add(0,.4,2.69,.69,.83,.68,pink)
+  add(0,4,3.23,.73,.72,.86,pink)
+  add(0,3.9,3.96,.54,.42,.58,0xffebcb,0,.21)
+  add(0,3.47,4.38,.4,.58,.321,black,0,-.37)
+  add(0,.59,-2.74,.83,.56,1.02,pink,0,.45)
+  add(0,1.01,-3.37,.43,.41,.83,rose,0,.52)
+  for(const side of [-1,1]){
+   add(side*.653,4.12,3.45,.094,.193,.184,0xfff3de)
+   add(side*.731,4.124,3.483,.054,.124,.117,black)
+   add(side*.774,4.17,3.521,.018,.034,.031,white)
+   add(side*2.84,.16,-.4,.426,.561,1.47,rose,0,.11)
+   for(let j=0;j<3;j++)add(side*3.13,.41-j*.234,-.61+j*.33,.163,.158,.93-j*.093,j===1?pink:blush,0,.18)
+  }
+ }))
+ return float
+}
 function swimParty(){
+ const flat=new T.Quaternion().setFromAxisAngle(new V(1,0,0),-PI/2)
  const group=new T.Group(),people=[]
  S.add(group)
  for(let i=0;i<3;i++){
   let body=new T.Group(),skin=[0xd69363,0xffc499,0x955636][i],cap=[0xff502b,0xffd545,0x38e1ce][i]
   group.add(body)
-  oval(body,i===2?0x154067:cap,0,-.26,0,1.36,1.46,.93)
-  oval(body,skin,0,.45,0,1.34,.49,.82)
-  if(i===1){
-   let tube=new T.Mesh(new T.TorusGeometry(2.12,.53,8,32),new T.MeshLambertMaterial({color:0xf47f24}))
-   tube.rotation.x=PI/2;tube.position.y=.15;body.add(tube)
+  const riding=i===1,person=new T.Group()
+  body.add(person)
+  if(riding){
+   body.add(flamingoFloat())
+   person.position.set(0,.72,-.35)
+   person.rotation.x=-.22
   }
-  oval(body,skin,0,.825,.074,.35,.594,.34)
-  const swimmer=fittedHead(body,skin,0x32231e,-1,0,1.49,.15,.643,add=>{
+  const torso=shipyard()
+  let prev
+  for(const [y,w,d] of [[-1.55,.79,.5],[-.67,.87,.61],[.14,1.08,.73],[.46,1.17,.66],[.63,.91,.54],[.83,.36,.34]]){
+   const ring=Array.from({length:12},(_,j)=>[w*cos(j*PI/6),y,d*sin(j*PI/6)])
+   if(prev)torso.bridge(prev,ring,y>.45?skin:i===2?0x154067:cap)
+   prev=ring
+  }
+  torso.cap(prev,skin)
+  person.add(torso.mesh())
+  oval(person,skin,0,.825,.074,.315,.594,.32)
+  const swimmer=fittedHead(person,skin,0x32231e,-1,0,1.49,.15,.643,add=>{
    add(0,.603,.12,.941,.69,.938,cap)
    add(0,.471,.111,.947,.089,.941,white)
    for(const s of [-1,1]){
@@ -8522,37 +8565,53 @@ function swimParty(){
   })
   swimmer.rotation.y=PI
   const arms=[-1,1].map(side=>{
-   const arm=figure(add=>{
-    add(-side*.5,0,0,.8,.339,.39,skin)
-    add(side*.61,-.06,.19,.63,.263,.302,skin,0,0,-side*.31)
-    add(side*1.25,-.09,.42,.36,.144,.263,skin)
-    add(side*1.19,-.09,.65,.17,.095,.135,skin)
-   })
-   body.add(arm);return arm
+   const arm=new T.Group(),elbow=new T.Group(),hand=new T.Group()
+   person.add(arm);arm.add(elbow);elbow.add(hand)
+   arm.position.set(side*1.01,.43,0)
+   elbow.position.x=side*1.18;hand.position.x=side*1.04
+   arm.add(figure(add=>{
+    add(0,0,0,.368,.35,.37,skin)
+    add(side*.57,0,0,.763,.289,.309,skin)
+   }))
+   elbow.add(figure(add=>{
+    add(0,0,0,.239,.247,.247,skin)
+    add(side*.47,0,0,.637,.215,.229,skin)
+   }))
+   hand.add(figure(add=>{
+    add(side*.19,0,0,.352,.115,.212,skin)
+    add(side*.114,0,.183,.184,.081,.096,skin)
+   }))
+   return {side,arm,elbow,hand}
   })
   let ripple=new T.Mesh(new T.RingGeometry(.92,1,32),new T.MeshBasicMaterial({
    transparent:true,depthWrite:false,opacity:.37,color:0xb9eeee,side:T.DoubleSide}))
   ripple.rotation.x=-PI/2;body.add(ripple)
-  people.push({body,arms,ripple})
+  people.push({body,person,swimmer,arms,ripple})
  }
- return {body:group,kind:'Swimmers',update(ship){
+ function pose(clock){
+  people.forEach(({body,person,swimmer,arms,ripple},i)=>{
+   const riding=i===1,phase=clock*(2.19+i*.18)+i*2,cycle=(phase*.21)%1
+   const turn=sin(phase*.51),breath=sin(phase+.3)
+   body.position.set((i-1)*16+4*sin(.22*phase),(riding?.56:.28)+(riding?.14:.19)*breath,6*cos(.29*phase+i))
+   body.rotation.set(riding?.047*cos(phase*.89):0,i===0?1.04:i===2?-1.16:.6*sin(.32*phase),riding?.053*sin(phase*.67):0)
+   person.rotation.set(riding?-.22+.04*breath:.19+.1*breath,(riding?.083:.29)*turn,(riding?.04:.129)*cos(phase))
+   swimmer.rotation.set(.09*sin(phase*.72)+person.rotation.x,PI+.39*sin(.41*phase+i),-.069*turn,'YXZ')
+   for(const {side,arm,elbow,hand} of arms){
+    const stroke=phase+side*.78
+    arm.rotation.set(0,-side*(riding?.18:.58+.41*cos(stroke)),side*(riding?-.21:-.53+.26*sin(stroke)),'YXZ')
+    elbow.rotation.set(0,-side*(riding?.88+.11*turn:.98+.59*sin(stroke)),side*(riding?.12:.23+.21*cos(stroke)),'YXZ')
+    hand.rotation.set(.29*sin(stroke),-side*.27,-side*(riding?.49:.14+.25*cos(stroke)))
+   }
+   ripple.quaternion.copy(body.quaternion).invert().multiply(flat)
+   ripple.position.set(0,0,.52-body.position.y).applyQuaternion(ripple.quaternion)
+   ripple.scale.setScalar((riding?3.46:2.5)+cycle*4);ripple.material.opacity=.32*(1-cycle)*smooth(0,.12,cycle)
+  })
+ }
+ return {body:group,kind:'Swimmers',pose,update(ship){
   let p=ship.body.position
   group.position.set(p.x,0,p.z+36)
   group.visible=ship.body.visible&&Math.hypot(p.x-x,p.z-z)<1800&&weather.rainfall.value<.55&&weather.night.value<.6
-  if(!group.visible)return
-  people.forEach(({body,arms,ripple},i)=>{
-   let phase=t*(2.19+i*.18)+i*2,cycle=(phase*.21)%1
-   body.position.set((i-1)*16+4*sin(.22*phase),.64+.28*sin(phase),6*cos(.29*phase+i))
-   body.rotation.y=i===0?1.04:i===2?-1.16:.6*sin(.32*phase)
-   let stroke=i===1?.17:.72+.52*cos(phase)
-   for(let [j,arm] of arms.entries()){
-    let side=j?1:-1
-    arm.rotation.y=-side*stroke
-    arm.position.set(side*(1+cos(stroke)),.28+.31*sin(phase),sin(stroke))
-   }
-   ripple.position.y=.52-body.position.y
-   ripple.scale.setScalar(2.5+cycle*4);ripple.material.opacity=.52*(1-cycle)
-  })
+  if(group.visible)pose(t)
  }}
 }
 // Local wake coordinates run aft from the bow. The clock also advances
@@ -14738,10 +14797,9 @@ function subjectMotion(shot){
  }
  if(actor.kind==='Swimmers'||actor.swimmers?.body.visible){
   const party=actor.swimmers||actor
-  party.body.children.forEach((person,i)=>watch(person,(o,p,r,s)=>{
-   o.position.y=p.y+.38*sin(s*2.4+i*2)
-   o.rotation.z=r.z+.13*sin(s*2+i)
-  }))
+  const start=t
+  poses.push(seconds=>party.pose(start+seconds))
+  shot.restore.push(()=>party.pose(start))
  }
  if(actor.big===false){
   const body=actor.body,eye=body.worldToLocal(shot.frame.eye.clone())

@@ -1125,10 +1125,37 @@ function hairShape(style,covered){
 }
 // One instanced mesh per crew. Feet stay in deck space, while the hips,
 // chest and head have separate pivots. Each hand follows its own forearm.
+// Shells share the paddlers' panel pattern, following each animated chest.
+let lifejacketPattern
+function crewVests(parent,people){
+ const wearers=people.filter(p=>p[4]!==p[5]&&p[8]!=='spa')
+ if(!wearers.length)return null
+ if(!lifejacketPattern){
+  const kit=shipyard()
+  flotationVest(kit,1.13,0,1,white)
+  for(const y of [.42,1.16]){
+   const strap=[[0,-1.065],[1.03,-1.03],[1.28,-.72],[1.28,.54],[1.04,.91],[0,.93]]
+   for(const side of [-1,1])for(let j=1;j<strap.length;j++){
+    const point=([x,z],dy)=>[x*side,y+dy,z]
+    const a=strap[j-1],b=strap[j]
+    kit.triangle(point(a,0),point(b,0),point(a,.16),0x282828)
+    kit.triangle(point(b,0),point(b,.16),point(a,.16),0x282828)
+   }
+   kit.tier(y-.036,.23,.19,-1.13,-1.052,0x484848)
+  }
+  lifejacketPattern=kit.mesh()
+ }
+ const vests=new T.InstancedMesh(lifejacketPattern.geometry,lifejacketPattern.material,wearers.length)
+ vests.name='Fitted lifejackets'
+ wearers.forEach((p,i)=>vests.setColorAt(i,new T.Color(p[5])))
+ vests.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ parent.add(vests)
+ return vests
+}
 function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
  const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*100)
  mesh.name='Crew'
- const faces=faceBatch(mesh,people.map(p=>p[6]))
+ const faces=faceBatch(mesh,people.map(p=>p[6])),vests=crewVests(mesh,people)
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  const deck=new T.Matrix4(),chest=new T.Matrix4(),head=new T.Matrix4()
  const matrix=new T.Matrix4(),angles=new T.Euler(),rotation=new T.Quaternion()
@@ -1181,6 +1208,7 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
   put(parent,colour)
  }
  function pose(time,roll=0,pitch=0,hornAge=10,rescueBearing=0){
+  let jacket=0
   n=0
   for(let i=0;i<people.length;i++){
    const [x,y,z,facing,coat,vest,skin,cap,task,size=1]=people[i]
@@ -1234,7 +1262,9 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
    part(chest,0,1.82,0,1.31,.573,.762,coat)
    part(chest,0,.355,0,1.099,.558,.841,coat)
    part(chest,0,-.18,0,woman?1.13:1.01,.62,.82,0x263646)
-   part(chest,0,1.18,.33,1.25,1.34,.68,vest)
+   const fitted=vest!==coat&&task!=="spa"
+   if(fitted)vests.setMatrixAt(jacket++,chest)
+   else part(chest,0,1.18,.33,1.25,1.34,.68,vest)
    part(chest,0,2.42,0,.334,.63,.358,skin)
    if(task!=='spa'){
     // Raised storm collar and centre zip sit between the two vest panels.
@@ -1243,9 +1273,8 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
     part(chest,0,1.94,-.947,.071,.15,.048,0xb4bec0)
    }
    for(const s of sides){
-    part(chest,s*.55,1.12,-.61,.51,1.23,.42,vest)
-    if(vest!==coat)part(chest,s*.55,1.72,-.97,.27,.105,.07,0xffefd2)
-    if(task!=='spa'){
+    if(!fitted)part(chest,s*.55,1.12,-.61,.51,1.23,.42,vest)
+    if(!fitted&&task!=='spa'){
      part(chest,s*.58,.85,-.995,.31,.25,.076,vest)
      part(chest,s*.58,.99,-1.05,.32,.034,.034,navy)
     }
@@ -1344,6 +1373,7 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
    }
   }
   mesh.count=n
+  if(vests)vests.instanceMatrix.needsUpdate=true
   faces.instanceMatrix.needsUpdate=true
   mesh.instanceMatrix.needsUpdate=true
   initial=false
@@ -1352,6 +1382,7 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
  mesh.computeBoundingSphere()
  mesh.boundingSphere.radius+=3
  faces.boundingSphere=mesh.boundingSphere.clone()
+ if(vests)vests.boundingSphere=mesh.boundingSphere.clone()
  mesh.userData.pose=pose
  return mesh
 }

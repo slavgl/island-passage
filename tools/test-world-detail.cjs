@@ -41,11 +41,20 @@ test('branch grain coordinates distinguish sides from end grain without affectin
  }
 })
 
+vm.runInNewContext(source.slice(source.indexOf('function flotationVest('),source.indexOf('function paddlerHead(')),env)
+
 test('animated crew fit their instance buffers in all poses',()=>{
  for(const role of ['sos','watch','cap','haul','spa','strap','dine','trim','mix']){
   const mesh=env.crewRig(Array.from({length:12},(_,i)=>[i,0,0,0,1,2,3,4,role]))
   for(const time of [0,1,5,18]){
    mesh.userData.pose(time,.2,.1,1)
+   const jackets=mesh.getObjectByName('Fitted lifejackets')
+   if(role==='spa')assert.ok(!jackets)
+   else{
+    assert.equal(jackets.count,12)
+    assert.ok(jackets.instanceMatrix.array.every(Number.isFinite))
+    assert.ok(jackets.geometry.attributes.position.array.every(Number.isFinite))
+   }
    assert.ok(mesh.count<=mesh.instanceMatrix.count)
    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
   }
@@ -229,4 +238,32 @@ test('copied shoreline bear families retain the same animated pose as the origin
   assert.ok(copy.instanceMatrix.array.every(Number.isFinite))
   assert.deepEqual(copy.instanceMatrix.array,original.instanceMatrix.array)
  }
+})
+
+test('one flamingo rider per swim party rocks independently of the water ripple',()=>{
+ const context={...env,S:new T.Group(),sphere:env.detailShape,x:0,z:0,t:0,
+  weather:{rainfall:{value:0},night:{value:0}}}
+ vm.runInNewContext(source.slice(source.indexOf('function oval(parent,'),source.indexOf('// The first row matches')),context)
+ vm.runInNewContext(source.slice(source.indexOf('let flamingoMould'),source.indexOf('// Local wake coordinates')),context)
+ const a=context.swimParty(),b=context.swimParty(),ship={body:new T.Group()}
+ const rider=a.body.children[1]
+ const mould=rider.getObjectByName('Flamingo float')
+ assert.ok(mould)
+ assert.notEqual(mould,b.body.getObjectByName('Flamingo float'))
+ assert.equal(a.body.children.filter(p=>p.getObjectByName('Flamingo float')).length,1)
+ const ripple=rider.children.find(p=>p.geometry?.type==='RingGeometry')
+ const roll=new Set()
+ const swimmer=a.body.children[0].children[0],arm=swimmer.children.find(part=>part.isGroup)
+ const before=arm.children[0].quaternion.clone()
+ for(let i=0;i<60;i++){
+  context.t=i*.14;a.update(ship)
+  roll.add(rider.rotation.z.toFixed(3))
+  const normal=new T.Vector3(0,0,1).applyQuaternion(ripple.getWorldQuaternion(new T.Quaternion()))
+  assert.ok(normal.y>.999)
+ }
+ assert.ok(roll.size>10)
+ assert.ok(arm.children[0].quaternion.angleTo(before)>.1)
+ assert.ok(Math.abs(swimmer.rotation.y)>.01)
+ context.weather.rainfall.value=1;a.update(ship)
+ assert.equal(a.body.visible,false)
 })
