@@ -417,6 +417,28 @@ function cloudVolume(){
     rise*(1.1+.59*random()),w*.47,w*.44,rise*.44)
   }
  }
+ // Lift pockets within the common condensation level. Bake the relief
+ // into density so shadow rays follow the same folds as the visible base.
+ const layer=width*width
+ function relief(n){
+  const grid=Float32Array.from({length:n*n},()=>random()-.5)
+  const ease=t=>t*t*(3-2*t)
+  return (x,z)=>{
+   const u=x*n/width,v=z*n/width,i=Math.floor(u),j=Math.floor(v)
+   const a=ease(u-i),b=ease(v-j),k=(i+1)%n
+   const row=r=>grid[r*n+i]*(1-a)+grid[r*n+k]*a
+   return row(j)*(1-b)+row((j+1)%n)*b
+  }
+ }
+ const rolling=relief(11),fold=relief(23),wisp=relief(41)
+ for(let z=0;z<width;z++)for(let x=0;x<width;x++){
+  const lift=2.5+3.1*rolling(x,z)+1.88*fold(x,z)+.84*wisp(x,z)
+  // Read downwards in place, leaving the upper billows untouched.
+  for(let j=15;j>0;j--){
+   const y=max(0,j-lift*(1-j/16)**2),lo=Math.floor(y),p=z*width+x
+   data[p+j*layer]=Math.round(data[p+lo*layer]*(1-y+lo)+data[p+(lo+1)*layer]*(y-lo))
+  }
+ }
  return {data,width,height}
 }
 const enhanced={value:0},windSea={value:null},cloudBank={value:null}
@@ -625,11 +647,15 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
  // Texture Z is height. Horizontal travel is limited near the horizon.
  vec3 throughCloud(vec3 skyColor,vec3 ray,float alt,float facing,float marine){
   float fade=smoothstep(.064,.22,alt)*(1.-.75*marine)*(1.-night);
-  if(fade<.001)return skyColor;
   vec2 anchor=cameraPosition.xz-vec2(28.,-13.)*weatherTime;
   float slope=inversesqrt(alt*alt+.014);
   vec2 start=(anchor+ray.xz*slope*max(230.,1150.-abs(cameraPosition.y)))/8500.+skyPlan.zx;
   vec2 span=ray.xz*(slope*.098);
+  // Estimate the pixel footprint before any neighbouring ray exits.
+  // Near the horizon a single pixel can cover several noise texels.
+  vec2 flow=start+span*.42;
+  vec2 dx=dFdx(flow),dy=dFdy(flow);
+  if(fade<.001)return skyColor;
   vec3 sunStep=lightDir.xzy*vec3(.025,.025,.25);
   vec3 base=mix(vec3(.29,.36,.48),vec3(.103,.077,.149),dusk);
   vec3 light=mix(vec3(.98,.96,.9),vec3(1.,.46,.22),dusk);
@@ -647,19 +673,18 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
   float steps=clamp(17.+.44*travel,20.,42.);
   // Distort the bank as one continuous field. Keep wisps anchored to
   // the moving deck instead of stamping them on each sampled slice.
-  vec2 flow=start+span*.42;
-  vec3 billow=textureLod(grain,flow*.63,0.).rgb-.5;
-  vec3 fray=textureLod(grain,flow*1.84+billow.xy*.004,0.).rgb-.5;
-  vec3 thread=textureLod(grain,flow*4.17+fray.xy*.002,0.).rgb-.5;
-  vec3 warp=billow+.47*fray+.19*thread;
-  start+=warp.xy*.014;
+  vec3 billow=textureGrad(grain,flow*.39,dx*.54,dy*.54).rgb-.5;
+  vec3 fray=textureGrad(grain,flow*1.09+billow.xy*.003,dx*1.65,dy*1.65).rgb-.5;
+  vec3 thread=textureGrad(grain,flow*2.63+fray.xy*.001,dx*4.,dy*4.).rgb-.5;
+  vec3 warp=billow+.35*fray+.095*thread;
+  start+=warp.xy*.009;
   float stride=1./steps;
   float lod=clamp(log2(max(1.,travel*stride*1.12)),0.,1.4);
   float extinction=(.29+.18*rainfall)*slope*20.*stride;
   for(int i=0;i<42;i++){
    float h=(float(i)+.5+.085*(jitter-.5))*stride;
    if(h>=1.)break;
-   vec3 p=vec3(start+span*h,h+warp.z*.108);
+   vec3 p=vec3(start+span*h,h+warp.z*.052);
    float core=textureLod(cloudBank,p,lod).r;
    if(core<.016)continue;
    float shade=textureLod(cloudBank,p+sunStep*.54,max(.75,lod)).r;
@@ -669,13 +694,18 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    float erosion=textureLod(grain,p.xy*.44+vec2(h*.016,-h*.023)+weatherTime*.00013,lod*.68).g;
    float curl=warp.x+.45*warp.z;
    float edge=smoothstep(.016,.21,core)*(1.-core);
-   float density=smoothstep(.035,.72,core+(.23*(erosion-.5)+.19*curl)*edge);
+   float density=smoothstep(.035,.72,core+(.20*(erosion-.5)+.12*curl)*edge);
    float optical=2.5*shade+1.57*farShade+.48*density;
    float direct=exp(-optical);
    // One wider scattering lobe lets skylight leak into thick shoulders.
    float bounce=.29*exp(-.32*optical);
    float scatter=.075+.36*h+.58*direct+bounce;
    vec3 lit=mix(base,light,min(1.,scatter*scatter));
+   // Let light wrap around low lobes and deepen the recesses between them.
+   float underside=1.-smoothstep(.14,.46,h);
+   float shelter=smoothstep(.09,.8,.65*shade+.35*farShade);
+   lit*=1.+underside*(.12-.31*shelter);
+   lit+=light*underside*max(0.,core-shade)*.32;
    lit+=base*(.12+.26*h)*density;
    lit+=light*(.1+.59*forwardGlow)*direct*(1.-density*.64)*(1.-rainfall);
    float opacity=1.-exp(-density*extinction);
