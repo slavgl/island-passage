@@ -643,6 +643,80 @@ function ferryDetails(){
   for(const z of [-96,96])box(s*17,15.12,z,.42,.1,17,0xffdf77)
  }
 }
+// One secondary batch, with a continuous fade based on angular size.
+function inspectFittings(parent,kit,reach){
+ const mesh=kit.mesh(),level=new T.LOD(),point=new V(),eye=new V()
+ mesh.geometry.computeBoundingSphere()
+ const bounds=mesh.geometry.boundingSphere
+ level.addLevel(mesh,0)
+ level.layers.set(1);mesh.layers.set(1)
+ mesh.material.transparent=true
+ mesh.material.forceSinglePass=true
+ level.update=function(camera){
+  point.copy(bounds.center).applyMatrix4(this.matrixWorld)
+  eye.setFromMatrixPosition(camera.matrixWorld)
+  const range=reach*Math.min(7,Math.max(.7,camera.projectionMatrix.elements[5]/2.1))
+  const distance=Math.max(0,point.distanceTo(eye)-bounds.radius)
+  mesh.visible=!!enhanced.value&&distance<range
+  if(mesh.visible)mesh.material.opacity=1-smooth(.69,1,distance/range)
+ }
+ parent.add(level)
+ return level
+}
+// Soft deck contact shadows in one draw, attached to the parent transform.
+function contactPads(parent,spots,surface){
+ const xyz=[],rgba=[],indices=[]
+ for(const [x,y,z,w,d,strength=.38] of spots){
+  const base=xyz.length/3
+  xyz.push(x,y,z);rgba.push(.013,.019,.023,strength)
+  for(let ring=0;ring<2;ring++)for(let i=0;i<12;i++){
+   const a=i*PI/6,k=ring?1:.48,j=base+i+1,l=base+1+(i+1)%12
+   xyz.push(x+w*k*cos(a),y,z+d*k*sin(a));rgba.push(.013,.019,.023,ring?0:strength*.6)
+   if(!ring)indices.push(base,l,j)
+   else indices.push(j,l,j+12,j+12,l,l+12)
+  }
+ }
+ if(surface)for(let j=0;j<xyz.length;j+=3)xyz[j+1]=surface(xyz[j],xyz[j+2],xyz[j+1])+.045
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(rgba,4));g.setIndex(indices)
+ const m=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+  polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}))
+ m.layers.set(1);parent.add(m)
+}
+function deckHardware({tier,tube},x,y,z,k=1){
+ const alloy=0xbac6c5
+ tier(y,.14*k,.71*k,z-1.5*k,z+1.5*k,0x263645,0,x)
+ for(const s of [-1,1])tube([x,y,z+s*.68*k],[x,y+.68*k,z+s*.68*k],.24*k,alloy)
+ tube([x,y+.7*k,z-1.62*k],[x,y+.7*k,z+1.62*k],.21*k,alloy)
+}
+function quayGear(dock){
+ const kit=shipyard(),{tier,tube}=kit,spots=[]
+ for(const s of [-1,1]){
+  for(const z of [151,206,268,299]){
+   spots.push([s*41,16.18,z,5.9,6.6])
+   for(const u of [-1,1])for(const v of [-1,1]){
+    const p=s*42+u*1.9,q=z+v*2.3
+    tube([p,17,q],[p,17.42,q],.31,0xbcc3bc)
+   }
+  }
+  // Hinge drums, retaining pins, edge reflectors and expansion joints.
+  for(let i=0;i<4;i++){
+   const u=s*(3.6+i*7.2)
+   tube([u-3.4,15,144],[u+3.4,15,144],.49,i%2?0x727f83:0x303d43,8)
+   tier(14.64,.22,2.1,144,146,0x35434a,0,u)
+  }
+  for(let z=138;z<318;z+=13)tier(16.16,.33,.4,z,z+2,0xf8bd36,0,s*33.2)
+  for(const z of [130,182,234]){
+   for(let j=0;j<5;j++)tier(3+j*3.65,2.95,.64,z-4.6,z+4.6,0x172027,0,s*47.2)
+   tube([s*47,20,z],[s*48.3,20,z],1.28,0xaab3ab,10)
+   tube([s*48,20,z],[s*48.6,20,z],.69,0x29343b)
+  }
+ }
+ inspectFittings(dock,kit,1450)
+ contactPads(dock,spots)
+}
+
 function airframe(body){
  const decal=(w,h,paint)=>{
   const c=document.createElement('canvas');c.width=512;c.height=h===w?512:112
@@ -762,6 +836,10 @@ function createCrowns(){
    vec2 axis=normalize(instanceMatrix[0].xz);
    transformed.xz+=vec2(dot(axis,gustDir),dot(vec2(-axis.y,axis.x),gustDir))*
      (.006+.037*breeze)*wave*position.y*position.y;
+   // Decouple fine tip flutter from wind bending the whole tree.
+   float tip=smoothstep(.041,.19,length(position.xz));
+   float rustle=sin(front*2.35+weatherTime*4.27+position.y*37.+position.x*21.);
+   transformed.y+=tip*(.0012+.0052*breeze)*rustle;
    #include <project_vertex>
   `)
  }
@@ -842,8 +920,20 @@ function registerTrunks(mesh){
    const y=.132+i*.038,a=i*2.4,w=.046+.051*abs(sin(i*4.5))
    const limb=[w*cos(a),y+.021*sin(a),w*sin(a)]
    yard.tube([0,y,0],limb,.0037,0x574434,3)
+   if(i===1||i===3){
+    // Broken, forked limbs below the live crown.
+    const end=[1.32*limb[0],limb[1]-.045,1.32*limb[2]]
+    yard.tube(limb,end,.0028,0x6e5341,3)
+    yard.tube(limb,[end[0]+.023*sin(a),end[1]+.053,end[2]-.023*cos(a)],.0019,0x80614b,3)
+   }
    if(i>3){
     const tip=[limb[0]*1.57,limb[1]+.013,limb[2]*1.57]
+    for(let j=1;j<=3;j++){
+     const r=.48+j*.19,u=tip[0]*r,v=tip[2]*r
+     const span=.026-.004*j
+     yard.triangle([u-span*sin(a),y-.012,v+span*cos(a)],[u+span*sin(a),y-.012,v-span*cos(a)],
+      [u*1.17,y-.046+.005*j,v*1.17],0x324c30,0x526c3b,0x182e22)
+    }
     for(const s of [-1,1])yard.triangle([0,y,0],tip,
      [limb[0]-s*.03*sin(a),limb[1]-.028,limb[2]+s*.03*cos(a)],0x192e22,0x48613a,0x284837)
    }
@@ -1428,7 +1518,7 @@ function stoneFigure(site,index){
 function driftwoodArt(site,index){
  const name=['orca','bear and cub','humpback','bald eagle'][index]
  const scene=shoreScene(site,'Driftwood '+name,[24,21,25,25][index],[23,17,20,20][index],-11,1000)
- const yard=shipyard()
+ const yard=shipyard(true)
  // Seat a low, level timber deck on the original sloping bank.
  const landMesh=new T.Mesh(geo,ground),ray=new T.Raycaster()
  scene.body.updateMatrix()
@@ -1679,11 +1769,19 @@ function driftwoodArt(site,index){
  const art=yard.mesh()
  art.material.onBeforeCompile=shader=>{
   shader.uniforms.grain={value:grain}
-  shader.vertexShader='varying vec3 wood;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwood=position;')
-  shader.fragmentShader='varying vec3 wood;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.vertexShader='attribute vec4 cut;varying vec4 logPoint;varying vec3 wood;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlogPoint=cut;wood=position;')
+  shader.fragmentShader='varying vec4 logPoint;varying vec3 wood;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
    vec2 fibre=texture2D(grain,vec2(wood.x*.003,(wood.y+.48*wood.z)*.034)).rg;
+   // Align grain with each split branch and expose growth rings only at cuts.
+   vec3 q=logPoint.xyz;
+   float knot=length(vec2(mod(q.x+2.,4.)-2.,q.y-.22)*vec2(1.85,2.6));
+   float wave=q.y+.36*q.z+.087*sin(q.x*1.8)+.16*exp(-knot*knot);
+   float lines=logPoint.w>1.5?length(q.yz+vec2(.09,-.13))*32.:wave*41.;
+   float visible=1.-smoothstep(.55,3.,fwidth(lines));
+   float streak=cos(lines+fibre.g*2.)*.15-.39*(1.-smoothstep(.1,.56,knot));
    diffuseColor.rgb*=.66+.59*fibre.x+.17*fibre.y;
+   if(logPoint.w>.5)diffuseColor.rgb*=1.+visible*streak+(logPoint.w>1.5?.12:0.);
   `)
  }
  scene.body.add(art)

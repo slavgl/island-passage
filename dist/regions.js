@@ -391,6 +391,7 @@ function tugAndBoom(){
   }
  }
  group.add(deckCrew(false,'tug'))
+ for(const s of [-1,1])deckHardware({tier,tube},s*13.75,10,-110,1.5)
  const hull=mesh();marineWindows(hull.geometry,hull.material);group.add(hull)
  // The tug and deck crew pitch together. Let the long timber raft flex
  // across successive crests and blend the change through the tow line.
@@ -489,6 +490,7 @@ function tallShip(){
  }
  const surface=deckSurface(last)
  const crew=deckCrew(true,'schooner',(x,z,y)=>max(surface(x,z,y),abs(x)<=5&&z< -4&&z> -20?9.5:0))
+ for(const s of [-1,1])for(const z of [-15,18])deckHardware({tier,tube},s*12,7.45+.0012*z*z,z,1.03)
  const schooner=mesh();windMotion(schooner.material,"gaff")
  bindLivery(group,schooner,liveries.schooner)
  group.add(schooner,crew)
@@ -587,6 +589,13 @@ function rescueFlight(){
   tube([s*6,-8,-13],[s*6,-6,-16],.53,ink)
   for(let z of [-9,6])tube([s*4,-3,z],[s*6,-8,z],.58,cream)
   tube([s*3,7,0],[s*3,7,11],2.2,red)
+  // Intake cowls, slats, door steps and flush rivets.
+  tube([s*3,7,-.16],[s*3,7,.51],1.96,cream,12)
+  tube([s*3,7,-.22],[s*3,7,-.12],1.63,ink,12)
+  for(let j=-1;j<=1;j++)tube([s*3+j,5.8,-.27],[s*3+j,8.2,-.27],.091,0x647077)
+  for(const z of [-3,4])tube([s*6,-3.8,z],[s*8,-4.3,z],.18,cream)
+  tube([s*8,-4.3,-3],[s*8,-4.3,4],.28,ink)
+  for(let j=0;j<12;j++)tube([s*7.78,-.2,j-8],[s*8.07,-.2,j-8],.105,cream,5)
  }
  tube([0,-.24,-21.1],[0,5.4,-16],.31,cream)
  tube([0,5.4,-16],[0,8,-11],.31,cream)
@@ -997,7 +1006,13 @@ function flexSkin(body,material){
     float pigment=texture2D(hideGrain,uv*.011).g;
     float skyArc=smoothstep(.08,.54,dot(reflect(-toEye,normal),viewMatrix[1].xyz));
     float sheen=(.13+.87*edgeWet)*(.4+.6*upward);
-    outgoingLight*=1.+.12*(pigment-.5);
+    // Follow the flexing skin. Filter fine speckling before it aliases.
+    vec2 fleck=texture2D(hideGrain,uv*vec2(.074,.135)).gb;
+    float micro=1.-smoothstep(.028,.16,length(fwidth(uv)));
+    float wetBand=1.-smoothstep(.08,.84,abs(hideHeight+.19*(fleck.x-.5)));
+    float film=smoothstep(.32,.81,pigment*.65+.35*fleck.y);
+    outgoingLight*=1.+.16*(pigment-.5)+micro*.116*(fleck.x-.5)-.11*wetBand;
+    outgoingLight+=vec3(.088,.124,.14)*(wetBand*.46+micro*film*edgeWet)*(.97-.83*wetNight);
     outgoingLight+=vec3(.13,.219,.28)*(1.-.84*wetNight)*(
       sheen*(.27+.42*skyArc));
     outgoingLight+=vec3(.69,.82,.87)*pow(mirror,135.)* .29*(1.-wetRain*.85)*(1.-wetNight);
@@ -1109,8 +1124,11 @@ function killerWhale(smaller,pale=false){
  const levels=[0,.09,.2,.38,.58,.78,.92,.98,1,notch-.04,notch,notch+.035].sort((a,b)=>a-b)
  for(const f of levels){
   const y=3+10*height*f
-  const front=-3.35+3.9*f+f*f*(smaller?2.23:.92)
-  const aft=3.4-2.47*Math.sqrt(f)+f*f*(smaller?1.85:.54)-(f===notch?.08+.48*abs(variation):0)
+  // Keep a positive chord all the way through the nick and rounded tip.
+  const tip=smaller?2.8:1.35
+  const front=-3.35+(tip+3.35)*(.88*f+.12*f*f)
+  const nick=f===notch?.08+.35*abs(variation):0
+  const aft=front+max(.095,6.75*(1-Math.sqrt(f))+.42*f*(1-f)**.45-nick)
   const next=Array.from({length:14},(_,i)=>{
    const a=i*PI/7
    return [(.81*(1-f)**.68+.025)*cos(a)+.54*variation*f*f,y,(front+aft)/2+max(.025,(aft-front)/2)*sin(a)]

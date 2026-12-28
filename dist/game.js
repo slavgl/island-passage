@@ -1111,14 +1111,22 @@ const graniteGLSL=`
   float joint=dot(p,vec3(.059,.172,-.043))+.58*sin(p.x*.096+p.z*.035)+.26*chips.g+.43*sin(.071*p.y+.05*p.z);
   float line=abs(sin(joint));
   float fissure=1.-smoothstep(.018,.105+fwidth(joint),line);
-  float height=.135*chips.g+.06*chips.b-.34*fissure;
+  // Cross joints interrupt the bedding at oblique angles. Quartz follows
+  // one lip of the break, with darker moss in the sheltered recess.
+  float fault=dot(p,vec3(.135,-.041,.094))+.78*sin(joint*.56)+.52*chips.b;
+  float width=fwidth(fault);
+  float crack=(1.-smoothstep(.014,.059+width,abs(sin(fault))))*(1.-smoothstep(.11,.52,width));
+  float vein=(1.-smoothstep(.012,.074+width,abs(sin(fault+.14))))*smoothstep(.38,.74,chips.g);
+  float height=.135*chips.g+.06*chips.b-.34*fissure-.21*crack+.07*vein;
   vec3 grad=cross(dy,n)*dFdx(height)+cross(n,dx)*dFdy(height);
   vec3 rough=normalize(n-grad/max(.0001,length(cross(dx,dy))));
   float lightShift=dot(rough-n,light);
   float damp=max(rain*.76,1.-smoothstep(2.,8.,p.y+chips.b*2.));
   float lichen=smoothstep(.56,.86,chips.r+.19*fissure)*smoothstep(6.,14.,p.y);
   vec3 surface=mix(stone,vec3(.22,.244,.106),.33*lichen);
-  surface*=max(.19,1.-.39*fissure*smoothstep(.19,.62,chips.b)+.51*lightShift-.16*damp);
+  surface=mix(surface,vec3(.48,.43,.36),.29*vein);
+  surface=mix(surface,vec3(.065,.095,.027),crack*smoothstep(3.,14.,p.y)*smoothstep(.34,.75,chips.r));
+  surface*=max(.19,1.-.31*crack-.39*fissure*smoothstep(.19,.62,chips.b)+.51*lightShift-.16*damp);
   surface+=vec3(.12,.14,.16)*damp*pow(max(0.,dot(reflect(normalize(p-cameraPosition),rough),light)),14.);
   return mix(stone,surface,1.-smoothstep(2.,16.,span));
  }
@@ -2616,6 +2624,7 @@ water.rotation.x=-PI/2;S.add(water)
 // parallel to the bank and keep their centres on the landward side.
 const cameraBlocks=new Map()
 function buildShore(){
+ const terraces=villaSites.map(shoreAnchor)
  let state=971,random=()=> (state=state*16807%2147483647)/2147483647
  const groups=new Map()
  // Identify sharp corners for rock placement.
@@ -2649,10 +2658,18 @@ function buildShore(){
    let ledge=random()<.43
    let inset=ledge?depth*.84:depth*.48
    pose.scale(new V(size*1.42,h,depth)).setPosition(x-nx*inset,ledge?base:h*.27,z-nz*inset)
-   if((ledge?base:h*.27)+h>10)
+   // Keep the low waterline rocks, but clear the actual rotated terrace
+   // footprint of high outcrops before registering camera obstructions.
+   const top=(ledge?base:h*.27)+h
+   const intrudes=terraces.some(site=>{
+    if(top<site.y+4||Math.abs(site.u-x)>180||Math.abs(site.v-z)>180)return false
+    const a=x-nx*inset-site.u,b=z-nz*inset-site.v,r=1.42*size
+    return abs(a*cos(site.angle)-b*sin(site.angle))<67+r&&abs(a*sin(site.angle)+b*cos(site.angle)+20)<33+r
+   })
+   if(!intrudes&&top>10)
     cameraBlock(x-nx*inset,z-nz*inset,-angle,size*2.84,depth*2,(ledge?base:h*.27)+h)
    let color=new T.Color(0x393937).lerp(new T.Color(0xa49782),random()*.78)
-   if(deltaPort.contains(x,z)&&z> -24320||artSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2)
+   if(intrudes||deltaPort.contains(x,z)&&z> -24320||artSites.some(([u,v])=>(u-x)**2+(v-z)**2<49**2)
     ||poleSites.some(([u,v])=>(u-x)**2+(v-z)**2<34**2))continue
    groups.get(id).push([pose,color])
    // Small angular talus at the foot of broken bluffs. Share the existing
@@ -2673,7 +2690,7 @@ function buildShore(){
  // batches and leave the seed sequence for the shoreline untouched.
  for(const [x,y,z] of bareLedges.values()){
   const group=groups.get(Math.floor(x/3000)+','+Math.floor(z/3000))
-  if(!group)continue
+  if(!group||villaSites.some(([a,b])=>(a-x)**2+(b-z)**2<110**2))continue
   const angle=.42+.46*sin(z*.017),r=12+4*cos(x*.081+z*.064)
   for(let j=0;j<2;j++){
    const pose=new T.Matrix4().makeRotationFromEuler(new T.Euler(.15*sin(x+j),angle+j*.39,.14*cos(z+j),'YXZ'))
@@ -3889,11 +3906,29 @@ function marineFinish(shader,glassMask,site){
    skyLight+=vec3(.19,.22,.24)*up*cloud;
    outgoingLight*=.74+.26*smoothstep(.03,.41,abs(reflectedSky.y));
   }
+  // Separate brushed fittings, warm planking and enamel on the merged craft.
+  #ifndef PLAYER_FERRY
+   vec3 pigment=vColor.rgb;
+   float timber=smoothstep(.045,.24,pigment.r-pigment.b)*smoothstep(.05,.21,pigment.g);
+   float alloy=(1.-smoothstep(.05,.18,abs(pigment.r-pigment.b)))*smoothstep(.18,.46,pigment.g)*(1.-smoothstep(.68,.94,pigment.g));
+   float plank=abs(fract(paintUV.x*.82)-.5);
+   outgoingLight*=1.+timber*grainScale*(.24*(enamel.g-.5)-.22*(1.-smoothstep(.014,.052,plank)));
+  #endif
   float gloss=mix(.021+.04*wet,.38,paneMask);
+  float paneGlint=1.;
+  #ifndef PLAYER_FERRY
+   gloss-=.1*paneMask;
+   paneGlint-=.42*paneMask;
+  #endif
   outgoingLight*=1.-.11*wet;
   outgoingLight+=skyLight*(gloss+(.22+.32*paneMask)*grazing)*(.09+.91*clearDay);
   // GGX distribution with a finite sun disc and Schlick visibility.
   float rough=mix(.52-.18*wet,.23,paneMask);
+  #ifndef PLAYER_FERRY
+   rough=mix(rough,.72-.19*wet,timber);
+   rough=mix(rough,.32,alloy);
+   outgoingLight+=skyLight*alloy*.11*clearDay;
+  #endif
   #ifdef PLAYER_FERRY
    float surfaceRough=clamp(surfacePair.x-.16*wet+.064*(enamel.g-.5)*grainScale,.22,.94);
    rough=mix(surfaceRough,.23,paneMask);
@@ -3906,7 +3941,7 @@ function marineFinish(shader,glassMask,site){
   float k=.5*rough*rough;
   float spec=a2*nl/(12.566*den*den*mix(nv,1.,k)*mix(nl,1.,k));
   vec3 tint=mix(vec3(1.,.93,.78),vec3(1.,.55,.26),finishWarm);
-  outgoingLight+=tint*(1.-exp(-spec*(.18+.22*wet+.4*paneMask)))*clearDay*(1.-.83*finishWet);
+  outgoingLight+=tint*(1.-exp(-spec*(.18+.22*wet+.4*paneMask)))*clearDay*(1.-.83*finishWet)*paneGlint;
   // Reflected light travelling up from the water beneath the gunwales.
   float bounce=sin(.31*${site}.z+.41*${site}.x+finishClock*1.6+sin(.13*${site}.z-finishClock));
   outgoingLight+=vec3(.004,.009,.012)*(.70+.25*bounce)*smoothstep(-1.,4.,height)*(1.-smoothstep(1.,14.,height))*clearDay;
@@ -5318,6 +5353,7 @@ function terminal({point:[a,b],axis,name,number,occupied,model},index){
    obstacle([a+u*cos(axis)-v*sin(axis),b+u*sin(axis)+v*cos(axis)],axis,w,d)
  }
  // Fixed ramp hardware shares one vertex-colour mesh per berth.
+ quayGear(dock)
  const truss=shipyard()
  const add=(x,y,z,w,h,d,color)=>truss.tier(y-h/2,h,w/2,z-d/2,z+d/2,color,0,x)
  if(number){
@@ -6156,11 +6192,17 @@ function cottages(){
     let slope=Math.atan2(2*rise,d)
     part(x,h+rise/2,z+side*d/4,w+4,1.6,(d/2+3)/cos(slope),roof,slope*side)
     part(x,h-1,z+side*(d/2+1),w+3,.85,1,trim)
+    part(x,h-1.46,z+side*(d/2+1.34),w+3,.42,.67,0x394443)
+    part(x+side*(w/2-.6),h*.5+1,z+side*(d/2+.83),.49,h-4,.53,0x596462)
     for(let j of [-1,1]){
      let u=x+j*w*.28,v=z+side*(d/2+.25)
      part(u,h-6,v,6.7,7,.6,trim)
      part(u,h-6,v+side*.4,5.6,5.9,.45,window)
      part(u,h-6,v+side*.7,.4,6,.3,trim)
+     part(u,h-5.13,v+side*.69,5.92,.29,.27,trim)
+     part(u,h-2.47,v+side*.5,7.15,.49,1.28,trim)
+     if(style!==1)for(const edge of [-1,1])
+      part(u+edge*2.34,h-6,v+side*.66,.76,5.7,.14,style===3?0xb89d79:0xd5c7a2)
     }
     part(x+side*(w/2+.2),h-5,z,.6,7,8,trim)
     part(x+side*(w/2+.6),h-5,z,.4,6,7,window)
@@ -6247,8 +6289,9 @@ function cottages(){
   walls.customProgramCacheKey=()=> 'cedarCabin'
   walls.onBeforeCompile=shader=>{
    windows(shader)
+   shader.uniforms.cedarNoise={value:grain}
    shader.vertexShader='attribute vec3 roomCentre;attribute float finish;varying vec4 sidingPoint;\n'+shader.vertexShader.replace('room=position;', 'room=roomCentre;').replace('#include <begin_vertex>','#include <begin_vertex>\n sidingPoint=vec4(position,finish);')
-   shader.fragmentShader='varying vec4 sidingPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   shader.fragmentShader='uniform sampler2D cedarNoise;varying vec4 sidingPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     // Butt joints under the clapboards, raised seams on the metal roofs.
     vec3 local=sidingPoint.xyz;
@@ -6256,7 +6299,14 @@ function cottages(){
     float aa=max(.025,fwidth(course));
     float seam=1.-smoothstep(.035,.075+aa,abs(fract(course)-.5));
     float detail=1.-smoothstep(.16,.74,aa);
+    if(pane>.5){
+     vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normalize(vNormal)),viewMatrix);
+     float sky=smoothstep(-.16,.42,reflected.y);
+     diffuseColor.rgb+=vec3(.08,.14,.17)*sky*(1.-night);
+    }
     if(sidingPoint.w>.5){
+     float fibre=texture2D(cedarNoise,vec2(local.x+local.z,local.y*8.)*.0037).g;
+     diffuseColor.rgb*=1.+detail*(fibre-.5)*.25;
      float tint=sin(floor(course)*19.21+floor(room.x*.001));
      diffuseColor.rgb*=1.+detail*(.055*tint-.36*seam+.085*(fract(course)-.5));
     }
@@ -6615,6 +6665,17 @@ function floatplane(){
  fittings.tube([0,0,-4.01],[0,0,-4.48],.86,navy,16)
  fittings.tube([0,0,-4.44],[0,0,-4.51],.79,steel,16)
  fittings.tube([0,1.25,.24],[0,2,.6],.044,navy)
+ // Pontoon steps, mooring eyes, chines, flap gaps and cockpit seals.
+ for(const s of [-1,1]){
+  const x=1.43*s
+  for(const z of [-2.42,1.43])deckHardware(fittings,x,-1.91,z,.115)
+  fittings.tube([x,-2.56,-3.31],[x,-2.64,1.58],.049,steel)
+  for(const z of [-1.57,1])fittings.tube([x,-1.92,z],[s*1.88,-1.46,z],.042,steel)
+  fittings.tube([s*1.88,-1.46,-1.57],[s*1.88,-1.46,1],.06,navy)
+  fittings.tube([s*2,1.038,.14],[s*6.62,1.038,.14],.021,steel,4)
+  for(let j=0;j<9;j++)fittings.tube([s*1.03,-.18,-1.72+j*.29],[s*1.06,-.18,-1.72+j*.29],.026,steel,4)
+  fittings.tube([s*.07,.21,-2.19],[s*.07,.99,-1.94],.036,white)
+ }
  const stripes=fittings.mesh()
  body.add(stripes)
  bindLivery(body,stripes,liveries.plane,body.children.filter(child=>child.material.color.getHex()===orange))
@@ -6930,6 +6991,11 @@ function surfaceWash(age){
      float side=abs(p.x)-8.*sqrt(max(0.,1.-p.y*p.y/990.));
      weight=(1.-smoothstep(.2,3.8,abs(side)))*(1.-smoothstep(20.,34.,abs(p.y)));
      weight*=.53*smoothstep(.12,.71,mid.b+swirl.g);
+     // A narrow bow curl sweeps back into two broken, widening shoulders.
+     float along=clamp((p.y+22.)/47.,0.,1.);
+     float curl=abs(p.x)-sqrt(along)*(8.+6.*along);
+     float crest=1.-smoothstep(.16,1.35+along,abs(curl));
+     weight+=crest*.34*smoothstep(0.,.18,along)*(1.-smoothstep(.48,1.,along))*smoothstep(.19,.66,mid.b);
      weight+=wave*.29*smoothstep(.76,1.1,edge)*(1.-smoothstep(1.1,1.92,edge));
     }else{
      float rim=1.-smoothstep(.05,.41,abs(edge-1.));
@@ -7690,7 +7756,8 @@ function deckDoor(box,x,y,z,face,h,style){
  }
  part(0,.025,1.06,.05,.07,metal)
 }
-function shipyard(){
+function shipyard(timber=false){
+ const cuts=timber?[]:null
  const points=[],colors=[]
  const color=new T.Color()
  function triangle(a,b,c,tint,second=tint,third=tint){
@@ -7722,12 +7789,31 @@ function shipyard(){
    let q=2*PI*i/segments
    return new V(...p).addScaledVector(u,r*cos(q)).addScaledVector(v,r*sin(q)).toArray()
   })
-  let A=ring(a),B=ring(b);bridge(A,B,tint);cap(A,tint);cap(B,tint)
+  const start=points.length
+  let A=ring(a),B=ring(b);bridge(A,B,tint)
+  const ends=points.length
+  cap(A,tint);cap(B,tint)
+  if(cuts)cuts.push({start,ends,stop:points.length,a,axis,u,v,r})
  }
  function mesh(){
   let g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(points,3))
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals()
+  if(cuts){
+   const fibres=new Float32Array(points.length/3*4),delta=new V()
+   for(const {start,ends,stop,a,axis,u,v,r} of cuts){
+    const origin=new V(...a)
+    for(let i=start;i<stop;i+=3){
+     delta.fromArray(points,i).sub(origin)
+     const j=i/3*4
+     fibres[j]=delta.dot(axis)+a[0]*.47
+     fibres[j+1]=delta.dot(u)/r
+     fibres[j+2]=delta.dot(v)/r
+     fibres[j+3]=i<ends?1:2
+    }
+   }
+   g.setAttribute('cut',new T.BufferAttribute(fibres,4))
+  }
   return new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
  }
  function door(...args){
@@ -7875,6 +7961,7 @@ function coastalVessel(yacht,role='fishing'){
   }
  }
  for(let s of [-1,1]){
+  for(const f of [-.28,.45])deckHardware({tube,tier},s*(W-1.45),H,f*L,yacht?1.4:1)
   let X=s*(W-.6)
   for(let z=-.35*L;z<.7*L;z+=8){
    tube([X,H,z],[X,H+3,z],.14,steel)
@@ -8005,6 +8092,19 @@ function smallCraft(sail,race=-1,distress=false){
   tier(6.12,1.3,1.55,16,21,white,0,side*5)
  }
  tube([0,8.4,-5.6],[0,12,-4.77],.22,white)
+ // Bow cleats, secondary lifelines and cabin handrails.
+ for(const s of [-1,1]){
+  deckHardware({tube,tier},s*4.3,deckSurface(last)(s*4.3,-18,6.6)-.05,-18,.88)
+  for(const z of [-4,8])tube([s*4.6,12.6,z],[s*4.6,13.5,z],.13,rail)
+  tube([s*4.6,13.5,-4],[s*4.6,13.5,8],.13,rail)
+  const post=j=>[s*Math.abs(last[j][0]),last[j][1]+1.36,last[j][2]]
+  for(let i=0;i<5;i++)tube(post(i),post(i+1),.065,steel,4)
+  if(sail){
+   tube([s*5,7.41,18],[s*5,8.19,18],.53,navy,8)
+   tube([s*5,8.1,18],[s*5,8.36,18],.65,steel,8)
+   tube([s*5,8.05,18],[s*8.75,6.14,1],.085,0xe9cf93,4)
+  }
+ }
  const team=[0xdd4637,0x068ea1,0xf7a724,0x3059b4][race]
  if(sail){
   for(const side of [-1,1]){
@@ -8111,6 +8211,30 @@ function smallCraft(sail,race=-1,distress=false){
   [1.24,6,19.25,.21,0x153f48,0xff5821,0xcd955e,0xffdb48,'sos']
  ],deckSurface(last)):race>=0?raceCrew(race,deckSurface(last),team):deckCrew(sail,'',deckSurface(last))
  craft.add(hull,crew)
+ const deckHeight=deckSurface(last)
+ if(!distress){
+  // Conform shadows to the curved deck, including the feet of the crew.
+  const pads=[[-4,0,1,4,11],[4,0,1,4,11]]
+  if(race<0){
+   pads.push([-3,0,-10,2.16,1.42],[3,0,14,2.16,1.42])
+   if(sail)pads.push([4,0,-13,2.16,1.42])
+  }
+  contactPads(hull,pads,deckHeight)
+  const detail=shipyard()
+  for(const s of [-1,1]){
+   const x=s*6.6
+   // Coiled line in the stern, with a loose end leading to the winch.
+   for(let j=0;j<3;j++){
+    const point=i=>{
+     const a=i*PI/6,r=.99-.21*j,u=x+r*cos(a),v=12+1.47*r*sin(a)
+     return [u,deckHeight(u,v,6)+.11,v]
+    }
+    for(let i=0;i<12;i++)detail.tube(point(i),point(i+1),.103,0xddbb82,4)
+   }
+   detail.tube([x,deckHeight(x,13,6)+.17,13],[s*6.7,sail?7.7:6.99,15],.1,0xd4ac78,4)
+  }
+  inspectFittings(hull,detail,680)
+ }
  if(!sail){
   const scanner=shipyard()
   scanner.tier(0,.67,3.46,-.6,.6,white,.14)
@@ -9796,6 +9920,9 @@ function lighthouse(site,index){
   let r=(15-7*(y-6)/(h-6))*cos(PI/sides)
   tier(y,5,2,r-2,r+.4,iron,.32)
   tier(y+.6,3.7,1.33,r,r+.6,glass,.27)
+  tier(y-.29,.49,2.42,r-.55,r+1.03,iron)
+  tier(y+.55,3.81,.106,r+.56,r+.77,paint)
+  tier(y+2.45,.22,1.41,r+.57,r+.78,paint)
  }
  taper(h-3,h+1,8.7,13,red)
  taper(h+1,h+2,13,13,iron)
@@ -9824,6 +9951,31 @@ function lighthouse(site,index){
  }
  tier(15,12,1.8,-14,-10,stone,0,u+7)
  keeperGrounds(yard,body,side,u,h)
+ // Mortared base courses, landing handrails and a glazed lantern cage.
+ const extra=shipyard()
+ for(const y of [h+6.5,h+10.4,h+14.5]){
+  const band=ring(y,6.86,12)
+  band.forEach((p,i)=>extra.tube(p,band[(i+1)%12],.14,iron,4))
+ }
+ for(const s of [-1,1]){
+  for(const [y,z] of [[3,20],[6,15]])extra.tube([s*4.4,y,z],[s*4.4,y+3,z],.16,iron)
+  extra.tube([s*4.4,6,20],[s*4.4,9,15],.19,iron)
+  extra.tier(11.74,.28,2.65,1.61,1.88,paint,0,u+s*7)
+  extra.tier(9,6,.17,1.61,1.88,paint,0,u+s*7)
+ }
+ inspectFittings(body,extra,1250)
+ contactPads(body,[[0,h+2.04,0,11,11,.55],[0,3.04,0,19.8,19.8,.57]])
+ const fresnel=shipyard()
+ for(let j=-5;j<=5;j++){
+  const y=h+10.5+j*.72,r=3.68-.04*j*j
+  fresnel.tube([0,y-.28,0],[0,y+.28,0],r,j%2?0x7eaaaa:0xb2ccbf,16)
+ }
+ fresnel.tier(h+7,7,.51,2.3,3.95,0xe4ba61)
+ const optic=fresnel.mesh()
+ body.add(optic)
+ const panes=new T.Mesh(new T.CylinderGeometry(6.65,6.65,8.86,12,1,true),new T.MeshPhongMaterial({
+  color:0x91c2d0,specular:0xffebc1,shininess:42,transparent:true,opacity:.22,depthWrite:false}))
+ panes.position.y=h+10.5;body.add(panes)
  obstacle([body.position.x+50*sin(angle),body.position.z+50*cos(angle)],-angle,19,14)
  airDrift(body,u+7,27,-12,.94)
  const station=mesh()
@@ -9837,6 +9989,13 @@ function lighthouse(site,index){
    vec2 masonry=vec2(room.x+room.z*.56,room.y);
    float wear=texture2D(grain,masonry/vec2(312.,1130.)).g;
    float lime=texture2D(grain,masonry/102.).b;
+   if(room.y<3.){
+    vec2 course=vec2(atan(room.x,room.z)*5.73,room.y*.39);
+    course.x+=.5*mod(floor(course.y),2.);
+    vec2 edge=abs(fract(course)-.5);
+    float mortar=smoothstep(.425,.49,max(edge.x,edge.y));
+    diffuseColor.rgb*=1.-.38*mortar*(1.-smoothstep(.11,.5,fwidth(course.y)));
+   }
    diffuseColor.rgb*=.81+.13*lime+.13*wear-.13*(1.-smoothstep(6.,16.,room.y));
   `)
  }
@@ -9887,6 +10046,8 @@ function lighthouse(site,index){
   let a=mid+span*sin(time*(.44+index*.028)+index*2)
   // Both scene weights fade together, so a storm-to-night change stays lit.
   const strength=weather.night.value+weather.rainfall.value
+  optic.rotation.y=a
+  optic.material.emissive.setRGB(.65*strength,.46*strength,.18*strength)
   pool.visible=ray.visible=lens.visible=strength>.001
   if(!ray.visible)return
   let visibility=Math.exp(-((weather.density.value*body.position.distanceTo(boat.position))**2))
@@ -9908,10 +10069,10 @@ function lighthouse(site,index){
 function mansion(site,index){
  const scene=shoreScene(site,index===1?'Heart of Fulford':'Waterfront estate',index===1?84:65,25,-25,1150)
  let heart
- if(index===1||index===4){
+ if(index===1||index===3||index===4){
   // The garden sits above a steep cross-slope. Lift the terrace clear
   // of the natural rock and carry its footing down to the cliff.
-  scene.origin.y+=11
+  scene.origin.y+=index===3?14:11
   scene.body.position.copy(scene.origin)
   if(index===1){heart=heartGarden(scene.body);heart()}
  }
@@ -9937,11 +10098,11 @@ function mansion(site,index){
     }
    }
   }
- }else if(index===4){
+ }else if(index===3||index===4){
   // Recess the plinth behind the cliff and face the exposed edge in stone.
   tier(-28,33,55,-24,14,0x39383a,2)
   const rock=[0x655f59,0x81776a,0x645c55,0x706660,0x575451]
-  for(let row=0;row<6;row++){
+  for(let row=0;row<(index===3?9:6);row++){
    for(let x=-53,i=0;x<53;i++){
     const w=min(53-x,8+((row*5+i*7)%9))
     tier(1.44-row*3.22,3.14,w*.5-.05,13.4,15+.37*sin(i*17+row),rock[(i+3*row)%5],.12,x+w*.5)
@@ -9993,11 +10154,13 @@ function mansion(site,index){
   for(let i=0;i<3;i++)tier(6,1+i,2.85,16+i*1.6,17.62+i*1.6,wood,0,x)
   airDrift(scene.body,x,10.8,z,.42)
  }else{
+  contactPads(scene.body,[[-56,6.04,25,4.1,5.5],[-48,6.04,25,4.1,5.5],[-52,6.04,28,3.4,3.2]])
   deckChair(yard,-56,6,25,0xd9b574)
   deckChair(yard,-48,6,25,0x3c7677)
   porchCoffee(yard,-52,6,28)
  }
  if(!party){
+  contactPads(scene.body,[[20,6.04,26,4.6,7.3],[38,6.04,26,4.6,7.3],[29,6.04,24,3,3],[29,6.04,29,4,3]])
   parasol(yard,29,6,24,0x347885)
   for(const x of [20,38]){
    tier(6,1.22,3,21,31,wood,0,x)
@@ -10060,6 +10223,10 @@ function mansion(site,index){
   shader.fragmentShader='uniform float night,skyTick;varying float lightLevel;varying vec3 suite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    if(lightLevel>0.){
     float level=mod(suite.y-6.,15.);
+    vec3 vista=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+    float canopy=smoothstep(-.11,.23,vista.y+.033*sin(vista.x*58.));
+    outgoingLight*=.72+.28*smoothstep(0.,2.4,14.-level);
+    outgoingLight+=vec3(.055,.103,.137)*canopy*(1.-night);
     float horizon=smoothstep(3.,11.,level);
     outgoingLight+=vec3(.052,.082,.096)*horizon*(1.-night);
     // An occasional passer-by behind the ground floor glazing.

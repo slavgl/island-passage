@@ -21,6 +21,7 @@ function passageShip(kind){
   for(let s of [-1,1]){
    const x=s*11;hull(x,3.65,42,6,0xfcffff)
    fence(s*14,6,-23,35)
+   for(const end of [-28,31])deckHardware(yard,x,6,end,.91)
    for(let z=-18;z<29;z+=8)tier(3.4,1,3.72,z,z+4,ink,0,x)
    tube([x,6,-32],[0,68,0],.11,ink);tube([x,6,24],[0,68,0],.1,ink)
    tube([x,6,-33],[x,6,-38],.18,rail)
@@ -50,6 +51,11 @@ function passageShip(kind){
   hull(0,w,l,26,cruise?navy:ink)
   for(const s of [-1,1]){
    fence(s*(w-1),26,-114,174)
+   for(const end of [-113,168])for(const j of [0,5]){
+    const x=s*(w-4),z=end+j
+    tube([x,26,z],[x,28,z],1.18,ink,10)
+    tube([x,28,z],[x,28.48,z],1.47,0xd09b43,10)
+   }
    if(cruise)for(let z=-120;z<174;z+=8)tube([s*(w-.9),18,z],[s*w,18,z],.88,0x294554)
   }
   if(cruise){
@@ -903,7 +909,7 @@ function hairShape(style,covered){
 // One instanced mesh per crew. Feet stay in deck space, while the hips,
 // chest and head have separate pivots. Each hand follows its own forearm.
 function crewRig(people,surface=(x,z,y)=>y){
- const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*62)
+ const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*74)
  mesh.name='Crew'
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  const deck=new T.Matrix4(),chest=new T.Matrix4(),head=new T.Matrix4()
@@ -1007,9 +1013,19 @@ function crewRig(people,surface=(x,z,y)=>y){
    part(chest,0,-.18,0,woman?1.13:1.01,.62,.82,0x263646)
    part(chest,0,1.18,.33,1.25,1.34,.68,vest)
    part(chest,0,2.42,0,.49,.62,.49,skin)
+   if(task!=='spa'){
+    // Raised storm collar and centre zip sit between the two vest panels.
+    part(chest,0,2.23,.18,.89,.35,.78,coat)
+    part(chest,0,1.31,-.879,.067,.87,.058,0x263541)
+    part(chest,0,1.94,-.947,.071,.15,.048,0xb4bec0)
+   }
    for(const s of sides){
     part(chest,s*.55,1.12,-.61,.51,1.23,.42,vest)
     if(vest!==coat)part(chest,s*.55,1.72,-.97,.27,.105,.07,0xffefd2)
+    if(task!=='spa'){
+     part(chest,s*.58,.85,-.995,.31,.25,.076,vest)
+     part(chest,s*.58,.99,-1.05,.32,.034,.034,navy)
+    }
     shoulder.set(s*1.1,1.86,0)
     const reach=dj?.54+.13*sin(4*time+s):work?.45*pull:0
     const strap=task==='strap'&&s===side?.84+.12*sin(clock):s===-side?check:0
@@ -1052,6 +1068,10 @@ function crewRig(people,surface=(x,z,y)=>y){
     limb(chest,shoulder,elbow,.42,coat)
     limb(chest,elbow,wrist,.35,task==='spa'?skin:coat)
     part(chest,elbow.x,elbow.y,elbow.z,.37,.37,.37,coat)
+    if(task!=='spa'){
+     centre.lerpVectors(elbow,wrist,.78)
+     part(chest,centre.x,centre.y,centre.z,.37,.36,.37,coat)
+    }
     part(chest,wrist.x,wrist.y,wrist.z,.31,.39,.34,task==='sos'?0xffd28a:work?0x29424d:skin)
    }
    part(chest,0,.37,-.08,1.26,.16,.99,navy)
