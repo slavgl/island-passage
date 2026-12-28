@@ -134,13 +134,19 @@ function airDrift(parent,x,y,z,size,fire=false){
     float spark=position.z;
     float f=fract(position.x+weatherTime*mix(.14,.66,spark));
     vec3 p=vec3((sin(f*6.+position.y)*2.+f*(4.+10.*breeze))*f,24.*f,position.y*(1.+f*4.));
+    if(spark>.5){
+     float id=position.x*371.;
+     f=fract(position.x+weatherTime*(.54+.21*sin(id)));
+     p=vec3((2.4*sin(id)+f*(3.+9.*breeze))+1.3*f*sin(13.*f+id),
+       f*(17.+6.*sin(id*4.)),position.y*(1.+f*4.));
+    }
     p*=size*(1.-spark*.48);
     vec4 eye=modelViewMatrix*vec4(p,1.);
     float scale=400.*projectionMatrix[1][1]*size/max(1.,-eye.z);
-    gl_PointSize=clamp(mix(4.+f*10.,.35,spark)*scale,1.,100.);
+    gl_PointSize=clamp(mix(4.+f*10.,.14+.066*position.y,spark)*scale,1.,100.);
     float fade=smoothstep(0.,.13,f)*(1.-smoothstep(.23,1.,f));
     ink=vec4(mix(vec3(.84,.85,.83)*(1.-.64*night),vec3(1.,.52,.14),spark),
-     fade*mix(.1,.91,spark)*(1.-.6*rainfall)*(1.-smoothstep(720.,1560.,-eye.z)));
+     fade*mix(.083,.65+.24*position.y,spark)*(1.-.6*rainfall)*(1.-smoothstep(720.,1560.,-eye.z)));
     gl_Position=projectionMatrix*eye;
    }`,
   fragmentShader:`varying vec4 ink;
@@ -1320,24 +1326,63 @@ function shellBeds(yard){
 }
 // Warm local spill is confined to the camp's existing batches. It does
 // not add another light to the rest of the islands.
-function firelight(mesh){
+function hearthStones(scene,index){
+ const kit=shipyard(),base=new T.IcosahedronGeometry(1,1),p=base.attributes.position
+ const palette=[0x796b5f,0x534e4a,0x837e73,0x514645,0x9c9285,0x605958,0x807362]
+ for(let i=0;i<88;i++){
+  const ring=i<14,seed=i*19.723+index*3.41,a=ring?i*PI/7+.044*sin(seed):i*2.4
+  const r=ring?3.94+.18*cos(seed):4.9+10*(.5+.5*sin(seed*.33))
+  const x=r*cos(a),z=6+r*sin(a),y=scene.sandHeight(x,z)
+  if(!ring&&(y<1.2||z<0))continue
+  const w=ring?1.04+.17*sin(seed):.06+.19*(.5+.5*cos(seed))
+  const color=new T.Color(palette[(i+index)%7])
+  const point=j=>{
+   const u=p.getX(j),v=p.getY(j),k=p.getZ(j)
+   const chip=1+.13*sin(u*3.7+v*6.5+k*4.5+seed)+.064*cos(v*5.6+u*3.4-seed)
+   const depth=(u*(.82+.13*sin(seed))+v*.12)*w*chip,along=k*w*chip
+   const top=(v*(.73+.23*cos(seed*5))+.15*k+.19)*w*chip
+   return [x+depth*cos(a)-along*sin(a),y+top,z+depth*sin(a)+along*cos(a)]
+  }
+  for(let j=0;j<p.count;j+=3){
+   const tri=[point(j),point(j+1),point(j+2)]
+   kit.triangle(...tri,...tri.map(q=>color.clone().multiplyScalar(.32+.73*smooth(-.15,.61,(q[1]-y)/w))))
+  }
+ }
+ base.dispose()
+ const stones=kit.mesh()
+ stones.material.onBeforeCompile=shader=>{
+  shader.uniforms.rockNoise={value:grain}
+  shader.fragmentShader='uniform sampler2D rockNoise;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 uv=campsite.xz+vec2(.37,.83)*campsite.y;
+   vec3 grit=texture2D(rockNoise,uv*.125).rgb;
+   float stratum=sin(campsite.y*29.+uv.y*6.+grit.r*6.);
+   diffuseColor.rgb*=.42+.81*grit.g+.39*texture2D(rockNoise,uv*.032).b+.092*stratum;
+  `)
+ }
+ return stones
+}
+function firelight(mesh,finish=''){
  const mat=mesh.material,original=mat.onBeforeCompile
- mat.customProgramCacheKey=()=> 'firelight'+(mesh.isInstancedMesh?'people':mesh.geometry.type)
+ mat.customProgramCacheKey=()=> 'firelight'+finish+(mesh.isInstancedMesh?'people':mesh.geometry.type)
  mat.onBeforeCompile=shader=>{
   original.call(mat,shader)
   shader.uniforms.hearthTime=weather.weatherTime;shader.uniforms.afterDark=weather.night
-  shader.vertexShader='varying vec3 campsite;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  shader.vertexShader='varying vec3 toHearth,campsite;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
    #ifdef USE_INSTANCING
     campsite=(instanceMatrix*vec4(position,1.)).xyz;
    #else
     campsite=position;
    #endif
+   toHearth=mat3(modelViewMatrix)*(vec3(0.,5.6,6.)-campsite);
   `)
-  shader.fragmentShader='uniform float hearthTime,afterDark;varying vec3 campsite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader='uniform float hearthTime,afterDark;varying vec3 toHearth,campsite;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
    float warmth=1.-smoothstep(1.1,20.,length(campsite-vec3(0.,5.1,6.)));
-   float glow=.88+.14*sin(hearthTime*11.)+.09*cos(hearthTime*17.9)+.11*sin(hearthTime*3.6);
-   outgoingLight+=vec3(1.,.35,.075)*(.34+diffuseColor.rgb)*glow*warmth*warmth*(.48+afterDark*1.63);
+   float glow=.84+.092*sin(hearthTime*11.)+.075*cos(hearthTime*17.9)+.148*sin(hearthTime*3.6);
+   vec3 lightDir=normalize(toHearth);
+   float lit=.105+.895*max(0.,dot(normal,lightDir));
+   outgoingLight+=vec3(1.,.34,.066)*(.078+diffuseColor.rgb)*lit*glow*warmth*warmth*(.95+afterDark*2.8);
    #include <opaque_fragment>
   `)
  }
@@ -1372,40 +1417,73 @@ function dayCampKit({tube,tier}){
   tube([x+.92,5.8,7],[x+.92,6.5,7],.09,0xf5dfb7)
  }
 }
-// A small camera-facing plume, sampled in hearth coordinates so its
-// tongues of fire stay rooted among the logs from either direction.
+// Share one 128 KiB tile of interpolated vector noise across every fire.
+let hearthNoise
 function campFlames(index){
+ if(!hearthNoise){
+  let seed=72891
+  const bytes=new Uint8Array(32**3*4)
+  for(let i=0;i<bytes.length;i++)bytes[i]=(seed=seed*16807%2147483647)>>>23
+  hearthNoise=new T.Data3DTexture(bytes,32,32,32)
+  hearthNoise.wrapS=hearthNoise.wrapT=hearthNoise.wrapR=T.RepeatWrapping
+  hearthNoise.minFilter=hearthNoise.magFilter=T.LinearFilter
+  hearthNoise.needsUpdate=true
+ }
  const mat=new T.ShaderMaterial({
-  uniforms:{grain:{value:grain},time:weather.weatherTime,wind:weather.breeze,seed:{value:index}},
-  transparent:true,depthWrite:false,side:T.DoubleSide,
-  vertexShader:`varying vec2 v;
+  uniforms:{eddies:{value:hearthNoise},time:weather.weatherTime,wind:weather.breeze,seed:{value:index},quality:enhanced},
+  transparent:true,depthWrite:false,premultipliedAlpha:true,
+  vertexShader:`varying vec3 entry,eye;
    void main(){
-    v=uv;
-    vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
-    eye.xy+=vec2(position.x,position.y+4.05);
-    gl_Position=projectionMatrix*eye;
+    entry=position;
+    eye=inverse(modelViewMatrix)[3].xyz;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
    }`,
-  fragmentShader:`varying vec2 v;uniform sampler2D grain;uniform float time,wind,seed;
+  fragmentShader:`varying vec3 entry,eye;
+   uniform highp sampler3D eddies;
+   uniform float time,wind,seed,quality;
    void main(){
-    float t=time+seed*4.78;
-    vec2 p=vec2(v.x*2.-1.,v.y);
-    vec2 uv=p*vec2(.014,.029)-vec2(0.,t*.036);
-    vec2 flicker=texture2D(grain,uv).rg-.5;
-    float curl=texture2D(grain,uv*2.67+flicker*.003).b-.5;
-    float y=p.y;
-    float x=p.x-.38*y*wind+y*(.17*sin(y*6.-t*4.)+.43*flicker.x)+.08*curl;
-    float edge=abs(x)*1.65+y+.43*flicker.y+.28*curl+.042*sin(21.*x+t*6.);
-    float alpha=(1.-smoothstep(.63,.84,edge))*smoothstep(.01,.09,y)*(1.-smoothstep(.82,.97,y));
-    vec3 color=mix(vec3(1.,.23,.04),vec3(1.,.78,.12),1.-smoothstep(.21,.75,edge));
-    color=mix(color,vec3(1.,.97,.72),1.-smoothstep(.19,.34,edge));
-    gl_FragColor=vec4(color,alpha);
+    vec3 ray=normalize(entry-eye);
+    vec3 farEdge=(vec3(4.)-sign(ray)*entry)/max(abs(ray),vec3(1e-7));
+    float distanceToExit=min(farEdge.x,min(farEdge.y,farEdge.z));
+    float steps=quality>.5?32.:16.;
+    float ds=min(11.,distanceToExit)/steps;
+    float clock=time+seed*1.72;
+    float pulse=.092*sin(time*11.)+.075*cos(time*17.9)+.148*sin(time*3.6);
+    vec3 emission=vec3(0.);
+    float transmittance=1.;
+    for(int i=0;i<32;i++){
+     if(float(i)>=steps||transmittance<.018)break;
+     vec3 p=entry+ray*((float(i)+.5)*ds);
+     float h=p.y+4.;
+     // The three top logs block the interior fire when seen side-on.
+     float dx=abs(p.x-.165-.08*p.z);
+     if(h<.83&&abs(p.z)<2.08&&length(vec2(min(dx,abs(dx-1.34)),h-.23))<.43)break;
+     if(length(p.xz)>3.88)continue;
+     vec3 uv=(p-vec3(.48*wind*clock,4.2*clock,.19*clock))/32.;
+     vec4 swirl=texture(eddies,uv*.88)-.5;
+     vec4 curl=texture(eddies,uv*2.07+swirl.xyz*.023)-.5;
+     vec4 wisps=texture(eddies,uv*4.81+curl.xyz*.022)-.5;
+     vec2 q=p.xz-vec2(.046*wind*h*h,.0);
+     q+=vec2(sin(h*1.6-clock*4.1),cos(h*1.25-clock*3.))*.087*h;
+     q+=(swirl.xz+.51*curl.xz+.21*wisps.xy)*(.94+.24*h);
+     float plume=min(length(q)*.77,length(q-vec2(1.29,.49))+.44);
+     plume=min(plume,length(q+vec2(1.24,.65))+.36);
+     float thermal=1.18-plume*.63-h*(.186-.038*pulse)+swirl.w*.88+curl.w*.48+wisps.z*.2;
+     float mask=(1.-smoothstep(3.05,3.88,length(p.xz)))*(1.-smoothstep(6.,7.86,h));
+     float opacity=1.-exp(-ds*mask*smoothstep(.015,.51,thermal)*1.78);
+     vec3 tint=mix(vec3(1.,.13,.014),vec3(1.,.58,.043),smoothstep(.04,.51,thermal));
+     tint=mix(tint,vec3(1.,.973,.72),smoothstep(.44,.94,thermal));
+     emission+=transmittance*opacity*tint;
+     transmittance*=1.-opacity;
+    }
+    gl_FragColor=vec4(emission,1.-transmittance);
    }`
  })
- const flame=new T.Mesh(new T.PlaneGeometry(9.4,8.1),mat)
+ const flame=new T.Mesh(new T.BoxGeometry(8,8,8),mat)
+ flame.position.y=4
  flame.renderOrder=1
  return flame
 }
-
 
 // Driftwood heart on the unlit side terrace. Sample by arc length so the
 // individual bulbs stay evenly spaced around both lobes and the notch.

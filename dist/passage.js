@@ -654,7 +654,10 @@ function dockHands(scene,residential,paint){
   const legs=[]
   for(let j of [-1,1]){
    const leg=figure(add=>{
-    add(0,-1.22,0,.46,1.4,.52,navy)
+    add(0,-.64,0,.496,1.03,.551,navy)
+    add(0,-1.79,.08,.415,.884,.443,navy)
+    add(0,-2.715,.25,.505,.127,.91,0x211c19)
+    add(0,-2.3,.79,.28,.071,.094,0xd5c695)
     add(0,-2.48,.25,.5,.37,.88,0x3e3530)
    })
    leg.position.set(j*.53,2.8,0);worker.add(leg);legs.push(leg)
@@ -665,7 +668,18 @@ function dockHands(scene,residential,paint){
   kit.tier(4.75,.22,1.58,.93,3.43,white)
   worker.add(kit.mesh(),figure(add=>{
    add(0,4.17,0,1.22,1.73,.89,coat)
-   add(0,6.46,.14,.86,1,.88,0xca8c62)
+   const skin=side>0?0xca8c62:0x985437
+   add(0,5.54,0,.472,.641,.466,skin)
+   portraitParts(add,0,6.46,.14,1,skin,0x352926,1)
+   add(0,6.6,-.25,.895,.873,.618,0x352926)
+   add(0,6.99,1,.94,.089,.756,navy)
+   add(0,4.22,.86,.063,1.28,.067,navy)
+   for(const j of [-1,1]){
+    add(j*1.54,3.63,1.66,.39,.41,.414,coat)
+    add(j*1.54,4,2.32,.29,.291,.327,skin)
+    add(j*1.33,4.12,2.25,.127,.18,.176,skin)
+    add(j*.86,5,.49,.209,.634,.256,0xffd26b)
+   }
    add(0,7.16,.37,.98,.49,1.16,navy)
   }))
   worker.position.x=residential?side*28:side*50
@@ -681,6 +695,164 @@ function dockHands(scene,residential,paint){
  })
 }
 
+// Local -Z faces the fire. Loft sleeves and coats on anatomical stations
+// so a sleeve follows the elbow rather than a stack of separate joints.
+// Single indexed surface from chin to crown. The rows set jaw width,
+// front/back depth and nasal projection. Paint follows the same contours.
+function portraitSurface(skin,hair,variant){
+ const rows=[
+  [-1,.035,.57,.05,0],[-.935,.31,.48,.287,0],[-.84,.47,.28,.514,0],
+  [-.71,.575,.134,.659,0],[-.62,.622,.064,.762,0],[-.57,.654,.025,.811,0],
+  [-.53,.66,.012,.807,0],[-.48,.67,0,.844,0],[-.4,.69,-.027,.789,0],
+  [-.32,.704,-.039,.782,.02],[-.275,.72,-.047,.784,.166],
+  [-.226,.74,-.04,.79,.267],[-.14,.759,-.037,.802,.221],
+  [-.04,.77,-.047,.809,.161],[.057,.779,-.06,.811,.119],
+  [.125,.78,-.066,.833,.081],[.208,.79,-.051,.872,.042],
+  [.28,.797,-.05,.884,0],[.49,.781,-.074,.887,0],[.69,.74,-.097,.844,0],
+  [.86,.621,-.116,.703,0],[1.016,.387,-.126,.455,0],[1.09,.001,-.12,.003,0]]
+ const g=new T.BufferGeometry(),points=[],colors=[],indices=[],n=48
+ const tone=new T.Color(skin),beard=new T.Color(hair),lip=new T.Color(0x964e42)
+ const gauss=x=>Math.exp(-x*x)
+ for(let i=0;i<rows.length;i++){
+  const [y,w,c,d,nose]=rows[i]
+  for(let j=0;j<n;j++){
+   const theta=2*PI*j/n,a=cos(theta),x=w*sin(theta),u=abs(x)
+   const near=a>0?1:0,eye=gauss((u-.314)/.205)*gauss((y-.064)/.12)*near
+   const cheek=gauss((u-.444)/.242)*gauss((y+.146)/.19)*near
+   const mouth=gauss((y+.53)/.067)*gauss((u/.238)**2)*near
+   const z=c+d*a+.088*cheek-.056*eye+near*(nose*gauss(x/.12)+.064*gauss((u-.132)/.078)*gauss((y+.264)/.06))
+   points.push(x*(1+variant*.052*max(0,-y)),y+.036*mouth*u/.238,-z)
+   const paint=tone.clone().lerp(lip,.75*mouth+.16*cheek).multiplyScalar(.97-.26*eye-.12*max(0,-y))
+   if(variant>0&&y<-.35&&u>.18+(.74+y)*.33)paint.lerp(beard,.29)
+   colors.push(paint.r,paint.g,paint.b)
+   if(i){
+    const k=i*n+j,l=i*n+(j+1)%n
+    indices.push(k-n,k,l,l,l-n,k-n)
+   }
+  }
+ }
+ g.setIndex(indices)
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ g.computeVertexNormals()
+ return new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}))
+}
+function portraitEyes(add,hair,skin){
+ for(const j of [-1,1]){
+  add(j*.766,-.054,0,.122,.247,.155,skin)
+  add(j*.311,.063,-.739,.145,.051,.046,0xc8aa8f,0,0,-j*.42)
+  add(j*.297,.063,-.781,.052,.049,.024,0x31251f)
+  add(j*.287,.077,-.804,.011,.012,.009,0xffebce)
+  add(j*.311,.107,-.757,.15,.016,.037,0x533828,0,0,-j*.42)
+  add(j*.324,.255,-.777,.177,.033,.054,hair,-j*.134,0,-j*.42)
+  add(j*.106,-.284,-.932,.041,.016,.022,0x66382a)
+  add(j*.112,-.526,-.813,.123,.014,.019,0x6b392d,j*.126,0,-j*.155)
+ }
+}
+function seatedCamper(side,kit){
+ const skin=side>0?0xd79565:0xa56849,hair=side>0?0x452f26:0x261c1c
+ const coat=side>0?0xad422c:0x305872,trim=side>0?0x792c24:0x233e50
+ const denim=0x263441,sole=0x242122,boot=0x604133
+ const point=(x,y,z)=>[side*(8+z),y,6-side*x]
+ // Right vector and forward vector form a right handed frame.
+ const group=new T.Group(),clothes=shipyard(),{tube}=clothes
+ group.position.set(side*8,0,6);group.rotation.y=side*PI/2
+ function profile(rows,color){
+  let prev
+  for(const [x,y,z,w,d] of rows){
+   const ring=Array.from({length:16},(_,i)=>[x+w*cos(i*PI/8),y,z+d*sin(i*PI/8)])
+   if(prev)clothes.bridge(prev,ring,color)
+   else clothes.cap(ring,color)
+   prev=ring
+  }
+  clothes.cap(prev,color)
+ }
+ function limb(a,b,r,s,tone){
+  const axis=new V(...b).sub(new V(...a)).normalize(),u=axis.clone().cross(new V(1,0,0)).normalize(),v=u.clone().cross(axis)
+  const ring=(p,r)=>Array.from({length:10},(_,i)=>new V(...p).addScaledVector(u,r*cos(i*PI/5)).addScaledVector(v,r*sin(i*PI/5)).toArray())
+  const start=ring(a,r),end=ring(b,s)
+  clothes.bridge(start,end,tone);clothes.cap(start,tone);clothes.cap(end,tone)
+ }
+ const w=side>0?1.22:1.12
+ profile([[0,4.75,0,1,.73],[0,5.15,-.11,1.17,.97],[0,5.72,-.19,1.08,.88],
+  [0,6.63,-.37,w,.89],[0,7.32,-.51,w+.04,.79],[0,7.59,-.53,.83,.61],[0,7.78,-.56,.57,.5]],coat)
+ profile([[0,4.83,0,1.09,.83],[0,5.07,-.1,1.19,.98]],trim)
+ profile([[0,7.43,-.34,1.05,.85],[0,7.72,-.25,1.09,.88],[0,7.91,-.35,.92,.71]],trim)
+ tube([0,5.11,-1.108],[0,7.52,-1.35],.046,0x31302b)
+ tube([0,7.47,-1.37],[0,7.19,-1.4],.064,0xc9b28f)
+ const parts=figure(add=>{
+  add(0,7.96,-.75,.342,.726,.398,skin)
+  for(const j of [-1,1]){
+   const x=j*.74,knee=[x,5.02,-2.11+j*.23],foot=[x,2.92,-2.48+j*.43]
+   limb([j*.54,5.18,-.06],knee,.65,.53,denim)
+   limb(knee,foot,.51,.38,denim)
+   add(...knee,.53,.53,.53,denim)
+   const z=foot[2]-.18
+   profile([[x,2.34,z,.46,.86],[x,2.54,z,.47,.87]],sole)
+   profile([[x,2.52,z,.46,.85],[x,2.79,z,.44,.81],[x,3.1,z+.25,.36,.45]],boot)
+   for(let i=0;i<3;i++)tube([x-.21,2.81+i*.08,z-.71+i*.14],[x+.21,2.81+i*.08,z-.71+i*.14],.029,0xc2ae87,4)
+   const shoulder=[j*w,7.09,-.53],elbow=[j*1.42,5.92,-1.23],hand=[j*.87,5.82,-2.62]
+   limb(shoulder,elbow,.47,.41,coat)
+   add(...shoulder,.48,.47,.47,coat)
+   add(...elbow,.42,.42,.42,coat)
+   limb(elbow,hand,.43,.32,coat)
+   limb([j*.96,5.84,-2.39],hand,.353,.34,trim)
+   add(j*.82,5.82,-2.83,.25,.29,.39,skin)
+   add(j*.64,5.94,-2.99,.11,.17,.26,skin)
+   for(let i=0;i<3;i++)add(j*.83,5.66+.115*i,-3.09,.2,.086,.16,skin)
+   tube([j*.35,7.46,-1.26],[j*.28,6.85,-1.33],.029,0xd7cbaf,4)
+   tube([j*.97,5.99,-.67],[j*.49,5.53,-1.01],.051,trim)
+  }
+ })
+ const head=figure(add=>{
+  portraitEyes(add,hair,skin)
+  add(0,.34,.2,.897,.929,.85,hair)
+  if(side<0){
+   add(0,-.25,.67,.78,.99,.44,hair)
+   add(0,.24,.92,.55,.52,.54,hair)
+  }else{
+   add(0,-.66,-.21,.684,.416,.658,hair)
+   add(0,.76,0,.962,.672,.99,0x28525b)
+   add(0,.52,0,.993,.244,1.009,0x35646b)
+  }
+  for(const j of [-1,1]){
+   add(j*.729,.23,-.27,.131,.396,.29,hair)
+  }
+ })
+ head.scale.setScalar(side>0?.704:.675)
+ const face=portraitSurface(skin,hair,side)
+ head.add(face)
+ // Light the moving face in its own coordinates. The fire is below
+ // the chin, so the forehead receives less fill than the cheeks.
+ face.material.onBeforeCompile=shader=>{
+  shader.uniforms.campClock=weather.weatherTime
+  shader.vertexShader='varying float hearthFacing;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   hearthFacing=max(0.,dot(normal,normalize(vec3(0.,-.5,-1.))));
+  `)
+  shader.fragmentShader='uniform float campClock;varying float hearthFacing;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   outgoingLight+=hearthFacing*diffuseColor.rgb*vec3(.79,.34,.115)*(.76+.083*sin(campClock*11.)+.14*sin(campClock*3.6));
+   #include <opaque_fragment>
+  `)
+ }
+ head.position.set(0,8.66,-.91)
+ const jacket=clothes.mesh()
+ for(const m of [parts,head,jacket]){
+  if(m.isInstancedMesh)m.material=new T.MeshLambertMaterial()
+  m.material.emissive.setRGB(.049,.013,.004)
+  group.add(m)
+ }
+ const skewer=point(.82,5.84,-2.9),end=[1.32*side,5.41,6-side*.15]
+ kit.tube(skewer,end,.064,0x70452c)
+ kit.tube(end,[end[0]-side*.68,5.35,end[2]+side*.11],.32,0xf5dfbb,10)
+ group.userData.relax=time=>{
+  const t=time+side*2.3
+  const look=smooth(.32,.96,sin(.73*t))
+  head.rotation.set(-.32+.31*look+.023*sin(1.9*t),.16*cos(t*.76)+side*.21*look,.049*sin(.84*t))
+  head.position.y=8.6+.035*cos(t*1.68)
+ }
+ return group
+}
 function beachParty(scene,index){
  const body=scene.body,variants=[]
  for(let side of [-1,1]){
@@ -701,7 +873,7 @@ function beachParty(scene,index){
    last=ring
   }
   const dome=kit.mesh()
-  body.add(dome);variants.push(dome)
+  firelight(dome,'canvas');body.add(dome);variants.push(dome)
  }
  const toys=shipyard(),cx=index%2?22.9:-22.9
  for(let side of [-1,1]){
@@ -744,11 +916,23 @@ function beachParty(scene,index){
     add(.44*j,.62,.29,.41,.46,.67,navy)
     add(.44*j,.27,-1.14,.32,.32,.43,0x49332c)
    }
-   add(0,1.55,.07,.84,1.04,.7,shirt,0,.23)
-   add(0,2.95,.47,.82,.88,.84,skin)
+   add(0,1.55,.07,.79,1.05,.66,shirt,0,.23)
+   add(0,.95,-.035,.752,.24,.63,side<0?0xb74726:0x296581)
+   add(0,1.98,.19,.93,.468,.628,shirt)
+   add(0,2.25,.32,.48,.18,.46,0xf5e2bd)
+   add(0,1.7,.771,.24,.17,.061,0xffeace)
+   for(const j of [-1,1])add(j*.69,3.05,.37,.16,.37,.43,side<0?0x462820:0x834328)
+   add(0,3.03,.44,.765,.853,.824,skin)
+   add(0,2.78,.597,.662,.589,.711,skin)
    add(0,3.39,.26,.86,.62,.86,side<0?0x462820:0x834328,0,.19)
-   add(0,3.63,.54,.96,.21,1.07,side<0?0xffca4f:0xe84d37,0,.25)
-   add(0,3.8,.39,.73,.45,.74,side<0?0xffca4f:0xe84d37)
+   if(side<0){
+    add(0,3.58,.51,.934,.159,1.12,0xffca4f,0,.13)
+    add(0,3.72,.39,.81,.472,.79,0xf5b73b)
+   }else{
+    add(0,3.32,-.279,.54,.53,.53,0x713824)
+    add(0,3.11,-.61,.365,.66,.344,0x7c432b,0,.21)
+    add(0,3.27,-.503,.452,.113,.407,0xefa12a)
+   }
    for(const j of [-1,1]){
     // Face the eyes along the cheek and angle the gaze down at the sand.
     add(.295*j,2.919,1.232,.12,.071,.025,0xd6bba2,0,0,j*.38)
@@ -757,8 +941,8 @@ function beachParty(scene,index){
     add(.301*j,3.101,1.208,.124,.024,.027,0x754e38,-j*.105,0,j*.38)
     add(.765*j,2.88,.45,.13,.19,.14,skin)
    }
-   add(0,2.74,1.266,.12,.1,.115,skin)
-   for(const j of [-1,1])add(j*.081,2.575,1.218,.101,.021,.026,0x783f32,j*.28,0,j*.14)
+   add(0,2.74,1.277,.104,.107,.11,skin)
+   for(const j of [-1,1])add(j*.081,2.575,1.257,.101,.021,.026,0x783f32,j*.28,0,j*.14)
   }))
   // Pivot at the shoulder. The bent forearm, palm and thumb move together.
   for(const j of [-1,1]){
@@ -766,7 +950,8 @@ function beachParty(scene,index){
     add(0,-.41,.14,.27,.57,.27,shirt,0,-.36)
     add(0,-.89,.38,.202,.35,.204,skin,0,-.56)
     add(0,-1.25,.81,.18,.52,.18,skin,0,-.97)
-    add(0,-1.54,1.29,.206,.14,.32,skin,0,.23)
+    add(0,-1.54,1.29,.194,.13,.257,skin,0,.23)
+    for(let k=-1;k<=1;k++)add(k*.11,-1.59,1.51,.063,.07,.148-.029*abs(k),skin,0,.28)
     add(-j*.165,-1.48,1.25,.092,.088,.17,skin,0,.28)
    })
    limb.position.set(j*.723,2.06,.21)
@@ -796,16 +981,27 @@ function beachParty(scene,index){
    add(-2.4,1,0,.84,.84,.85,0xc08d68)
    add(-2.87,1.12,0,.56,.8,.91,0x46302a)
    add(-2.15,1.79,0,.128,.14,.13,0xbc8258)
-   add(-.52,.63,0,1.34,.75,1,shirt)
+   add(-.68,.76,0,1.53,.69,.96,shirt)
+   add(-1.53,.87,0,.52,.626,1.12,shirt)
+   add(-1.85,1.12,0,.26,.48,.52,0xc08d68)
+   add(-1.91,1.58,0,.035,.046,.2,0x834436)
+   add(.45,.6,0,.6,.57,.91,navy)
    for(const j of [-1,1]){
     add(-2.36,1.766,j*.33,.11,.039,.057,0x392a23,0,j*.39)
-    add(1.87,.44,j*.5,1.57,.45,.429,navy)
-    add(3.25,.59,j*.51,.44,.64,.44,0x35282b)
+    const bend=j===side?.48:.08
+    add(1.14,.58+bend,j*.51,1.02,.46,.456,navy,bend*.82)
+    add(2.5,.53+bend,j*.51,1,.39,.38,navy,-bend*1.03)
+    add(3.36,.62,j*.51,.404,.63,.396,0x594133)
+    add(3.65,.62,j*.51,.119,.65,.407,0x2c2623)
+    add(-2.51,1.71,j*.33,.037,.063,.144,0x573421,0,j*.33)
    }
    add(-.59,.6,-1,1.22,.34,.32,shirt)
   }))
   const arm=figure(add=>{
-   add(0,.87,0,.32,1,.33,shirt)
+   add(.115,.53,0,.37,.81,.373,shirt,-.21)
+   add(.137,1.42,0,.261,.64,.259,0xc08d68,.25)
+   add(.23,1.14,0,.33,.21,.34,shirt)
+   add(.198,1.95,.17,.111,.189,.11,0xc08d68)
    add(0,1.87,0,.29,.34,.24,0xc08d68)
    add(.018,2.21,0,.088,.34,.1,0xc08d68)
   })
@@ -830,7 +1026,8 @@ function beachParty(scene,index){
    arm.rotation.y=(i?1:-1)*.18*cos(time*1.7+i)
   })
   if(nightGroup.visible)arms.forEach((arm,i)=>{
-   arm.rotation.z=-1.48+1.36*smooth(-.86,-.08,sin(time*.63+i*PI))
+   arm.material.emissive.setRGB(.078,.023,.006).multiplyScalar(.88+.11*sin(time*11)+.14*sin(time*3.6))
+   arm.rotation.z=-1.15+1.04*smooth(-.86,-.08,sin(time*.63+i*PI))
    arm.rotation.x=.13*cos(time*.95+i)
   })
  }
@@ -909,7 +1106,7 @@ function hairShape(style,covered){
 // One instanced mesh per crew. Feet stay in deck space, while the hips,
 // chest and head have separate pivots. Each hand follows its own forearm.
 function crewRig(people,surface=(x,z,y)=>y){
- const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*74)
+ const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*100)
  mesh.name='Crew'
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  const deck=new T.Matrix4(),chest=new T.Matrix4(),head=new T.Matrix4()
@@ -1006,13 +1203,18 @@ function crewRig(people,surface=(x,z,y)=>y){
      hip.y=hips;knee.set(s*.63,hips,-1.51);ankle.z=-1.39
     }
     limb(deck,hip,knee,.51,0x263646);limb(deck,knee,ankle,.4,0x263646)
+    part(deck,knee.x,knee.y,knee.z,.418,.436,.421,0x263646)
+    part(deck,ankle.x,sole+.59,ankle.z,.426,.25,.465,0x323740)
+    part(deck,ankle.x,sole+.58,ankle.z-.554,.272,.053,.084,0x938878)
     part(deck,ankle.x,sole+.37,ankle.z-.19,.48,.33,.84,0x20262b)
     part(deck,ankle.x,sole+.12,ankle.z-.19,.51,.12,.88,0x131b21)
    }
-   part(chest,0,1,0,woman?1.14:1.22,1.57,.87,coat)
+   part(chest,0,1.04,0,woman?1.108:1.19,1.412,.865,coat)
+   part(chest,0,1.82,0,1.31,.573,.762,coat)
+   part(chest,0,.355,0,1.099,.558,.841,coat)
    part(chest,0,-.18,0,woman?1.13:1.01,.62,.82,0x263646)
    part(chest,0,1.18,.33,1.25,1.34,.68,vest)
-   part(chest,0,2.42,0,.49,.62,.49,skin)
+   part(chest,0,2.42,0,.334,.63,.358,skin)
    if(task!=='spa'){
     // Raised storm collar and centre zip sit between the two vest panels.
     part(chest,0,2.23,.18,.89,.35,.78,coat)
@@ -1043,7 +1245,7 @@ function crewRig(people,surface=(x,z,y)=>y){
     wrist.setLength(1.43).add(elbow)
     if(adjust){
      // Bring the hand to the moving brim, bending the elbow outwards.
-     wrist.lerp(centre.set(s*.64,3.55,-1.28),adjust)
+     wrist.lerp(centre.set(s*.414,3.45,-.88),adjust)
      elbow.lerp(centre.set(s*1.37,2.12,-1.48),adjust)
     }
     if(dining){
@@ -1072,16 +1274,26 @@ function crewRig(people,surface=(x,z,y)=>y){
      centre.lerpVectors(elbow,wrist,.78)
      part(chest,centre.x,centre.y,centre.z,.37,.36,.37,coat)
     }
-    part(chest,wrist.x,wrist.y,wrist.z,.31,.39,.34,task==='sos'?0xffd28a:work?0x29424d:skin)
+    const glove=work?0x29424d:skin
+    axis.subVectors(wrist,elbow).normalize()
+    rotation.setFromUnitVectors(up,axis)
+    matrix.compose(wrist,rotation,scale.set(.267,.334,.294))
+    put(chest,glove)
+    centre.copy(wrist).addScaledVector(axis,.253)
+    part(chest,centre.x,centre.y,centre.z,.224,.21,.248,glove)
+    part(chest,wrist.x-.204*s,wrist.y,wrist.z-.12,.134,.194,.158,glove)
    }
    part(chest,0,.37,-.08,1.26,.16,.99,navy)
    head.makeRotationFromEuler(angles.set(-.07-.31*check-.19*pull+.058*sin(clock*1.3),
     side*((sos?.14:.58)*glance+.12*sin(clock*.81)),.055*cos(clock*.9)-(sos?0:.25*roll),'YXZ'))
-   head.setPosition(0,3.11,-.06).premultiply(chest)
-   part(head,0,0,0,.82,1,.83,skin)
+   head.scale(scale.setScalar(woman?.568:.6)).setPosition(0,3.07,-.112).premultiply(chest)
+   part(head,0,.112,0,.82,.96,.83,skin)
+   part(head,0,-.317,-.112,.71,.64,.694,skin)
+   part(head,0,-.629,-.304,.488,.324,.444,skin)
    if(!woman&&i%3===0)part(head,0,-.55,-.16,.75,.52,.59,hair)
    for(const p of locks)part(head,p[0],p[1],p[2],p[3],p[4],p[5],hair)
-   part(head,0,-.08,-.79,.15,.19,.18,skin)
+   part(head,0,-.055,-.797,.113,.251,.152,skin)
+   part(head,0,-.19,-.89,.143,.119,.121,skin)
    const sun=shades?smooth(.42,.86,weather.dusk.value):0
    const blink=1-.89*smooth(.995,1,cos(clock*1.46+.37*sin(clock*.81)))
    for(const s of sides){
@@ -1097,7 +1309,7 @@ function crewRig(people,surface=(x,z,y)=>y){
     }
    }
    if(shades)part(head,0,.12,-.86*sun,.24,.047,.05,navy)
-   part(head,0,-.45,-.73,.17,woman?.055:.037,.047,0x864939)
+   part(head,0,-.45,-.799,.17,woman?.055:.037,.047,0x864939)
    if(woman)for(const s of sides)part(head,s*.83,-.2,0,.073,.088,.071,0xebc583)
    if(kind===4){
     part(head,0,.73,0,.97,.54,.96,cap)

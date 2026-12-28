@@ -383,8 +383,44 @@ function bakeVillageLight(){
 }
 // Shared by the sea, deck materials, viewfinder and replay. No extra passes.
 const graphicsKey='island-passage.enhanced',graphicsButton=$('enhancedGraphics')
-const enhanced={value:0},windSea={value:null}
-const graphicsAvailable=!!(R&&T.Data3DTexture&&typeof windSeaVolume==='function'&&gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)>=64)
+// Periodic cloud bank in horizontal X/Z and vertical height. Store a
+// smooth union of ellipsoids, then erode the edges with smaller cells.
+function cloudVolume(){
+ const width=128,height=32,data=new Uint8Array(width*width*height)
+ let seed=7521
+ const random=()=> (seed=seed*16807%2147483647)/2147483647
+ function puff(x,z,y,r,d,h){
+  for(let j=max(1,Math.floor(y-h));j<=min(height-2,y+h);j++){
+   const v=((j-y)/h)**2
+   for(let k=Math.floor(z-d);k<=z+d;k++){
+    const q=v+((k-z)/d)**2
+    if(q>1)continue
+    const row=(j*width+(k&127))*width
+    for(let i=Math.floor(x-r);i<=x+r;i++){
+     const f=1-q-((i-x)/r)**2
+     if(f<=0)continue
+     const index=row+(i&127)
+     data[index]=min(255,max(data[index],f*305))
+    }
+   }
+  }
+ }
+ for(let i=0;i<21;i++){
+  const x=128*random(),z=128*random(),r=7+random()*11
+  puff(x,z,5,r*1.3,r*.83,4)
+  for(let j=0;j<15;j++){
+   const a=random()*6.283,b=random(),w=r*(.18+random()*.36)
+   const rise=3+w*(1.1-.56*b)
+   const u=x+Math.cos(a)*b*r,v=z+Math.sin(a)*b*r*.72
+   puff(u,v,rise,w,w*.84,rise*.86)
+   for(let k=0;k<4;k++)puff(u+w*(random()-.5)*1.7,v+w*(random()-.5)*1.6,
+    rise*(1.1+.59*random()),w*.47,w*.44,rise*.44)
+  }
+ }
+ return {data,width,height}
+}
+const enhanced={value:0},windSea={value:null},cloudBank={value:null}
+const graphicsAvailable=!!(R&&T.Data3DTexture&&typeof windSeaVolume==='function'&&gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)>=128)
 function setGraphics(on){
  if(on&&graphicsAvailable&&!windSea.value){
   const {data,size,frames}=windSeaVolume()
@@ -393,6 +429,14 @@ function setGraphics(on){
   volume.minFilter=volume.magFilter=T.LinearFilter
   volume.needsUpdate=true
   windSea.value=volume
+  const bank=cloudVolume()
+  const field=new T.Data3DTexture(bank.data,bank.width,bank.width,bank.height)
+  field.format=T.RedFormat
+  field.wrapS=field.wrapT=T.RepeatWrapping
+  field.generateMipmaps=true
+  field.minFilter=T.LinearMipmapLinearFilter;field.magFilter=T.LinearFilter
+  field.needsUpdate=true
+  cloudBank.value=field
  }
  enhanced.value=on&&graphicsAvailable?1:0
  graphicsButton.disabled=!graphicsAvailable
@@ -563,7 +607,7 @@ const lunarMap=R?new T.TextureLoader().load('data:image/jpeg;base64,'+$('moonMap
 // One fixed plane for both the diffuse Milky Way and its star clusters.
 const galacticPole=new V(.87,-.49,-.045).normalize()
 const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
- uniforms:{...weather,finderScale:{value:1},grain:{value:grain},lunarMap:{value:lunarMap},galacticPole:{value:galacticPole},meteors:{value:meteors},trails:{value:trails}},side:T.BackSide,depthWrite:false,
+ uniforms:{...weather,cloudBank,finderScale:{value:1},grain:{value:grain},lunarMap:{value:lunarMap},galacticPole:{value:galacticPole},meteors:{value:meteors},trails:{value:trails}},side:T.BackSide,depthWrite:false,
  vertexShader:`varying vec3 skyDir;varying float lens;uniform float finderScale;
  void main(){
   skyDir=position;
@@ -576,6 +620,55 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
  uniform vec3 galacticPole;
  uniform vec4 meteors[4];uniform vec3 trails[4];
  uniform vec3 lightDir,haze;
+ uniform highp sampler3D cloudBank;
+ // Integrate along the eye ray, with short probes toward the actual sun.
+ // Texture Z is height. Horizontal travel is limited near the horizon.
+ vec3 throughCloud(vec3 skyColor,vec3 ray,float alt,float facing,float marine){
+  float fade=smoothstep(.064,.22,alt)*(1.-.75*marine)*(1.-night);
+  if(fade<.001)return skyColor;
+  vec2 anchor=cameraPosition.xz-vec2(28.,-13.)*weatherTime;
+  float slope=inversesqrt(alt*alt+.014);
+  vec2 start=(anchor+ray.xz*slope*max(230.,1150.-abs(cameraPosition.y)))/8500.+skyPlan.zx;
+  vec2 span=ray.xz*(slope*.098);
+  vec3 sunStep=lightDir.xzy*vec3(.025,.025,.25);
+  vec3 base=mix(vec3(.29,.36,.48),vec3(.103,.077,.149),dusk);
+  vec3 light=mix(vec3(.98,.96,.9),vec3(1.,.46,.22),dusk);
+  base=mix(base,vec3(.042,.062,.094),rainfall);
+  light=mix(light,vec3(.39,.47,.54),rainfall);
+  vec3 sum=vec3(0.);
+  float trans=1.;
+  // Interleave samples spatially. Never change the pattern with frame time:
+  // stills, slow pans and the reflected sky must not sparkle.
+  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float forwardGlow=pow(facing,9.);
+  float lod=clamp(log2(.42*slope),0.,1.8);
+  for(int i=0;i<20;i++){
+   float h=(float(i)+.37+.26*jitter)/20.;
+   vec3 p=vec3(start+span*h,h);
+   float core=textureLod(cloudBank,p,lod).r;
+   if(core<.016)continue;
+   float shade=textureLod(cloudBank,p+sunStep*.54,max(.75,lod)).r;
+   float farShade=textureLod(cloudBank,p+sunStep*1.76,1.65).r;
+   float erosion=textureLod(grain,p.xy*.61+vec2(h*.016,-h*.023)+weatherTime*.00013,0.).g;
+   // Fine curls break up the silhouette, leaving the dense interior intact.
+   float curl=textureLod(grain,p.xy*2.33-vec2(h*.13,h*.11)+weatherTime*.00019,0.).b;
+   float density=smoothstep(.035,.72,core+(.46*(erosion-.5)+.27*(curl-.5))*(1.-core));
+   float optical=2.5*shade+1.57*farShade+.48*density;
+   float direct=exp(-optical);
+   // One wider scattering lobe lets skylight leak into thick shoulders.
+   float bounce=.29*exp(-.32*optical);
+   float scatter=.075+.36*h+.58*direct+bounce;
+   vec3 lit=mix(base,light,min(1.,scatter*scatter));
+   lit+=base*(.12+.26*h)*density;
+   lit+=light*(.1+.59*forwardGlow)*direct*(1.-density*.64)*(1.-rainfall);
+   float opacity=1.-exp(-density*(.29+.18*rainfall)*slope);
+   sum+=trans*opacity*lit;
+   trans*=1.-opacity;
+   if(trans<.018)break;
+  }
+  float weight=fade*mix(.47,.96,smoothstep(.19,.44,clouds));
+  return mix(skyColor,skyColor*trans+sum,weight);
+ }
  void main(){
   vec3 dir=normalize(skyDir);
   float alt=max(0.,dir.y);
@@ -740,7 +833,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     bankLight*=1.-.32*hollow;
     bankLight+=vec3(.43,.235,.097)*edgeLight*(1.-sunDepth)*pow(facing,4.);
    }
-   twilight=mix(twilight,bankLight,massed*.81);
+   twilight=mix(twilight,bankLight,massed*(enhanced>.5?.29:.81));
    float wisps=smoothstep(.29,.69,silk*.39+stratus.x*.37+veil*.24);
    twilight+=vec3(.96,.57,.21)*aureole*(.68+.32*wisps)*(1.-.77*massed);
    twilight+=vec3(.22,.093,.038)*(wisps-.46)*exp(-3.8*distanceSun)*(1.-massed);
@@ -752,6 +845,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
    twilight=max(vec3(0.),mix(vec3(luminance),twilight,1.10));
    color=mix(color,mix(haze,twilight,smoothstep(0.,.068,alt)),dusk);
   }
+  if(enhanced>.5)color=throughCloud(color,dir,alt,facing,marine);
   if(sheetLight>.001){
    vec3 source=normalize(vec3(.38+skyPlan.x,.19,-1.));
    color+=vec3(.22,.26,.34)*sheetLight*pow(max(0.,dot(dir,source)),13.)*(.32+.68*cover)*smoothstep(.02,.15,alt);
@@ -3082,6 +3176,15 @@ function ferryKit(boat,deckGuests=[]){
    return part
   }
   function panel(joint,...args){box(...args).userData.arm=joint}
+  // Closed rings give the jacket a shoulder, waist and hem. Bake scale
+  // into the geometry before the deck animation applies its stance.
+  function garment(x,y,z,rows,depth,color,joint=0){
+   const geo=new T.LatheGeometry(rows.map(([r,v])=>new T.Vector2(r,v)),10)
+   geo.scale(1,1,depth)
+   const part=new T.Mesh(geo,new T.MeshLambertMaterial({color}))
+   part.position.set(x,y,z);part.userData.arm=joint;boat.add(part)
+   return part
+  }
   for(const s of [-1,1]){
    if(seated){
     // Link each shoulder, elbow and hand to its own resting or holding pose.
@@ -3104,6 +3207,9 @@ function ferryKit(boat,deckGuests=[]){
     sleeve(new V(s*.72,4.27,0),elbow,.57)
     sleeve(elbow,hand,.47)
     oval(hand.x,hand.y,hand.z,.41,.39,.5,skin)
+    oval(hand.x-s*.17,hand.y+.071,hand.z+.093,.17,.21,.255,skin)
+    oval(s*.35,.59,1.39,.648,.515,1.12,shoe,5)
+    oval(s*.35,.414,1.39,.67,.181,1.16,trim,5)
     if(reading){
      box(s*.43,3.94,1.43,.89,1.03,.09,0x217269).rotation.y=s*.33
      box(s*.43,3.96,1.36,.82,.95,.058,0xf5e9c8).rotation.y=s*.33
@@ -3114,19 +3220,21 @@ function ferryKit(boat,deckGuests=[]){
     }
     continue
    }
-   panel(s*5,s*.31,1.4,s*.12,.5,2.42,.57,pants)
+   garment(s*.31,0,s*.12,[[0,.21],[.243,.24],[.264,1.32],[.312,2.34],[0,2.6]],1.14,pants,s*5)
    oval(s*.31,.22,s*.12+.14,.61,.47,1.1,shoe,s*5)
    panel(s*5,s*.31,.09,s*.12+.14,.54,.13,.96,trim)
-   oval(s*.84,3.81,0,.62,1.49,.7,coat,s)
-   oval(s*.84,2.84,0,.53,1.27,.59,coat,s*2)
+   for(const v of [.21,.34])panel(s*5,s*.31,.447,s*.12+v,.31,.044,.058,trim)
+   garment(s*.84,0,0,[[0,3.02],[.253,3.12],[.33,4.05],[.28,4.3],[0,4.49]],1.07,coat,s)
+   garment(s*.84,0,0,[[0,2.32],[.211,2.37],[.275,3.17],[0,3.42]],1.08,coat,s*2)
    panel(s*2,s*.84,2.43,0,.43,.18,.49,trim)
-   oval(s*.84,2.16,0,.42,.58,.43,skin,s*2)
+   oval(s*.84,2.18,0,.38,.49,.43,skin,s*2)
+   for(let j=-1;j<=1;j++)oval(s*.84,1.995,.116*j,.287,.235-.025*abs(j),.128,skin,s*2)
    oval(s*.68,2.17,.14,.2,.33,.23,skin,s*2)
   }
   // Waterproof jacket, storm flap, zipped pockets and a raised collar.
-  oval(0,3.48,0,1.78,2.63,1.27,coat)
-  box(0,3.12,0,1.38,1.43,.96,coat)
-  box(0,2.47,0,1.42,.16,1,navy)
+  garment(0,0,0,[[0,2.31],[.78,2.39],[.806,2.66],[.75,3.09],[.866,3.84],[.87,4.15],[.61,4.41],[0,4.54]],.73,coat)
+  garment(0,0,0,[[0,2.35],[.806,2.395],[.814,2.51],[0,2.52]],.74,navy)
+  oval(0,4.58,0,.456,.72,.476,skin)
   box(0,3.45,.625,.052,1.96,.046,navy)
   box(0,4.2,.667,.105,.22,.043,trim)
   for(const s of [-1,1])box(.48*s,2.93,.53,.07,.55,.066,navy).rotation.z=s*.39
@@ -3137,7 +3245,9 @@ function ferryKit(boat,deckGuests=[]){
    for(const s of [-1,1])box(.53*s,3.88,.45,.15,1.14,.16,0x25313d)
   }
   // Eyes, nose, swept hair, knit caps, and visors turn together.
-  oval(0,5.13,.045,1.09,1.34,1.06,skin,3)
+  oval(0,5.204,.045,1.09,1.242,1.064,skin,3)
+  oval(0,4.946,.113,.938,.832,.907,skin,3)
+  oval(0,4.712,.235,.657,.394,.562,skin,3)
   const style=deckGuests.length%5
   const woman=deckGuests.length%2===0
   const covered=officer||pose===1&&(style===1||style===3||style===4)
@@ -3165,17 +3275,18 @@ function ferryKit(boat,deckGuests=[]){
    }
   }
   if(woman)for(const s of [-1,1])oval(.54*s,4.98,.028,.095,.12,.102,0xf6bd67,3)
-  oval(0,5.04,.558,.19,.24,.21,skin,3)
+  oval(0,5.089,.556,.147,.318,.172,skin,3)
+  oval(0,5.003,.612,.185,.139,.144,skin,3)
   for(let s of [-1,1]){
    oval(.52*s,5.1,.01,.185,.3,.2,skin,3)
-   oval(.204*s,5.19,.481,.159,.069,.038,0xd3b6a2,3).rotation.y=s*.39
-   oval(.204*s,5.19,.497,.074,.068,.032,0x382b24,3).rotation.y=s*.39
-   oval(.204*s,5.218,.492,.17,.024,.025,0x503528,3).rotation.y=s*.39
-   panel(3,.096*s,4.876,.528,.122,.043,.045,0x894239)
+   oval(.204*s,5.19,.535,.159,.069,.038,0xd3b6a2,3).rotation.y=s*.39
+   oval(.204*s,5.19,.552,.074,.068,.032,0x382b24,3).rotation.y=s*.39
+   oval(.204*s,5.218,.549,.17,.024,.025,0x503528,3).rotation.y=s*.39
+   panel(3,.096*s,4.876,.556,.122,.043,.045,0x894239)
    boat.children.at(-1).rotation.z=s*.39
-   oval(.207*s,5.299,.46,.19,.035,.035,hair,3).rotation.y=s*.39
+   oval(.207*s,5.299,.527,.19,.035,.035,hair,3).rotation.y=s*.39
   }
-  panel(3,0,4.851,.531,.115,.043,.043,0x894239)
+  panel(3,0,4.851,.562,.115,.043,.043,0x894239)
   if(pose===1&&style===1){
    oval(0,5.7,0,1.24,.83,1.2,0xdab786,3)
    roundPart(0,5.56,0,.63,.19,navy);boat.children.at(-1).userData.arm=3
@@ -3201,6 +3312,12 @@ function ferryKit(boat,deckGuests=[]){
    oval(-.84,8.19,1.24,.2,.31,.2,navy,7)
   }
   for(let part of boat.children.slice(first)){
+   if(part.userData.arm===3){
+    const k=child?.89:h<5&&!officer?.785:.658
+    part.geometry.scale(k,k,k)
+    part.position.x*=k;part.position.z*=k
+    part.position.y=5.024+(part.position.y-5.13)*k
+   }
    if(seated){
     // Keep seated guests out of the promenade animations and interaction list.
     part.userData.lamp=3
@@ -7296,12 +7413,74 @@ function figure(build){
  parts.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
  return mesh
 }
+// Normalized head facing -Z. Keep the face in the same batch as the
+// torso so it follows each activity without extra material passes.
+function portraitParts(add,x,y,z,k,skin,hair,forward=-1,goggles=false){
+ const dot=(u,v,w,a,b,c,color)=>add(x+k*u,y+k*v,z+forward*k*w,k*a,k*b,k*c,color)
+ dot(0,.12,0,.84,.99,.86,skin)
+ dot(0,-.33,.13,.71,.65,.71,skin)
+ dot(0,-.65,.34,.5,.31,.45,skin)
+ dot(0,-.08,.83,.119,.23,.15,skin)
+ dot(0,-.21,.91,.15,.108,.125,skin)
+ dot(0,-.47,.802,.195,.038,.035,0x82443a)
+ for(const side of [-1,1]){
+  dot(side*.785,-.054,0,.132,.24,.177,skin)
+  if(goggles){
+   dot(side*.34,.11,.81,.345,.219,.17,0x152637)
+   dot(side*.34,.12,.875,.282,.165,.14,0x377e92)
+   dot(side*.28,.18,1,.12,.025,.02,0xcde7eb)
+   dot(side*.77,.09,.28,.059,.076,.47,0x182534)
+  }else{
+   dot(side*.31,.094,.79,.112,.063,.043,0x2c201e)
+   dot(side*.288,.113,.831,.021,.021,.013,0xf9e9cf)
+   dot(side*.316,.264,.774,.155,.031,.045,hair)
+  }
+ }
+}
 function paddleStroke(paddle,clock,i){
  const phase=clock*3+i*.4
  paddle.rotation.set(0,.31*cos(phase),.55*sin(phase))
 }
 // Standing paddler. The paddle, hands and elbows share the same moving
 // grip positions so the blade stays connected through the recovery.
+// Rounded flotation panels, with a cutaway at each shoulder,
+ // reuse the kayak hull batch or the boarder's moving torso.
+function flotationVest(kit,y,z,k,colour){
+ for(const side of [-1,1]){
+  let prev
+  for(const [h,w,depth] of [[-1.21,1.03,.81],[-1.07,1.18,1],[.22,1.25,1.035],[.74,1.16,.896],[1.34,.89,.66]]){
+   const edge=max(.067,(h-.63)*.535)
+   const ring=[[edge,-depth+.13],[edge+.11,-depth],[w-.217,-depth+.045],[w,-depth+.32],[w,.52],[w-.2,.85],[edge,.87]].map(([u,v])=>[side*k*u,y+k*h,z+k*v])
+   if(prev)kit.bridge(prev,ring,colour)
+   else kit.cap(ring,colour)
+   prev=ring
+  }
+  kit.cap(prev,colour)
+  kit.tube([side*k*.35,y+k*.515,z-k*.968],[side*k*.946,y+k*.515,z-k*.92],.072*k,white,5)
+  kit.tube([side*k*.059,y-k*.923,z-k*.934],[side*k*.059,y+k*.692,z-k*.813],.046*k,navy,5)
+ }
+}
+function paddlerHead(parent,skin,hair,y,z,k,style){
+ const head=figure(add=>{
+  portraitEyes(add,hair,skin)
+  add(0,.126,.31,.83,1.024,.772,hair)
+  if(style===0){
+   add(0,.697,0,.914,.522,.986,navy)
+   add(0,.582,-.85,.82,.074,.698,navy)
+   add(0,.786,-.94,.156,.124,.042,white)
+  }else if(style===1){
+   add(0,.63,.07,.84,.58,.928,hair)
+   add(0,.624,.976,.48,.49,.534,hair)
+  }else{
+   add(0,.78,0,.924,.617,1.01,0xf7dfb4)
+   add(0,.586,0,.946,.146,1.03,navy)
+   add(0,.49,0,1.439,.082,1.49,0xf7dfb4)
+  }
+ })
+ head.add(portraitSurface(skin,hair,style===0?1:-1))
+ head.position.set(0,y,z);head.scale.setScalar(k)
+ parent.add(head)
+}
 function paddleboard(style=0){
  const body=new T.Group(),{triangle,tube,mesh}=shipyard()
  let last
@@ -7327,6 +7506,8 @@ function paddleboard(style=0){
  const legs=figure(add=>{
   for(const s of [-1,1]){
    add(s*.84,1,s*.56-.23,.47,.26,.86,rubber)
+   add(s*.84,.83,s*.56-.23,.491,.11,.89,0x213739)
+   add(s*.81,1.34,s*.56-.11,.41,.16,.42,shirt)
    add(s*.81,2.24,s*.56-.23,.42,1.25,.45,navy,0,-.18)
    add(s*.69,4,s*.48-.18,.56,1.17,.6,navy,s*.1,.22)
   }
@@ -7335,33 +7516,22 @@ function paddleboard(style=0){
   add(0,1.91,-4.76,1,.27,.8,rubber)
  })
  const torso=figure(add=>{
-  add(0,1.55,0,1.29,1.95,.93,shirt)
+  add(0,1.55,0,1.14,1.705,.83,shirt)
   for(const side of [-1,1]){
-   add(side*.59,1.7,0,.82,1.56,1.04,vest)
-   add(side*.67,2.29,-.94,.29,.17,.09,white)
-   add(side*.83,4.17,-.07,.18,.26,.15,skin)
+
+   add(side*.65,1.36,-.979,.36,.34,.089,0xc74c19)
+   add(side*.65,1.58,-1.045,.36,.045,.045,navy)
+   add(side*.81,2.77,-.56,.24,.32,.25,vest)
   }
   add(0,1,0,1.43,.21,1.09,navy)
-  add(0,3.24,0,.49,.71,.47,skin)
-  add(0,4.21,0,.87,1.04,.93,skin)
-  add(0,4.19,.26,.94,1.07,.84,0x3b2826)
-  add(0,4.13,-.92,.17,.2,.2,skin)
-  for(const s of [-1,1]){
-   add(s*.31,4.35,-.837,.113,.061,.046,0x382c25,0,0,-s*.39)
-   add(s*.31,4.51,-.784,.14,.03,.047,0x493529,0,0,-s*.39)
-  }
-  if(style===0){
-   add(0,4.94,0,1,.53,1.04,0xffc646)
-   add(0,4.85,-.85,.98,.09,.75,0xffc646)
-  }else if(style===1){
-   add(0,4.93,.03,.95,.57,1,0x633b2a)
-   add(0,5.53,.73,.58,.54,.63,0x633b2a)
-  }else{
-   add(0,5,0,.99,.69,1.01,0xf7dfb4)
-   add(0,4.83,0,1.01,.16,1.03,shirt)
-   add(0,4.74,0,1.48,.11,1.6,0xf7dfb4)
-  }
+  add(0,3.24,0,.387,.78,.383,skin)
+  add(0,1.87,-.88,.069,1.24,.066,navy)
+  add(0,2.59,-.926,.083,.14,.057,white)
  })
+ const jacket=shipyard()
+ flotationVest(jacket,1.74,0,1,vest)
+ torso.add(jacket.mesh())
+ paddlerHead(torso,skin,0x3b2826,4.18,-.13,.691,style)
  torso.position.y=4.68
  const paddle=figure(add=>{
   add(0,-1,0,.113,5.74,.113,rubber)
@@ -7371,7 +7541,7 @@ function paddleboard(style=0){
  })
  const arms=figure(add=>{
   for(let i=0;i<2;i++){
-   add(0,0,0,1,1,1,shirt);add(0,0,0,1,1,1,skin);add(0,0,0,1,1,1,skin)
+   for(const color of [shirt,skin,skin,shirt,skin,skin,skin,skin])add(0,0,0,1,1,1,color)
   }
  })
  body.add(legs,torso,paddle,arms)
@@ -7392,8 +7562,17 @@ function paddleboard(style=0){
    shoulder.set(i?1.16:-1.16,2.58,0).applyQuaternion(torso.quaternion).add(torso.position)
    elbow.lerpVectors(shoulder,hand,.5)
    elbow.x+=i?.58:-.63;elbow.y+=i?-.9:.5;elbow.z+=i?.15:-.65
-   limb(i*3,shoulder,elbow,.4);limb(i*3+1,elbow,hand,.31)
-   limb(i*3+2,hand,hand,.42)
+   const j=i*8
+   limb(j,shoulder,elbow,.4);limb(j+1,elbow,hand,.31)
+   part.position.copy(hand);part.scale.set(.316,.326,.298)
+   part.quaternion.copy(paddle.quaternion);part.updateMatrix();arms.setMatrixAt(j+2,part.matrix)
+   limb(j+3,elbow,elbow,.34)
+   for(let f=0;f<4;f++){
+    axis.set(f===3?-.19:.205,f===3?.136:(f-1)*.16,f===3?.12:-.096)
+    axis.applyQuaternion(paddle.quaternion).add(hand)
+    part.position.copy(axis);part.quaternion.copy(paddle.quaternion)
+    part.scale.set(.134,.091,.212);part.updateMatrix();arms.setMatrixAt(j+4+f,part.matrix)
+   }
   }
   arms.instanceMatrix.needsUpdate=true
  }
@@ -7401,7 +7580,7 @@ function paddleboard(style=0){
  return body
 }
 function kayak(){
- const body=new T.Group(),{tube,bridge,mesh}=shipyard()
+ const body=new T.Group(),{tube,bridge,cap:kitCap,mesh}=shipyard()
  let last
  for(const [z,w,h] of [[-18,.04,2.66],[-12,2.1,1.36],[-6,3.17,1],[0,3.35,1],[7,3.09,1],[14,1.64,1.46],[18,.04,2.39]]){
   const ring=[[-w,h,z],[-w*.69,h-1.35,z],[0,h-2,z],[w*.69,h-1.35,z],[w,h,z],[w*.8,h+.76,z],[0,h+1.23,z],[-w*.8,h+.76,z]]
@@ -7426,6 +7605,7 @@ function kayak(){
   tube([s*1.95,1.95,7.6],[s*.74,3.77,7.6],.14,rubber)
  }
  tube([-1.8,2.83,7.72],[1.8,2.83,7.72],1,0x35a199,10)
+ for(const z of [-4,4])flotationVest({bridge,cap:kitCap,tube},4.56,z-.224,1.399,z<0?0xffb624:0xe74624)
  const hull=mesh()
  bindLivery(body,hull,liveries.kayak)
  body.add(hull)
@@ -7435,7 +7615,10 @@ function kayak(){
    for(let s of [-1,1]){
     add(s*9.48,0,0,2.64,.29,1.02,0xffd160,0,s*.63)
     add(s*6.74,0,0,.29,.35,.35,white)
-    add(s*2.72,0,0,.44,.46,.55,0xbe8357)
+    const hand=z<0?0xbb805a:0xd49b6a
+    add(s*2.72,0,0,.415,.41,.48,hand)
+    for(let f=-1;f<=1;f++)add(s*2.72+f*.207,.016,-.36,.111,.275,.156,hand)
+    add(s*2.36,.21,-.13,.155,.144,.31,hand)
     add(s*2.36,-.06,1.04,.52,.51,1.28,navy)
    }
   })
@@ -7443,35 +7626,27 @@ function kayak(){
  }
  body.add(figure(add=>{
   for(const z of [-4,4]){
-   const vest=z<0?0xffb624:0xe74624
    add(0,2.17,z,2.62,.61,3.44,rubber)
-   add(0,4.21,z,1.89,2.41,1.57,navy)
+   add(0,4.21,z,1.68,2.15,1.328,navy)
    for(const side of [-1,1]){
-    add(side*.83,4.67,z-.25,1.01,1.91,1.54,vest)
-    add(side*.83,5.66,z-1.52,.41,.42,.13,white)
     add(side*1.7,5.24,z-.29,.59,1.09,.65,navy)
    }
    for(let s of [-1,1]){
     add(s*.79,4.87,z+1.31,.22,1.31,.09,rubber)
     add(s*.79,5.45,z+1.4,.26,.33,.11,white)
-    add(s*1.19,7.42,z-.25,.25,.42,.26,0xbf8158)
-    add(s*.47,7.65,z-1.47,.14,.16,.12,0x302222)
-    add(s*.47,7.94,z-1.39,.24,.064,.14,0x503728)
+    add(s*.81,4.74,z-1.73,.58,.079,.08,navy)
+    add(s*1.69,4.76,z-.29,.609,.17,.674,0x20657a)
    }
-   add(0,7.69,z+.56,1.33,1.07,.95,0x503728)
-   add(0,7.26,z-1.5,.26,.31,.29,0xd49469)
+   const skin=z<0?0xbb805a:0xd49b6a
+   add(0,6.26,z-.06,.655,.86,.64,skin)
+   add(0,6.07,z,.98,.357,.89,navy)
    add(0,4.01,z,1.96,.22,1.85,rubber)
-   add(0,7.43,z-.23,1.32,1.55,1.36,z<0?0xbb805a:0xd49b6a)
-   if(z<0){
-    add(0,8.57,z-.23,1.48,.79,1.5,navy)
-    add(0,8.22,z-1.54,1.24,.14,1.12,navy)
-   }else{
-    add(0,8.43,z-.07,1.37,.72,1.34,0x503728)
-    add(0,8.55,z+1.15,.78,.74,.73,0x503728)
-   }
+   add(0,5.11,z-1.57,.087,1.1,.096,rubber)
+   add(0,4.01,z-1.8,.43,.268,.136,0x545d5b)
   }
   for(const z of [-13,12])add(0,2.51,z,1.4,.26,1.63,rubber)
  }))
+ for(const z of [-4,4])paddlerHead(body,z<0?0xbb805a:0xd49b6a,0x503728,7.48,z-.31,1.038,z<0?0:1)
  return body
 }
 function shoreAnimal(big){
@@ -7830,7 +8005,7 @@ function danceFloor(stage){
   [2.1,6.9,.36,.91,0xffcd45,0x3d2362,0xb57550,0x23171b],
   [7.1,10,.73,1,0xe0d1ff,0x254572,0xffc99b,0xc68643]
  ]
- const crowd=new T.InstancedMesh(detailShape,new T.MeshLambertMaterial(),guests.length*24)
+ const crowd=new T.InstancedMesh(detailShape,new T.MeshLambertMaterial(),guests.length*56)
  crowd.instanceMatrix.setUsage(T.DynamicDrawUsage)
  crowd.name='Dance floor'
  stage.add(crowd)
@@ -7867,9 +8042,12 @@ function danceFloor(stage){
    oval(u,h,0,.89,.57,.61,pants)
    oval(chest,h+1.22,0,1.03,1.47,.65,shirt,lean)
    oval(neck,h+2.62,0,.35,.48,.35,skin)
-   oval(neck,h+3.34,-.08,.74,.88,.72,skin)
-   oval(neck,h+3.79,.08,.8,.59,.77,hair,lean)
-   oval(neck,h+3.37,.4,.76,i%2?.98:.54,.52,hair)
+   portraitParts(oval,neck,h+3.34,-.08,.57,skin,hair)
+   oval(neck,h+2.31,0,.55,.148,.492,0x24253b,lean)
+   oval(u,h+.34,0,.94,.115,.68,0x222036,lean)
+   if(i===1)oval(neck,h+3.68,.51,.29,.288,.33,hair)
+   oval(neck,h+3.69,.04,.528,.396,.515,hair,lean)
+   oval(neck,h+3.37,.25,.499,i%2?.662:.36,.348,hair)
    for(const side of [-1,1]){
     const lift=Math.max(0,-step*side)**3
     hip.set(u+.42*side,h,0)
@@ -7884,7 +8062,10 @@ function danceFloor(stage){
     hand.set(elbow.x+side*(raised?.38*step:-.48),elbow.y+(raised?1.22:.44+.53*bounce),elbow.z-(raised?.24:1.04))
     link(shoulder,elbow,.34,shirt);link(elbow,hand,.26,skin)
     oval(hand.x,hand.y,hand.z,.31,.37,.32,skin)
-    oval(neck+side*.28,h+3.4,-.718,.102,.057,.036,0x39281f)
+    oval(hand.x-side*.235,hand.y,hand.z-.104,.127,.192,.146,skin)
+    oval(elbow.x,elbow.y,elbow.z,.3,.3,.3,shirt)
+    oval(knee.x,knee.y,knee.z,.36,.355,.36,pants)
+    oval(foot.x,foot.y-.274,foot.z-.22,.399,.103,.638,0x23243a)
    }
   }
   crowd.count=index;crowd.instanceMatrix.needsUpdate=true
@@ -8257,11 +8438,21 @@ function swimParty(){
    let tube=new T.Mesh(new T.TorusGeometry(2.12,.53,8,32),new T.MeshLambertMaterial({color:0xf47f24}))
    tube.rotation.x=PI/2;tube.position.y=.15;body.add(tube)
   }
-  oval(body,skin,0,1.26,.15,.87,1.04,.86)
-  oval(body,cap,0,1.85,.03,.94,.69,.94)
-  for(let side of [-1,1])oval(body,0x14384a,side*.36,1.44,.91,.34,.23,.18)
-  oval(body,skin,0,1.22,1,.15,.19,.13)
-  let arms=[-1,1].map(side=>oval(body,skin,side*1.85,.35,0,1.28,.34,.4))
+  body.add(figure(add=>{
+   portraitParts(add,0,1.47,.15,1,skin,0x32231e,1,true)
+   add(0,2.07,.03,.94,.69,.94,cap)
+   add(0,1.94,.04,.958,.125,.96,white)
+   add(0,.74,0,.46,.63,.44,skin)
+  }))
+  const arms=[-1,1].map(side=>{
+   const arm=figure(add=>{
+    add(-side*.5,0,0,.8,.339,.39,skin)
+    add(side*.61,-.06,.19,.63,.263,.302,skin,0,0,-side*.31)
+    add(side*1.25,-.09,.42,.36,.144,.263,skin)
+    add(side*1.19,-.09,.65,.17,.095,.135,skin)
+   })
+   body.add(arm);return arm
+  })
   let ripple=new T.Mesh(new T.RingGeometry(.92,1,32),new T.MeshBasicMaterial({
    transparent:true,depthWrite:false,opacity:.37,color:0xb9eeee,side:T.DoubleSide}))
   ripple.rotation.x=-PI/2;body.add(ripple)
@@ -10312,11 +10503,13 @@ function campBeach(scene,index){
    float fleck=texture2D(grain,beachUV*9.).g;
    float dune=texture2D(grain,beachUV*.6).b;
    float ripple=sin(bank.z*6.+bank.x*.73+3.*dune);
-   diffuseColor.rgb*=.49+.6*fleck+.42*dune+.07*ripple;
+   float sandGrain=texture2D(grain,beachUV*62.).r;
+   float charred=1.-smoothstep(3.1,4.42,length(bank.xz-vec2(0.,6.))+.45*fleck);
+   diffuseColor.rgb*=(.42+.47*fleck+.39*dune+.31*sandGrain+.066*ripple)*(1.-.89*charred);
   `)
  }
  const sand=new T.Mesh(g,material)
- firelight(sand);scene.body.add(sand)
+ firelight(sand,'sand');scene.body.add(sand)
 }
 function beachCamp(site,index){
  const scene=shoreScene(site,'Beach campers',30,6,-7,1100)
@@ -10334,67 +10527,65 @@ function beachCamp(site,index){
    triangle(bottom,peak,rear,canvas);triangle(bottom,rear,[a+j*10,2,z-9],canvas)
    triangle(bottom,peak,[a,2,z+9],j===1?0xf4ac46:canvas)
    tube(bottom,peak,.29,0xeae0c1);tube(peak,rear,.29,0xeae0c1)
-   tube(peak,[a+j*13,2,z+13],.088,0xffdd99)
+   tube(peak,[a+j*12,2,z+9.85],.073,0xe4ca94)
   }
   triangle([a-5,2,z+9.1],[a,11,z+9.1],[a+5,2,z+9.1],0x23262b)
-  const ridge=mesh();scene.ridges.push(ridge);body.add(ridge)
+  const ridge=mesh();firelight(ridge,'canvas');scene.ridges.push(ridge);body.add(ridge)
  }
  beachParty(scene,index)
- const stones=figure(add=>{
-  for(let i=0;i<14;i++){
-   let a=i*PI/7
-   add(4*cos(a),3,6+4*sin(a),1.16,1.2,1.1,i%2?0x605953:0x8f8478)
-  }
- })
+ const stones=hearthStones(scene,index)
  const daytime=shipyard()
  dayCampKit(daytime)
- const people=figure(add=>{
-  for(let s of [-1,1]){
-   let x=s*8,c=s>0?0xc84029:0x28487a,skin=s>0?0xedbb82:0xaa6947
-   daytime.tube([x,3.5,2],[x,3.5,11],1.45,0x72462e)
-   add(x,6.7,6,1.48,2.5,1.7,c,s*.17)
-   add(x-s*.52,9.7,6,1.22,1.41,1.25,skin)
-   add(x-s*.53,10.31,6,1.44,.4,1.5,s>0?0x315b5f:0xebad42)
-   add(x-s*.41,11.48,6,.42,.39,.43,s>0?0xa3362a:0xffdf87)
-   add(x-s*1.68,9.53,6,.32,.31,.3,skin)
-   add(x-s*1.6,9.08,6,.14,.082,.36,0x723a2c)
-   add(x-s*.18,8.39,6,1.37,.51,1.49,s>0?0xe49839:0x932924)
-   for(const j of [-1,1]){
-    add(x-s*1.62,9.87,6+j*.5,.055,.079,.149,0x39281f,0,0,s*j*.4)
-    add(x-s*1.59,10.05,6+j*.5,.05,.036,.19,0x513528,0,0,s*j*.4)
-    add(x-s*.47,9.55,6+j*1.14,.32,.44,.25,skin)
-    add(x-s*2.97,2.69,6+j,.92,.57,.68,0x422e22)
-   }
-   add(x-s*.46,10.55,6,1.37,.91,1.42,s>0?0x203b41:0xe29428)
-   for(let j of [-1,1]){
-    add(x-s*1.7,5,6+j,.68,2,.68,0x303342,-s*.98)
-    add(x-s*2.8,3.6,6+j,.59,1.62,.62,0x303342)
-    add(x-s*1.3,6.8,6+j*1.34,.55,1.75,.59,c,-s*.92)
-    add(x-s*2.7,6.1,6+j*1.34,.6,.56,.61,skin)
-   }
-   daytime.tube([x-s*2,6,6],[s*1.3,5.5,6],.1,0x482716)
-   add(s*1.3,5.5,6,.42,.46,.4,white)
+ const people=new T.Group()
+ for(const side of [-1,1]){
+  const x=side*8
+  daytime.tube([x,3.5,2],[x,3.5,11],1.45,0x593b2c,14)
+  for(let i=0;i<4;i++)daytime.tube([x,3.5,11+i*.02],[x,3.5,11.02+i*.02],1.27-i*.31,[0xc69058,0xa67142,0xb7824b,0x855335][i],14)
+  for(let i=0;i<16;i++){
+   const a=i*PI/8,u=x+1.41*cos(a),v=3.5+1.41*sin(a)
+   daytime.tube([u,v,2.2+.78*sin(i)],[u+.07*cos(i),v,10.21+.64*cos(i)],.079,i%3?0x382721:0x906951,4)
+  }
+  people.add(seatedCamper(side,daytime))
+ }
+ daytime.tier(2,3,2.5,5,9,0x166678,0,13.5);daytime.tier(5,.6,2.7,5,9,white,0,13.5)
+ for(const x of [11.84,15.16]){
+  daytime.tier(4.43,.88,.182,8.95,9.14,0x26343a,0,x)
+  daytime.tier(4.65,.143,.213,9.09,9.19,0xa59b84,0,x)
+ }
+ daytime.tier(3.67,.48,.69,8.99,9.09,0xefe4bf,0,13.5)
+ for(let i=-1;i<=1;i++){
+  tube([-2.38,3.14,6+i*1.26],[2.38,3.15,6+i*1.26],.542,0x362421)
+  tube([i*1.34,3.88,3.99],[i*1.34+.33,3.98,8.15],.449,0x39221c)
+  for(let j=0;j<4;j++)tube([i*1.34+.18,4.349,5+j*.56],[i*1.34+.21,4.32,5.34+j*.56],.048,0xfe621b)
+ }
+ const coals=figure(add=>{
+  for(let i=0;i<54;i++){
+   const a=i*2.4,r=2.19*Math.sqrt(i/54)
+   add(r*cos(a),3.5+.122*sin(i),6+r*sin(a),.313,.154,.215,i%3?0xad3010:0xfd6f18,a)
   }
  })
- daytime.tier(2,3,2.5,5,9,0x166678,0,13.5);daytime.tier(5,.6,2.7,5,9,white,0,13.5)
- for(let i=-1;i<=1;i++)tube([-2,3.5,6+i],[2,3.5,6-i],.66,0x472515)
+ coals.material=new T.MeshBasicMaterial()
+ body.add(coals)
  let fire=new T.Group();fire.position.set(0,3.7,6)
  fire.add(campFlames(index))
  let glow=new T.Sprite(new T.SpriteMaterial({map:beaconGlow,color:0xff7b1a,opacity:.67,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
  glow.scale.set(17,16,1);glow.position.y=2;fire.add(glow)
  const gear=mesh()
  const seats=daytime.mesh()
- for(const part of [people,stones]){
-  part.material=new T.MeshLambertMaterial()
-  firelight(part)
- }
+ firelight(stones,'granite')
  firelight(seats);firelight(gear)
  body.add(people,seats,stones,gear,fire)
  airDrift(body,0,5,6,.93,true)
  scene.animate=(time=t)=>{
   scene.stargaze(time)
+  if(!scene.blankets.visible)for(const camper of people.children)camper.userData.relax(time)
   people.visible=seats.visible=!scene.blankets.visible
-  glow.material.opacity=.62+.1*cos(time*13)+.07*sin(time*19)
+  const clock=weather.weatherTime.value
+  const pulse=.092*sin(clock*11)+.075*cos(clock*17.9)+.148*sin(clock*3.6)
+  glow.material.opacity=.35+.36*pulse
+  coals.material.color.setScalar(.75+.68*pulse)
+  for(const camper of people.children)for(const part of camper.children)
+   part.material.emissive.setRGB(.064,.019,.005).multiplyScalar(1+1.55*pulse)
  }
 }
 // Sample strands in unit-sphere coordinates so the coat stays attached
@@ -13110,13 +13301,17 @@ function drawScope(capture=false,dt=0){
  boat.visible=false
  try{renderScene(dt,capture)}finally{boat.visible=visible}
 }
-function observe(dt){
+// Both free photography and collision recovery hold only the helm.
+function observeWorld(dt){
  t+=dt
  changeWeather(dt)
  moveTraffic(dt,true)
  if(incident){incident.start+=dt;incident.end+=dt}
  updateLife(dt)
  water.material.uniforms.t.value=t
+}
+function observe(dt){
+ observeWorld(dt)
  // The camera holds course and position. Move the wake past the stern
  // instead of piling new samples on top of each other at the same point.
  const dx=sin(yaw),dz=-cos(yaw),travel=speed*metresPerKnotSecond*dt
@@ -13234,8 +13429,14 @@ function frame(now){
  if(!keys.ArrowUp&&!keys.ArrowDown)brakeHeld=false
  if(adjustment&&!brakeHeld&&!secured&&leverId===null)setThrottle(throttle+adjustment*dt*.58)
  if(logbook.waitingForPower){
-  t+=dt
-  if(R){changeWeather(dt);renderScene(dt)}
+  if(R){
+   observeWorld(dt)
+   rideSea(boat,yaw,79,23,t,reduceMotion.matches ? .28 : 1)
+   reactOnDeck(dt)
+   renderScene(dt)
+   if(sound&&audio.state==='running'&&!muted)sound.update()
+  }else t+=dt
+  if(tick++%4===0)chart()
   return
  }
  // Let the released wheel unwind at a fixed rate. Both the rim and
