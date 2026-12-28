@@ -59,8 +59,8 @@ test('the northern speed restriction needs a bank on both sides of the ferry',()
 
 test('traffic thinning retains the catamaran and hides unused wakes',()=>{
  const traffic=['Motorboat','Catamaran','Fishing boat'].map(kind=>({kind,v:8300,body:{},wake:{}}))
- const ctx={sightingMode:'balanced',mission:true,traffic,shuffled:a=>a.slice(),restingLanes:[]}
- vm.runInNewContext(source.slice(source.indexOf('function thinChannelTraffic('),source.indexOf('function arrangeTraffic(')),ctx)
+ const ctx={sceneKey:'sunset',sightingMode:'balanced',mission:true,traffic,shuffled:a=>a.slice(),restingLanes:[]}
+ vm.runInNewContext(source.slice(source.indexOf('function restLane('),source.indexOf('function arrangeTraffic(')),ctx)
  ctx.thinChannelTraffic()
  assert.deepEqual(traffic.map(s=>s.kind),['Catamaran'])
  assert.ok(ctx.restingLanes.every(([,s])=>!s.wake.visible&&!s.body.visible))
@@ -254,7 +254,7 @@ test('Tsawwassen SOS needs elapsed time and route progress in either direction',
 function crossingSchedule(roll){
  const sailing={},events=[]
  const context={
-  sightingMode:'balanced',sailing,sailings:[sailing],mission:true,t:0,logbook:{started:false,elapsed:0,events:0},
+  sceneKey:'sunset',sightingMode:'balanced',sailing,sailings:[sailing],mission:true,t:0,logbook:{started:false,elapsed:0,events:0},
   Math:Object.assign(Object.create(Math),{random:()=>roll}),abs:Math.abs,max:Math.max,min:Math.min,
   difficulty:{interval:23,crossing:75,recovery:7},difficultyLevels:{},
   route:Array(6).fill([0,-5000]),leg:3,goal:5,course:()=>0,angleDiff:()=>0,
@@ -649,4 +649,52 @@ test('Tutorial steps survive Start Over, new voyages and browser reloads',()=>{
  assert.deepEqual([...ctx.steps],['guidedControls','welcome','discovery'])
  assert.equal(loadGuide().startTutorial(),true)
  assert.equal(ctx.teaching(),true)
+})
+
+test('night removes paddlers and every racer from both fleets and restores their lane order',()=>{
+ for(const mission of [true,false]){
+  const kinds=['Ferry','Kayak','Catamaran','Paddleboarders','Sailing regatta','Superyacht',
+   'Sailing regatta','Sailing regatta','Fishing boat','Sailing regatta']
+  const traffic=kinds.map(kind=>({kind,v:0,body:{visible:true},wake:{visible:true}}))
+  const ctx={mission,traffic,sceneKey:'night',restingLanes:[],sightingMode:'balanced',shuffled:a=>a.slice()}
+  vm.runInNewContext(source.slice(source.indexOf('function daytimeCraft('),source.indexOf('function localBoats('))+
+   source.slice(source.indexOf('function restLane('),source.indexOf('function paceCrossing('))+
+   source.slice(source.indexOf('function restoreLanes('),source.indexOf('function arrangeTraffic(')),ctx)
+  ctx.thinChannelTraffic()
+  assert.deepEqual(traffic.map(s=>s.kind),['Ferry','Catamaran','Superyacht','Fishing boat'])
+  assert.ok(ctx.restingLanes.every(([,s])=>!s.body.visible&&!s.wake.visible))
+  ctx.sceneKey='sunset'
+  ctx.restoreLanes()
+  ctx.thinChannelTraffic()
+  assert.deepEqual(traffic.map(s=>s.kind),kinds)
+ }
+})
+
+test('free roam skips night paddlers and recycles local boats beyond the shortened fleet',()=>{
+ const ctx={sceneKey:'night',speed:15,t:10,nextLocalBoat:0,intro:0,secured:false,incident:null,highlight:null,
+  x:0,z:0,yaw:0,PI:Math.PI,sin:Math.sin,cos:Math.cos,lanes:[1,2,3],restingLanes:[1,2],
+  traffic:[{body:{position:{x:0,z:0},visible:true}},{kind:'Fishing boat',body:{position:{x:5000,z:0}},wake:{}}],
+  spareCraft:[],sightingMode:'balanced',hitsPier:()=>false,dry:()=>false,inFerryLane:()=>false,
+  trouble:{body:{visible:false}},Math:Object.assign(Object.create(Math),{random:()=>.23})}
+ vm.runInNewContext(source.slice(source.indexOf('function daytimeCraft('),source.indexOf('// One additive sprite batch')),ctx)
+ ctx.localBoats()
+ assert.equal(ctx.traffic.length,1)
+ assert.equal(ctx.spareCraft[0].kind,'Fishing boat')
+})
+
+test('night opens with wildlife, skips seaplane fallback and keeps Coast Guard patrols',()=>{
+ const {context:c,events,at}=crossingSchedule(.1)
+ Object.assign(c,{sceneKey:'night',speed:18})
+ c.logbook.started=true
+ at(120);at(130)
+ assert.deepEqual(events,[['pod',130]])
+ const blocked=crossingSchedule(.1)
+ const b=blocked.context
+ Object.assign(b,{sceneKey:'night',speed:18,surface:()=>false})
+ b.logbook.started=true
+ blocked.at(120);blocked.at(130);blocked.at(170)
+ assert.deepEqual(blocked.events,[])
+ blocked.at(240)
+ assert.equal(b.flight,b.guard)
+ assert.deepEqual(blocked.events,[['flight',240]])
 })

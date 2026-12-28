@@ -429,3 +429,34 @@ test('late meteor finishes its train before the shower is retired',()=>{
  assert.equal(end.age,0)
  assert.equal(end.active,false)
 })
+
+test('storm hull filters rapid wave encounters without flattening the sea',()=>{
+ const boat=new T.Group()
+ const ctx={...env,boat,speed:36,metresPerKnotSecond:9.26*.7,opening:false,ambientOffset:0,
+  seaExposure:()=>1,crossingWave:()=>0,weather:{rainfall:{value:1},mistLevel:{value:0},dusk:{value:0}}}
+ vm.runInNewContext(source.slice(source.indexOf('const swells='),source.indexOf('// A short history of the actual stern'))+
+  source.slice(source.indexOf('function seaLevel('),source.indexOf('function floatCraft(')),ctx)
+ function motion(){
+  let delta=0,level=0
+  for(let j=0;j<8;j++){
+   const heading=Math.PI*j/4
+   let prev
+   for(let i=0;i<360;i++){
+    const t=i/30,d=t*ctx.speed*ctx.metresPerKnotSecond
+    boat.position.set(7950+d*Math.sin(heading),0,-14100-d*Math.cos(heading))
+    ctx.rideSea(boat,heading,79,23,t)
+    const y=boat.position.y
+    if(prev!==undefined)delta+=(y-prev)**2
+    level+=y*y
+    prev=y
+   }
+  }
+  return [Math.sqrt(delta/2872),Math.sqrt(level/2880)]
+ }
+ const raw=ctx.seaLevel
+ const filtered=motion()
+ ctx.seaLevel=(x,z,t)=>raw(x,z,t)
+ const unfiltered=motion()
+ assert.ok(filtered[0]<unfiltered[0]*.53)
+ assert.ok(filtered[1]>unfiltered[1]*.25)
+})

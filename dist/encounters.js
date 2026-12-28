@@ -442,7 +442,9 @@ function airLayers(){
     float height=p.y+32.*(curl-.5)+9.*sin(.012*q.x+.007*q.y);
     float bank=(1.-smoothstep(2.,26.+123.*cloud.r,height))*smoothstep(.29,.71,.74*cloud.g+.26*curl);
     float storm=smoothstep(.32,.72,.78*cloud.r+.22*curl);
-    float streak=texture2D(grain,cell/vec2(17.,22.)+weatherTime*.001).g;
+    // Let the rain descend with the wind. Keep the curtains beyond
+    // the ferry so they cannot scroll up the hull in a chase view.
+    float streak=texture2D(grain,cell/vec2(37.,45.)+vec2(0.,p.y*.00009+weatherTime*.003)).g;
     float thread=texture2D(grain,vec2((q.x+.63*q.y+.42*p.y)*.00011,.38+weatherTime*.0006)).g;
     float sheet=storm*(.27+.41*streak+.58*thread)*smoothstep(-45.,64.,p.y)*(1.-smoothstep(290.,620.,p.y));
     float field=fogBank(p.xz,weatherTime);
@@ -454,7 +456,7 @@ function airLayers(){
     float opacity=foreground*mistLevel*(.34*bank+.49*drift+.34*ribbon+.41*stratus*farBank);
     // Separate distant showers with clear shafts between the curtains.
     float shower=smoothstep(.24,.71,.68*field+.32*storm);
-    opacity+=rainfall*sheet*mix(.21,.18+.64*shower,farBank);
+    opacity+=rainfall*sheet*smoothstep(320.,860.,range)*(.12+.4*shower);
     // Dissolve before the layer intersects the sea or ends above the camera.
     // Keep the fade broad even when the camera is almost at water level.
     float feather=smoothstep(0.,34.+48.*cloud.g,p.y)*(1.-smoothstep(490.,630.,p.y));

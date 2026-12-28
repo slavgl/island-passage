@@ -1519,8 +1519,33 @@ ground.onBeforeCompile=shader=>{
   float sheen=.026+.09*max(reflectedSky.y,0.)+.38*pow(max(dot(reflectedSky,skyLight),0.),12.);
   coastColor+=mix(vec3(.67,.87,1.),vec3(1.,.64,.39),skyDusk)*sheen*swash*(.34+chips.r)*(1.-.71*sand);
  }
+ // Broken ribbons of shingle and wrack follow the high-water mark.
+ // Work in world space to carry the line across triangle boundaries.
+ if(gravel>.01 && site.y<21. && enhanced>.5){
+  vec2 strand=(site.xz+site.y*vec2(.37,-.69))/256.;
+  vec3 shoal=texture2D(grain,strand*.047+.002*block.gb).rgb;
+  vec3 shell=texture2D(grain,strand*1.54).rgb;
+  float level=site.y+2.3*(shoal.r-.5)+.83*(grit.b-.5)+.41*(shell.r-.5);
+  float damp=1.-smoothstep(2.2,6.3,level);
+  float ridge=(1.-smoothstep(.21,1.68,abs(level-4.7-2.2*block.g)))*smoothstep(.24,.69,shoal.g);
+  float stones=smoothstep(.38,.71,shoal.g*.52+grit.r*.29+shell.g*.19+.26*ridge);
+  float washed=sin(4.7*level+2.1*grit.b);
+  vec3 gravelBed=mix(vec3(.088,.08,.066),vec3(.46,.42,.36),shell.g);
+  gravelBed*=.66+.52*chips.b+.24*block.g;
+  float scatter=stones*mix(1.,.76,sand)*(.31+.69*smoothstep(.3,2.6,level));
+  float wrackLine=ridge*smoothstep(.35,.73,shoal.b*.65+.35*shell.r);
+  vec3 strandColor=mix(coastColor,gravelBed,scatter);
+  strandColor=mix(strandColor,vec3(.096,.069,.032)*(.57+.73*chips.g),wrackLine*.78);
+  strandColor*=1.-.3*damp+.057*washed*(1.-stones)+.23*(grit.r-.5);
+  coastColor=mix(coastColor,strandColor,gravel*(1.-smoothstep(11.,21.,site.y)));
+ }
  float top=mix(34.,17.,gravel)+sand*5.+10.*patchiness;
  float slope=abs(facet.y);
+ // Damp recesses and weathered lips interrupt long faces below the trees.
+ float ledge=site.y+.16*site.x-.087*site.z+4.8*geology.b+2.6*block.g+.58*grit.r;
+ float lip=sin(.68*ledge);
+ float splitRock=(1.-slope)*(1.-sand)*smoothstep(2.,10.,site.y)*(1.-smoothstep(.4,3.,fwidth(ledge)));
+ coastColor*=1.+splitRock*(.21*lip-.36*smoothstep(.68,.99,-lip))*(.34+.66*block.r);
  float moss=smoothstep(top-10.,top+12.,site.y+11.*(rock-.5))*smoothstep(.08,.62,slope);
  float bedPhase=site.y*.22+site.x*.021-site.z*.01+rock*3.;
  float beds=sin(bedPhase)*(1.-smoothstep(.6,2.8,fwidth(bedPhase)));
@@ -1567,6 +1592,9 @@ ground.onBeforeCompile=shader=>{
  float wrack=smoothstep(.51,.76,.58*floorNoise.g+.42*rock+.24*(chips.b-.5));
  coastColor*=1.-.31*sand*wrack*smoothstep(3.,13.,site.y);
  moss=max(moss,smoothstep(13.,27.,site.y+7.*(floorNoise.g-.5))*smoothstep(.15,.65,slope));
+ float rimGrowth=smoothstep(.28,.76,.63*block.g+.37*grit.b+.17*(chips.r-.5));
+ float rooting=smoothstep(7.,22.,site.y+9.*(block.g-.5))*(1.-sand);
+ coastColor=mix(coastColor,vec3(.068,.107,.029)*(.33+rock),rooting*rimGrowth*(1.-slope)*.73);
  vec2 relative=site.xz-vec2(-4490.,11950.);
  vec2 lot=vec2(dot(relative,vec2(.928,.373)),dot(relative,vec2(-.373,.928)));
  float verge=(1.-smoothstep(230.,450.,max(abs(lot.x+40.)-510.,abs(lot.y-680.)-495.)))*smoothstep(7.,10.,site.y);
@@ -2278,12 +2306,16 @@ const washGLSL=`
  }
 `
 const washUniforms={washPath:{value:washPath},washCount}
-function seaLevel(px,pz,clock=t){
+function seaLevel(px,pz,clock=t,hullFilter=0,vx=0,vz=0){
  clock+=ambientOffset
  let h=0
  for(const [kx,kz,w,a] of swells){
   const s=sin(px*kx+pz*kz-clock*w)
-  h+=a*(s+enhanced.value*.19*(s*s-.5))
+  // A broad hull rides the longer swells. Filter by wavelength, not
+  // frame time, so rewinds and photographs retain the same attitude.
+  const rate=kx*vx+kz*vz-w
+  const gain=hullFilter?1-hullFilter*(1-1/(1+1280*(kx*kx+kz*kz)+.16*rate*rate)):1
+  h+=a*gain*(s+enhanced.value*.19*(1-hullFilter)*(s*s-.5))
  }
  const exposure=seaExposure(px,pz)
  if(weather.rainfall.value>0&&exposure>0){
@@ -2292,7 +2324,7 @@ function seaLevel(px,pz,clock=t){
    const s=sin(px*kx+pz*kz-clock*w)
    chop+=a*(s+.36*(s*s-.5))
   }
-  h+=chop*weather.rainfall.value*exposure
+  h+=chop*weather.rainfall.value*exposure*(1-.985*hullFilter)
  }
  return h*swellGain()*(.24+.76*exposure)+crossingWave(px,pz)
 }
@@ -2301,7 +2333,9 @@ function rideSea(body,heading,halfLength,halfBeam,clock,response=1,lead=0,origin
  const dx=sin(heading),dz=-cos(heading)
  const px=origin.x+lead*dx,pz=origin.z+lead*dz
  const roll=body===boat||halfBeam>24?0:1.44*(1-smooth(14,24,halfBeam))
- const sample=(a,b)=>seaLevel(a,b,clock)+(roll?roll*passingWash(a,b):0)
+ const hullFilter=body===boat?weather.rainfall.value:0
+ const pace=hullFilter?speed*metresPerKnotSecond:0
+ const sample=(a,b)=>seaLevel(a,b,clock,hullFilter,pace*dx,pace*dz)+(roll?roll*passingWash(a,b):0)
  const bow=sample(px+dx*halfLength,pz+dz*halfLength)
  const stern=sample(px-dx*halfLength,pz-dz*halfLength)
  const right=sample(px-dz*halfBeam,pz+dx*halfBeam)
@@ -2989,6 +3023,23 @@ function buildShore(){
   let dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)
   if(!length)continue
   let nx=dz/length,nz=-dx/length
+  // Scattered low cobbles in sandy coves. Keep the shoreline seed and
+  // the navigable edge unchanged, including the terminal approaches.
+  if(a[3]+b[3]>1.22){
+   for(let s=16;s<length;s+=31){
+    const x=a[0]+dx*s/length,z=a[2]+dz*s/length
+    if(sin(x*.11+z*.153)<-.21||apronDistance(x,z)<160||landingDistance(x,z)<90||deltaPort.contains(x,z))continue
+    const id=Math.floor(x/3000)+','+Math.floor(z/3000)
+    if(!groups.has(id))groups.set(id,[])
+    for(let j=0;j<6;j++){
+     const r=.54+2.9*(.5+.5*cos(x+j*4.3))**2,offset=9*sin(j*2.4+z)
+     const inset=1.1+2.6*cos(x*.74+j*1.8)
+     const m=new T.Matrix4().makeRotationY(-Math.atan2(dz,dx)+.59*sin(s+j))
+     m.scale(new V(r*1.43,r*.56,r)).setPosition(x-nx*inset-nz*offset,.19*r,z-nz*inset+nx*offset)
+     groups.get(id).push([m,new T.Color(0x817363).multiplyScalar(.72+.29*sin(x+2*j))])
+    }
+   }
+  }
   for(let distance=1;distance<length;distance+=5+random()*13){
    let u=distance/length,k=a[3]+u*(b[3]-a[3])
    let corner=distance===1&&Math.hypot(...normals.get(a))<1.68
@@ -3048,7 +3099,23 @@ function buildShore(){
   }
  }
  bareLedges.clear()
- const rock=new T.DodecahedronGeometry(1),material=new T.MeshLambertMaterial({flatShading:true})
+ // One shared mesh with worn shoulders and a fractured crown. Blend
+ // face and radial normals for rounded edges without a spherical sheen.
+ const rock=new T.DodecahedronGeometry(1),material=new T.MeshLambertMaterial()
+ const vertices=rock.attributes.position,normal=rock.attributes.normal
+ const point=new V(),radial=new V()
+ for(let i=0;i<vertices.count;i++){
+  point.fromBufferAttribute(vertices,i)
+  const {x,y,z}=point
+  point.multiplyScalar(.93+.076*sin(x*7+y*3+z*5)+.051*cos(y*6-z*7))
+  point.y+=.104*x-.07*z-.16*max(0,y-.35)
+  vertices.setXYZ(i,point.x,point.y,point.z)
+ }
+ rock.computeVertexNormals()
+ for(let i=0;i<vertices.count;i++){
+  point.fromBufferAttribute(normal,i).lerp(radial.fromBufferAttribute(vertices,i).normalize(),.54).normalize()
+  normal.setXYZ(i,point.x,point.y,point.z)
+ }
  material.onBeforeCompile=shader=>{
   shader.uniforms.grain={value:grain}
   shader.uniforms.surfClock=weather.weatherTime;shader.uniforms.surfWind=weather.breeze
@@ -6851,11 +6918,14 @@ function tideLine(){
     let offset=(random()-.5)*len*.51,width=min(len*.45,17+random()*21)
     let n=5+j*4,r=1.7+random()*1.7
     let start=point(offset-width,r*.48,n-4),end=point(offset+width,r*.65,n+random()*7)
-    stem(start,end,r,[0xb29a78,0x806046,0xb9ad95,0x907859][j])
-    stem(end,end.clone().lerp(start,-.021),r*.79,0xe2c18e)
+    stem(start,end,r*.78,[0xb29a78,0x806046,0xb9ad95,0x907859][j%4])
+    stem(end,end.clone().lerp(start,-.014),r*.58,0xceaf87)
     for(let k=0;k<3;k++){
      let root=start.clone().lerp(end,.04+random()*.45)
-     stem(root,root.clone().add(new V(random()*14-7,3+random()*7,random()*14-7)),r*.36,0x7c6146)
+     const tip=root.clone().add(new V(random()*14-7,1+random()*4,random()*14-7))
+     const fork=root.clone().lerp(tip,.56).add(new V(1.3*sin(offset+k),.81,.84*cos(offset)))
+     stem(root,fork,r*.21,0x796351)
+     stem(fork,tip,r*.119,0xa48c73)
     }
    }
   }
@@ -6875,6 +6945,39 @@ function tideLine(){
     let yaw=angle+.28*k,l=4+random()*8
     blade(p.x+sin(yaw)*l,p.z+cos(yaw)*l,.93,.21,l,yaw,[0x525c28,0x716026,0x444b22][k+1])
    }
+  }
+ }
+ // Strand bleached timber on actual beach triangles, following the
+ // contour rather than floating it parallel to the chart outline.
+ const points=geo.attributes.position,types=geo.attributes.shoreType
+ for(let i=0;i<wallStart;i+=3){
+  if(types.getX(i)+types.getX(i+1)+types.getX(i+2)<1.96)continue
+  const level=5.5+1.7*sin(points.getX(i)*.084+points.getZ(i)*.078)
+  const hits=[]
+  for(let j=0;j<3;j++){
+   const a=i+j,b=i+(j+1)%3,y=points.getY(a),h=points.getY(b)
+   if((y<level)===(h<level))continue
+   hits.push(new V().fromBufferAttribute(points,a).lerp(new V().fromBufferAttribute(points,b),(level-y)/(h-y)))
+  }
+  if(hits.length!==2)continue
+  const [a,b]=hits,span=a.distanceTo(b)
+  if(span<22)continue
+  const axis=b.clone().sub(a).normalize()
+  for(let d=11;d<span-10;d+=47){
+   const mid=a.clone().addScaledVector(axis,d)
+   const {x,z}=mid
+   if(sin(x*.13+z*.057)<-.23||siteClear(x,z)||apronDistance(x,z)<180||landingDistance(x,z)<95||deltaPort.contains(x,z))continue
+   const key=Math.floor(x/1200)+','+Math.floor(z/1200)
+   if(!tiles.has(key))tiles.set(key,[[],[]])
+   const pile=tiles.get(key)[0]
+   const radius=.72+.35*cos(z*.32)
+   const rot=new T.Quaternion().setFromUnitVectors(up,axis)
+   mid.y+=radius*.27
+   pile.push([new T.Matrix4().compose(mid,rot,new V(radius,13+6*cos(x*.49),radius)),0xbaa88d])
+   const stub=mid.clone().addScaledVector(axis,2.7*sin(z))
+   stub.y+=radius*.68
+   const twig=axis.clone().multiplyScalar(.77).addScaledVector(up,.49).normalize()
+   pile.push([new T.Matrix4().compose(stub,new T.Quaternion().setFromUnitVectors(up,twig),new V(radius*.26,3.2,radius*.26)),0x8e795f])
   }
  }
  // Local coordinates keep the grain aligned with each trunk and branch.
@@ -6922,7 +7025,7 @@ function tideLine(){
      vec2 knot=vec2(sin(a*2.5+.7),sin(p.y*9.+.26*cos(a*3.)));
      float ring=length(knot);
      drift+=.155*knot.x*exp(-ring*ring*3.);
-     vec2 st=vec2((a+drift)*.159155,p.y*.073);
+     vec2 st=vec2((a+drift)*.075,p.y*.048);
      vec3 strip=texture2D(grain,st).rgb;
      float fleck=texture2D(grain,st*vec2(2.,5.)).r;
      float split=smoothstep(.69,.94,strip.r+.09*fleck);
@@ -9266,16 +9369,22 @@ function resetLocalBoats(){
  }
  nextLocalBoat=t+4
 }
+function daytimeCraft(kind){
+ return kind==='Kayak'||kind==='Paddleboarders'||kind==='Sailing regatta'
+}
 function localBoats(){
  if(t<nextLocalBoat||speed<1||intro||secured)return
  nextLocalBoat=t+2
- for(let i=traffic.length-1;i>=lanes.length;i--){
+ // Resting lanes are absent even in free roam after dark. Only
+ // recycle the temporary craft appended after the scheduled fleet.
+ const scheduled=lanes.length-restingLanes.length
+ for(let i=traffic.length-1;i>=scheduled;i--){
   const ship=traffic[i]
   if(Math.hypot(ship.body.position.x-x,ship.body.position.z-z)<4300)continue
   ship.body.visible=ship.wake.visible=false
   spareCraft.push(traffic.splice(i,1)[0])
  }
- if(traffic.length>=lanes.length+(sightingMode==="quiet"?3:sightingMode==="lively"?6:5)||incident||highlight?.danger||
+ if(traffic.length>=scheduled+(sightingMode==="quiet"?3:sightingMode==="lively"?6:5)||incident||highlight?.danger||
     traffic.filter(s=>s.body.visible&&Math.hypot(s.body.position.x-x,s.body.position.z-z)<1450).length>=2)return
  for(let attempt=0;attempt<6;attempt++){
   const side=Math.random()<.5?-1:1,offset=side*(510+Math.random()*280)
@@ -9292,6 +9401,7 @@ function localBoats(){
   if(inFerryLane(u,v,65)||inFerryLane(u+end*cos(bearing),v+end*sin(bearing),65))continue
   if(trouble.body.visible&&trouble.body.position.distanceTo(new V(u,0,v))<350)continue
   const kind=attempt<3&&Math.random()<.22?'Catamaran':attempt>=3||Math.random()<.24?(Math.random()<.5?'Paddleboarders':'Kayak'):smallBoats[Math.floor(Math.random()*smallBoats.length)]
+  if(sceneKey==='night'&&daytimeCraft(kind))continue
   if(kind==='Paddleboarders'&&[0,end/2,end].some(d=>{
    const a=u+d*cos(bearing),b=v+d*sin(bearing)
    return ![0,PI/2,PI,PI*1.5].some(angle=>dry(a+240*cos(angle),b+240*sin(angle)))
@@ -9790,7 +9900,15 @@ function scheduleFerry(lane,i){
 // Select complete lanes before departure. Never remove a boat mid-crossing
 // or leave an invisible hull in the collision and avoidance lists.
 const restingLanes=[]
+function restLane(ship){
+ ship.body.visible=ship.wake.visible=false
+ const i=traffic.indexOf(ship)
+ restingLanes.push([i,traffic.splice(i,1)[0]])
+}
 function thinChannelTraffic(){
+ // Remove whole crews before spacing or collision checks. Restore the
+ // original lane order on the next departure, including after free roam.
+ if(sceneKey==='night')for(const ship of traffic.filter(s=>daytimeCraft(s.kind)))restLane(ship)
  if(!mission)return
  const groups=[
   traffic.filter(s=>s.v>=9500&&!s.path),
@@ -9812,11 +9930,7 @@ function thinChannelTraffic(){
     keep++
    }
   }
-  for(const ship of order.slice(keep)){
-   ship.body.visible=ship.wake.visible=false
-   const i=traffic.indexOf(ship)
-   restingLanes.push([i,traffic.splice(i,1)[0]])
-  }
+  for(const ship of order.slice(keep))restLane(ship)
  }
 }
 // Short one-way lanes used to run out before the player reached them.
@@ -9841,12 +9955,15 @@ function paceCrossing(ship){
  }
  ship.cruise=min(cruise,max(2,(ship.end-q)/duration))
 }
-function arrangeTraffic(){
- // Restore the original lane order before assigning the next voyage.
+function restoreLanes(){
+ // Reverse the removals before recycling any free-roam traffic.
  while(restingLanes.length){
   const [i,ship]=restingLanes.pop()
   traffic.splice(i,0,ship)
  }
+}
+function arrangeTraffic(){
+ restoreLanes()
  resetLocalBoats()
  if(patrolShip){
   if(lanes.at(-1)===patrolLane){lanes.pop();traffic.pop()}
@@ -11956,7 +12073,7 @@ function beginEncounters(p){
   p.challengeAfter=t+difficulty.crossing
   return
  }
- const airFirst=Math.random()<.35
+ const airFirst=sceneKey!=='night'&&Math.random()<.35
  p.due=lead+(airFirst?21:0)*sightingGap()
  p.flightAfter=lead+(airFirst?0:22)*sightingGap()
  p.patrolAfter=t+100+Math.random()*65
@@ -12015,7 +12132,7 @@ function scheduleEncounter(){
   return
  }
  if(t<p.breather||t<p.rest)return
- const airDue=!p.flights||(!mission||leg>=3)&&p.nextAnimal>0&&(p.flights===1||!short)
+ const airDue=sceneKey!=='night'&&(!p.flights||(!mission||leg>=3)&&p.nextAnimal>0&&(p.flights===1||!short))
  const nextAir=min(airDue?p.flightAfter:Infinity,p.patrolAfter)
  const first=!p.flights&&!p.nextAnimal
  const featured=!!p.featured?.length
@@ -12068,7 +12185,7 @@ function scheduleEncounter(){
    if(airDue&&t>=p.flightAfter)flyPast(plane)
    return
   }
-  if(first||airDue&&t>p.due+6&&p.flightAfter-t<15)flyPast(plane)
+  if(airDue&&(first||t>p.due+6&&p.flightAfter-t<15))flyPast(plane)
   return
  }
  p.occupied=true
@@ -12085,6 +12202,11 @@ function updateLife(dt){
  shoreWatch()
  flyBy()
  birds.forEach((b,i)=>{
+  if(sceneKey==='night'&&b.eagle){
+   b.body.visible=false
+   if(b.spray)b.spray.visible=false
+   return
+  }
   let range=b.a===undefined?Infinity:Math.hypot(b.a-x,b.c-z)
   if(range>3550&&t>=(b.retry||0))roost(b,i)
   if(b.a===undefined){b.body.visible=false;return}
@@ -16290,7 +16412,7 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   C.lookAt(x+dx*focus*(1-manual),aim,z+dz*focus*(1-manual))
   // Follow a fraction of the deck movement, keeping the horizon readable.
   if(stormMotion>0&&!reduceMotion.matches&&!secured&&!collision){
-   const follow=(1-manual)*stormMotion
+   const follow=(1-manual)*stormMotion*.46
    C.translateY(boat.position.y*.54*follow)
    C.rotateX(boat.rotation.x*.24*follow)
    C.rotateZ((boat.rotation.z-heel)*.15*follow)
