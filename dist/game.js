@@ -3436,8 +3436,15 @@ function loungeBay(x,z,side,endBay,j,width){
 deck(39,2,54,158,6,pearl,-12)
 deck(41,6,34,78,4,pearl,-10)
 for(let s of [-1,1]){
- // End caps meet the narrower run of seats at the two bevels.
- for(const end of [-1,1])box(s*22,34.5,-10+end*65,5.9,4.7,.52,pearl)
+ // Close the side lounges against the clipped corners of the deck above.
+ // The forward row ends three units short of the bevel.
+ box(s*24.61,34.5,-76.5,.74,4.7,3,pearl)
+ for(const end of [-1,1]){
+  const wall=end<0?-86:62
+  const panel=box(s*22.66,34.5,wall-end*4,.68,4.7,Math.sqrt(80),pearl)
+  panel.rotation.y=-s*end*Math.atan(.5)
+  box(s*19.76,34.5,wall-end*.32,2.31,4.7,.64,pearl)
+ }
  box(s*29.4,11,0,1.5,1.5,171,blue)
  box(s*28.5,17.4,0,1.4,5,168,pearl)
  box(s*28.5,20,0,1.6,.45,168,navy)
@@ -3458,15 +3465,15 @@ for(let s of [-1,1]){
   roundPart(s*18.16,42.53,at+1.53,.185,1.65,0xc89654)
  }
  for(let z of [-34,19]){
-  box(s*21,42.6,z,7,3,21,pearl)
+  easeFerryEdges(box(s*21,42.6,z,7,3,21,pearl),0.47)
   roundPart(s*21,45,z,3,18,0xf56621,'z')
-  box(s*21,47.6,z,4,1.5,11,pearl)
+  easeFerryEdges(box(s*21,47.6,z,4,1.5,11,pearl),0.32)
   for(let r of [-6,6])box(s*21,45,z+r,6.2,6.1,.7,rail)
  }
  // Start at the deck top. The outer face at x = ±17 shares the wall line.
- box(s*12,54.5,0,10,15,16,blue)
- box(s*12,59,0,10.4,2,16.4,0x32b8c1)
- box(s*12,63,0,10.5,4,16.5,navy)
+ easeFerryEdges(box(s*12,54.5,0,10,15,16,blue),0.56)
+ easeFerryEdges(box(s*12,59,0,10.4,2,16.4,0x32b8c1),0.31)
+ easeFerryEdges(box(s*12,63,0,10.5,4,16.5,navy),0.42)
  for(let j of [-4,4]){
   roundPart(s*12,66,j,2.7,4,rubber)
   roundPart(s*12,67.6,j,2.88,.25,steel)
@@ -3482,17 +3489,17 @@ for(let s of [-1,1]){
   for(let v=-26;v<=-16;v+=2)box(u,48.68,v,7.45,.16,.76,steel)
  }
  for(let j of [-68,-42,-16,10,36,62]){
-  box(s*29.94,9.21,j,1.08,7.8,3.11,rubber)
+  easeFerryEdges(box(s*29.94,9.21,j,1.08,7.8,3.11,rubber),0.22)
   box(s*30.48,9.21,j,.19,7.4,1.13,0x394853)
  }
  // Each wheelhouse faces its loading end. Keep the forward helm clear.
  let end=s<0?-65:40
  // Stop at the slab underside so only the blue floor spans the wheelhouse.
- box(0,44.75,end,39,7.5,26,pearl)
+ easeFerryEdges(box(0,44.75,end,39,7.5,26,pearl),0.38)
  for(const side of [-1,1])deckDoor(box,side*19.5,41,end,side,7,'steel')
  deckDoor(box,0,41,end+s*13,s<0?'bow':'aft',7,'glass')
- box(0,49,end,47,1,31,blue)
- box(0,56.9,end,48,2.8,32,pearl)
+ easeFerryEdges(box(0,49,end,47,1,31,blue),0.22)
+ easeFerryEdges(box(0,56.9,end,48,2.8,32,pearl),0.5)
  wheelhouse(boat,paneVertices,end,49.5,55.5,22,14,s,s<0)
  for(let side of [-1,1]){
   box(side*23.75,55.25,end+s*14,1.6,1.5,1.7,side<0?red:green)
@@ -3607,7 +3614,7 @@ passenger(22.2,44,1.39,6.25,0xf2ac28,0xc78865,0x261c15,1,true)
 ferryDetails()
 // Batch the rigid ferry parts into a single draw call.
 function batchFerry(boat,player=false,cargo=false){
- const hull=[],normals=[],paint=[],people=[],stance=[],lamps=[],hullIndices=[]
+ const hull=[],normals=[],paint=[],people=[],stance=[],lamps=[],hullIndices=[],finishes=[]
  for(let part of boat.children){
   part.updateMatrix()
   // Keep indexed vertices shared, especially on sleeves and faces.
@@ -3615,6 +3622,15 @@ function batchFerry(boat,player=false,cargo=false){
   for(let i=0;i<(g.index?.count??g.attributes.position.count);i++)hullIndices.push(base+(g.index?g.index.getX(i):i))
   g.applyMatrix4(part.matrix)
   hull.push(...g.attributes.position.array);normals.push(...g.attributes.normal.array)
+  // Encode roughness and reflection strength once, before merging parts.
+  if(player){
+   const colour=part.material.color.getHex()
+   const [rough,reflect]=part.userData.person?[.84,.01]:
+    colour===rubber?[.88,.014]:colour===steel?[.33,.23]:
+    colour===rail?[.38,.11]:colour===0x526064?[.79,.023]:
+    colour===pearl?[.44,.057]:[.52,.033]
+   for(let i=0;i<g.attributes.position.count;i++)finishes.push(Math.round(255*rough),Math.round(255*reflect))
+  }
   let person=part.userData.person||[0,0,0,0]
   for(let i=0;i<g.attributes.position.count;i++){
    paint.push(part.material.color.r,part.material.color.g,part.material.color.b);lamps.push(part.userData.lamp||(cargo?6:0))
@@ -3634,11 +3650,13 @@ function batchFerry(boat,player=false,cargo=false){
   if(h>31&&h<38)saloon[i]=1
   else if(h>48&&h<56)saloon[i]=2
  }
+ if(player)vessel.setAttribute('finishPair',new T.Uint8BufferAttribute(finishes,2,true))
  vessel.setAttribute('saloon',new T.BufferAttribute(saloon,1))
  vessel.setAttribute('person',new T.Float32BufferAttribute(people,4))
  vessel.setAttribute('stance',new T.Float32BufferAttribute(stance,1))
  return vessel
 }
+const deckShade=R?ferryDeckShade(boat):null
 const vessel=batchFerry(boat,true)
 const photoAim={value:0},reaction={value:new V()},gesture={value:new T.Vector4()}
 const greeting={value:new T.Vector3()}
@@ -3876,6 +3894,12 @@ function marineFinish(shader,glassMask,site){
   outgoingLight+=skyLight*(gloss+(.22+.32*paneMask)*grazing)*(.09+.91*clearDay);
   // GGX distribution with a finite sun disc and Schlick visibility.
   float rough=mix(.52-.18*wet,.23,paneMask);
+  #ifdef PLAYER_FERRY
+   float surfaceRough=clamp(surfacePair.x-.16*wet+.064*(enamel.g-.5)*grainScale,.22,.94);
+   rough=mix(surfaceRough,.23,paneMask);
+   float sheen=surfacePair.y*(1.-paneMask);
+   outgoingLight+=sheen*skyLight*(.23+.77*clearDay)*(.4+grazing);
+  #endif
   float a2=rough*rough*rough*rough;
   float nh=max(0.,dot(normal,normalize(L+eyeDir)));
   float den=1.+nh*nh*(a2-1.);
@@ -3898,10 +3922,10 @@ function marineWindows(geometry,material){
  }
 }
 const shipPaint=new T.MeshLambertMaterial({vertexColors:true})
-shipPaint.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,weather,{watchTime:clothClock,grain:{value:grain},reaction,gesture,greeting,stroll,photoAim,arrivalGuests})
+shipPaint.onBeforeCompile=function(shader){
+ Object.assign(shader.uniforms,weather,{deckShade:{value:deckShade},watchTime:clothClock,grain:{value:grain},reaction,gesture,greeting,stroll,photoAim,arrivalGuests})
  shader.vertexShader=passengerVertex+'attribute float saloon; varying vec3 shipSite; varying float lamp;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed=animateDeck(position);shipSite=transformed;lamp=saloon;')
- shader.fragmentShader='uniform sampler2D grain; uniform float watchTime; varying vec3 shipSite; uniform float dusk,rainfall,mistLevel,night; varying float lamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ shader.fragmentShader='uniform sampler2D grain,deckShade; uniform float watchTime; varying vec3 shipSite; uniform float dusk,rainfall,mistLevel,night; varying float lamp;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
  // A little nonslip grain on painted decks and shade under deck lips.
  float deckNoise=texture2D(grain,(shipSite.xz+shipSite.y*.42)/210.).r;
  float lip=min(abs(shipSite.y-26.),abs(shipSite.y-39.));
@@ -3921,6 +3945,30 @@ shipPaint.onBeforeCompile=shader=>{
   float overhang=smoothstep(41.,48.6,y)*(1.-smoothstep(48.4,48.7,y))*
    (1.-smoothstep(12.7,16.8,bridgeDist))*(1.-smoothstep(19.5,24.,x));
   float occlusion=.41*overhang;
+  // Recessed window reveals, with a cool skylight gradient at the sill.
+  if(y>32.15&&y<36.85&&x>20.8&&x<25.3){
+   float inside=1.-smoothstep(20.68,25.28,x);
+   float height=(y-32.15)/4.7;
+   float bayEdge=abs(fract(z*.1+.5)-.5);
+   occlusion+=inside*(.15+.29*smoothstep(.59,1.,height)+.23*smoothstep(.36,.5,bayEdge));
+   float lampPool=1.-smoothstep(.06,.46,bayEdge);
+   outgoingLight+=vec3(.63,.396,.205)*lights*lampPool*(.16+.75*height)*(.12+diffuseColor.rgb);
+  }
+  vec4 footprints=texture2D(deckShade,shipSite.xz/vec2(64.,224.)+.5);
+  vec4 contact=1.-smoothstep(vec4(.02),vec4(.49),abs(vec4(y)-vec4(15.,41.,47.,58.3)));
+  occlusion+=faceUp*dot(footprints,contact);
+  // Light and dark weld lips, filtered before they become subpixel.
+  vec2 plate=vec2(z/13.+.5,y/3.7);
+  vec2 px=max(fwidth(plate),vec2(.0001));
+  vec2 seam=abs(fract(plate)-.5);
+  vec2 weld=1.-smoothstep(vec2(0.),px+.014,seam);
+  weld*=1.-smoothstep(vec2(.025),vec2(.14),px);
+  if(y<19.7&&x>27.9){
+   float salt=texture2D(grain,shipSite.zy*vec2(.00082,.0029)).r;
+   float tide=1.-smoothstep(.25,5.7,y+1.2*salt);
+   outgoingLight*=1.-.14*max(weld.x,weld.y)-.19*tide;
+   outgoingLight+=vec3(.011,.018,.017)*tide*salt*(1.-night);
+  }
   if(y>40.9&&y<48.7){
    vec2 sill=max(vec2(x-19.5,bridgeDist-13.),0.);
    float sideWall=min(length(sill),length(max(vec2(x-17.,abs(z+10.)-39.),0.)));
@@ -3984,6 +4032,10 @@ shipPaint.onBeforeCompile=shader=>{
  }
  #include <opaque_fragment>
  `)
+ if(this.defines?.PLAYER_FERRY){
+  shader.vertexShader='attribute vec2 finishPair;varying vec2 surfacePair;\n'+shader.vertexShader.replace('shipSite=transformed;','shipSite=transformed;surfacePair=finishPair;')
+  shader.fragmentShader='varying vec2 surfacePair;\n'+shader.fragmentShader
+ }
  marineFinish(shader,'float((lamp>.5&&lamp<2.5)||(lamp>6.5&&lamp<8.5))','shipSite')
 }
 // Both radar bars share one draw. Their sweep follows the flag clock
@@ -4038,6 +4090,7 @@ function deckShadows(){
 }
 paintPassage(boat,"player",29.1)
 fitGlazing(boat,paneVertices)
+if(R)ferryMarkings(boat)
 function fitGlazing(boat,paneVertices){
  const panes=new T.BufferGeometry()
  panes.setAttribute('position',new T.Float32BufferAttribute(paneVertices,3))

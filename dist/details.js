@@ -447,6 +447,107 @@ function hauloutPortrait(site,restore,updates){
   })
  })
 }
+// A single band of rounded corners. The broad faces stay flat and the
+// original outer dimensions still meet adjacent panes and deck slabs.
+function easeFerryEdges(part,radius){
+ const {width:w,height:h,depth:d}=part.geometry.parameters
+ const g=new T.BoxGeometry(w,h,d,3,3,3)
+ const {position,normal}=g.attributes
+ const p=new V(),n=new V()
+ for(let i=0;i<position.count;i++){
+  p.fromBufferAttribute(position,i)
+  n.set(abs(p.x)>w*.4?Math.sign(p.x):0,abs(p.y)>h*.4?Math.sign(p.y):0,abs(p.z)>d*.4?Math.sign(p.z):0).normalize()
+  position.setXYZ(i,Math.sign(p.x)*(w*.5-radius)+radius*n.x,
+   Math.sign(p.y)*(h*.5-radius)+radius*n.y,Math.sign(p.z)*(d*.5-radius)+radius*n.z)
+  normal.setXYZ(i,n.x,n.y,n.z)
+ }
+ part.geometry.dispose()
+ part.geometry=g
+}
+// Bake soft footprints from the static deck fittings once, in ship space.
+// Each channel stores a different deck. No per-frame offscreen AO pass.
+function ferryDeckShade(group){
+ const width=256,height=896,data=new Uint8Array(width*height*4)
+ const bounds=new T.Box3()
+ const levels=[15,41,47,58.3]
+ for(const part of group.children){
+  if(part.userData.person)continue
+  part.updateMatrix()
+  if(!part.geometry.boundingBox)part.geometry.computeBoundingBox()
+  bounds.copy(part.geometry.boundingBox).applyMatrix4(part.matrix)
+  const a=bounds.min,b=bounds.max
+  if(b.y-a.y<.38||b.z-a.z>90)continue
+  const layer=levels.findIndex(y=>a.y>=y-.65&&a.y<y+.82&&b.y>y+.34)
+  if(layer<0)continue
+  const radius=min(2.9,.56+(b.y-a.y)*.26)
+  const strength=min(141,42+22*(b.y-a.y))
+  for(let j=max(0,Math.floor((a.z-radius+112)*4));j<height&&j<(b.z+radius+112)*4;j++){
+   const z=(j+.5)*.25-112,dz=max(a.z-z,0,z-b.z)
+   for(let i=max(0,Math.floor((a.x-radius+32)*4));i<width&&i<(b.x+radius+32)*4;i++){
+    const x=(i+.5)*.25-32,dx=max(a.x-x,0,x-b.x)
+    const fade=max(0,1-(dx*dx+dz*dz)/(radius*radius))
+    const k=(j*width+i)*4+layer
+    data[k]=max(data[k],strength*fade*fade)
+   }
+  }
+ }
+ const map=new T.DataTexture(data,width,height)
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
+ map.generateMipmaps=map.needsUpdate=true
+ return map
+}
+// One mipmapped sheet and one draw for all exterior lettering and symbols.
+function ferryMarkings(group){
+ const canvas=document.createElement('canvas')
+ canvas.width=1024;canvas.height=512
+ const ctx=canvas.getContext('2d'),vertices=[],uv=[]
+ const ink='#122e40',ivory='#fff6da'
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ function stencil(label,x,y,w,h,colour,ground){
+  if(ground){ctx.fillStyle=ground;ctx.fillRect(x,y,w,h)}
+  ctx.font='bold '+Math.floor(h*.74)+'px Arial'
+  ctx.fillStyle=colour;ctx.fillText(label,x+w*.5,y+h*.53,w*.91)
+ }
+ function panel(side,x,y,z,w,h,u,v,du,dv){
+  for(const [i,j] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+   vertices.push(side*x,y+h*(j-.5),z-side*w*(i-.5))
+   uv.push((u+i*du)/1024,1-(v+(1-j)*dv)/512)
+  }
+ }
+ stencil('BRIDGE  1',0,0,288,66,ivory,ink)
+ stencil('BRIDGE  2',0,76,288,66,ivory,ink)
+ stencil('CREW ONLY',0,152,286,56,ivory,'#a32f24')
+ stencil('LIFERAFT',0,218,282,64,ink,ivory)
+ stencil('ISLAND PASSAGE',0,294,454,72,ink)
+ stencil('MUSTER',0,376,236,62,ivory,'#126150')
+ for(let j=0;j<6;j++){
+  ctx.fillStyle=ivory;ctx.fillRect(516,12+j*80,41,8)
+  ctx.fillRect(516,52+j*80,23,5)
+  stencil(String(8-j),561,j*80,55,64,ivory)
+ }
+ // Load line and draught scale are decorative and follow the hull in a roll.
+ ctx.strokeStyle=ivory;ctx.lineWidth=8;ctx.beginPath();ctx.arc(800,150,75,0,2*PI);ctx.stroke()
+ ctx.fillRect(678,146,244,8)
+ for(const side of [-1,1]){
+  for(const [end,row] of [[-65,0],[40,76]]){
+   panel(side,19.62,46.47,end-4.59,4.08,.94,0,row,288,66)
+   panel(side,19.83,44.56,end,2.33,.47,0,152,286,56)
+   panel(side,19.62,45.66,end+4.31,2.55,.72,0,376,236,62)
+  }
+  for(const z of [-34,19])panel(side,24.07,45,z,4.82,1.04,0,218,282,64)
+  for(const z of [-78,78])panel(side,28.61,4.04,z,1.29,5.2,506,0,120,480)
+  panel(side,28.61,4.75,-1.6,3.4,3,660,38,280,226)
+  panel(side,29.34,17.94,-54,10.9,1.74,0,294,454,72)
+ }
+ const map=new T.CanvasTexture(canvas)
+ map.colorSpace=T.SRGBColorSpace;map.anisotropy=min(4,R.capabilities.getMaxAnisotropy())
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals()
+ const marks=new T.Mesh(g,new T.MeshLambertMaterial({map,transparent:true,depthWrite:false}))
+ marks.receiveShadow=true
+ group.add(marks)
+}
 function ferryDetails(){
  // Keep small fittings in the static ferry batch, including the grab lines.
  function ring(x,y,z,r,section,colour,flat=false){
@@ -487,6 +588,20 @@ function ferryDetails(){
    box(side*19.02,18.04,s*101,.18,2.69,6.67,rubber)
    for(const h of [17.12,18.96])roundPart(side*19.31,h,s*101,.29,5.93,steel,'z')
    for(const j of [-2.57,2.57])roundPart(side*19.48,18.04,s*101+j,.34,1.86,rail)
+  }
+  // Raised frame and rubber weather seal around each saloon bay.
+  for(let bay=-7;bay<=5;bay++){
+   const z=bay*10
+   for(const y of [32.27,36.73])box(s*25.21,y,z,.39,.23,9.61,0x2c4650)
+   for(const edge of [-4.77,4.77])box(s*25.21,34.5,z+edge,.39,4.52,.17,0x405a61)
+   box(s*25.36,32.08,z,.74,.17,9.74,steel)
+  }
+  // Steel end plates and captive fasteners in the rubber fenders.
+  for(const z of [-68,-42,-16,10,36,62]){
+   for(const y of [6.38,12.12]){
+    box(s*30.63,y,z,.17,.89,1.72,0x51636a)
+    for(const k of [-1,1])roundPart(s*30.77,y,z+k*.49,.17,.18,0xb5bbad,'x')
+   }
   }
   // Vertical service ladder on the aft face of the stack.
   for(const k of [-1,1])roundPart(s*12+k*1.36,56.3,9.28,.154,18.6,rail)
