@@ -164,11 +164,20 @@ function buildSwimmingSeal(actor){
    }
   }
  })
+ // The reflected camera looks up through the submerged neck. Clip
+ // each instance after applying the animated head pose and wave lift.
+ const mirrorLine=actor.body.userData.mirrorLine={value:-1e5}
  const pelt=new T.MeshPhongMaterial({shininess:39,specular:0x454446})
  pelt.onBeforeCompile=shader=>{
   shader.uniforms.grain={value:grain}
-  shader.vertexShader='varying vec3 skinUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n skinUV=position;')
-  shader.fragmentShader='varying vec3 skinUV;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  shader.uniforms.mirrorLine=mirrorLine
+  shader.vertexShader='varying float sealHeight;varying vec3 skinUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   skinUV=position;
+   sealHeight=(modelMatrix*instanceMatrix*vec4(transformed,1.)).y;
+  `)
+  shader.fragmentShader='uniform float mirrorLine;varying float sealHeight;varying vec3 skinUV;uniform sampler2D grain;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+   if(sealHeight<mirrorLine)discard;
    #include <color_fragment>
    if(diffuseColor.r>.046 && diffuseColor.r<.27){
     vec2 uv=skinUV.xy*.034+skinUV.z*.013;
@@ -181,6 +190,7 @@ function buildSwimmingSeal(actor){
  }
  face.material=pelt
  const whisk=whiskers.mesh()
+ whisk.layers.set(1) // Fine whiskers stay out of the lower-resolution reflection.
  head.add(face,whisk)
  const original=face.instanceMatrix.array.slice(),blinkPose=new T.Matrix4()
  actor.animate=(clock=t)=>{

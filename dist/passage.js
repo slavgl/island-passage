@@ -1323,13 +1323,17 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
      wrist.set(s*1.26,.17+.14*breath,.59)
     }
     if(task==='sos'){
-     // Stagger two-handed distress signals and brief rests at the rail.
-     const beat=time*(3.4+.39*i)+i*2.13
-     const call=i===0?1:smooth(-.98,-.49,sin(phase+time*.84))
-     const reach=.78+.57*sin(beat)
-     elbow.lerp(centre.set(s*(1.1+1.52*sin(reach)),1.86+1.52*cos(reach),-.18),call)
-     const angle=.51+.81*sin(beat+.53)
-     wrist.lerp(centre.set(s*1.39*sin(angle),1.39*cos(angle),-.33),call)
+     // Interpolate joint angles, not hand positions. Each sleeve keeps
+     // its length as the crew signal, then relax between calls.
+     const beat=time*(2.6+.19*i)+i*2.13
+     const call=i===0?.88+.12*sin(clock):s===side?smooth(-.46,.49,sin(phase+time*.84)):0
+     const lift=.5+.5*cos(beat+.09*s)
+     const upper=.18+call*(1.25+1.17*lift)
+     const lower=.28+call*(1.72+1.09*lift+.13*sin(beat+.38*s))
+     const across=.23+.18*breath
+     elbow.set(s*sin(upper),-cos(upper),-.17).setLength(1.52).add(shoulder)
+     wrist.set(s*(sin(lower)*call-across*(1-call)),-cos(lower),-.55+.31*call)
+     wrist.setLength(1.43).add(elbow)
     }
     limb(chest,shoulder,elbow,.42,coat)
     limb(chest,elbow,wrist,.35,task==='spa'?skin:coat)

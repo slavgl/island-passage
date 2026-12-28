@@ -7249,7 +7249,7 @@ const plane=R?floatplane():null,guard=R?rescueFlight():null
 let flight=plane
 function flyBy(start=false){
  let f=flight
- if(secured)return
+ if(secured&&!f.body.visible)return
  if(!f.body.visible){
   if(!start||intro)return
   // Keep the crossing point in front of the ferry through acceleration.
@@ -8951,15 +8951,15 @@ function smallCraft(sail,race=-1,distress=false){
  if(sail)windMotion(hull.material,distress?"signal":"mainsail")
  const deckHeight=deckSurface(hullCurve(last))
  const crew=distress?crewRig([
-  [4.25,6,13.1,1.87,0x245170,0xff6420,0xac7049,white,'sos'],
-  [-2.3,6,14.3,-1.33,0xb93a24,0xffb823,0xf1b98a,navy,'sos'],
-  [1.24,6,19.25,.21,0x153f48,0xff5821,0xcd955e,0xffdb48,'sos']
- ],deckHeight):race>=0?raceCrew(race,deckHeight,team):deckCrew(sail,'',deckHeight)
+  [-1.14,6,20.5,1.87,0x245170,0xff6420,0xac7049,white,'sos'],
+  [-4.83,6,13.45,-1.33,0xb93a24,0xffb823,0xf1b98a,navy,'sos'],
+  [3.95,6,13.38,.21,0x153f48,0xff5821,0xcd955e,0xffdb48,'sos']
+ ],deckHeight,true):race>=0?raceCrew(race,deckHeight,team):deckCrew(sail,'',deckHeight)
  craft.add(hull,crew)
  const pads=[[0,0,2,7.28,9.41,.46,0,.81]]
  for(const side of [-1,1])pads.push([side*5,0,18.5,2.3,3.4,.46,0,.71],[side*4.3,0,-18,1.26,2,.46])
  contactPads(hull,pads,deckHeight)
- if(!distress){
+ {
   const detail=shipyard()
   for(const s of [-1,1]){
    const x=s*6.6
@@ -12198,7 +12198,7 @@ function scheduleEncounter(){
 }
 function updateLife(dt){
  updateCoastScenes()
- updateIncident(dt)
+ if(!secured)updateIncident(dt)
  shoreWatch()
  flyBy()
  birds.forEach((b,i)=>{
@@ -12238,7 +12238,7 @@ function updateLife(dt){
   b.wings.forEach((w,j)=>w.rotation.z=(j?1:-1)*stroke)
  })
  pacing.impactRisk=!$('impactWarning').hidden
- if(!waitingForOrientation())scheduleEncounter()
+ if(!secured&&!waitingForOrientation())scheduleEncounter()
  frenzy?.animate()
  pod=pod.filter(entry=>{
   let {body,kind,heading,start,u,v,vx,vz}=entry
@@ -14097,7 +14097,14 @@ function frame(now){
  if(secured){
   // Hold the signed-off track and report fixed while the harbour stays alive.
   t+=dt
-  if(R){changeWeather(dt);moveTraffic(dt);reactOnDeck(dt);water.material.uniforms.t.value=t;renderScene(dt)}
+  if(R){
+   changeWeather(dt)
+   moveTraffic(dt)
+   updateLife(dt)
+   reactOnDeck(dt)
+   water.material.uniforms.t.value=t
+   renderScene(dt)
+  }
   if(sound&&audio.state==='running'&&!muted){sound.update();sound.harbourSound()}
   return
  }
@@ -16594,6 +16601,9 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   if(o.userData.mirrorLine&&o.position.y>level-14)o.userData.mirrorLine.value=level
   else o.visible=false
  }
+ for(const {body} of coastScenes){
+  if(body.visible&&body.userData.mirrorLine)body.userData.mirrorLine.value=body.position.y
+ }
  for(const scene of coastScenes)if(scene.swimmingPair){
   scene.reflected=scene.body.visible;scene.body.visible=false
  }
@@ -16607,7 +16617,10 @@ function renderScene(dt=0,shooting=false,target=null,ambientDt=dt){
   body.visible=visible
   if(body.userData.mirrorLine)body.userData.mirrorLine.value=-1e5
  }
- for(const scene of coastScenes)if(scene.swimmingPair)scene.body.visible=scene.reflected
+ for(const scene of coastScenes){
+  if(scene.body.userData.mirrorLine)scene.body.userData.mirrorLine.value=-1e5
+  if(scene.swimmingPair)scene.body.visible=scene.reflected
+ }
  rainField.visible=!target&&weather.rainfall.value>.01
  drive.visible=(!binoculars||!!binoculars.selfie)&&mode===0&&intro<.6
  water.visible=true;foam.visible=!binoculars||!!binoculars.selfie

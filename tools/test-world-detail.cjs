@@ -43,6 +43,23 @@ test('branch grain coordinates distinguish sides from end grain without affectin
 
 vm.runInNewContext(source.slice(source.indexOf('function flotationVest('),source.indexOf('function paddlerHead(')),env)
 
+test('distress signals keep both sleeves at full length through waves and rests',()=>{
+ const coat=0x245170
+ const mesh=env.crewRig([0,1,2].map(i=>[i*5,0,0,0,coat,0xff6420,0xac7049,0xffffff,'sos']),undefined,true)
+ const m=new T.Matrix4(),colour=new T.Color(),volumes=new Map()
+ for(let frame=0;frame<100;frame++){
+  mesh.userData.pose(frame*.1,.25,-.25,10,.43)
+  for(let i=0;i<mesh.count;i++){
+   mesh.getColorAt(i,colour)
+   if(colour.getHex()!==coat)continue
+   mesh.getMatrixAt(i,m)
+   if(!frame)volumes.set(i,m.determinant())
+   assert.ok(Math.abs(m.determinant()-volumes.get(i))<1e-5)
+  }
+ }
+ assert.ok(volumes.size>=12)
+})
+
 test('animated crew fit their instance buffers in all poses',()=>{
  for(const role of ['sos','watch','cap','haul','spa','strap','dine','trim','mix']){
   const mesh=env.crewRig(Array.from({length:12},(_,i)=>[i,0,0,0,1,2,3,4,role]))
@@ -102,6 +119,24 @@ test('seated camper poses stay attached to their seats while looking around',()=
   assert.ok(body.position.equals(start))
   assert.ok(adult.children.every(c=>c.geometry.attributes.position.array.every(Number.isFinite)))
  }
+})
+
+test('arrival orbit keeps wildlife moving without scheduling new encounters',()=>{
+ const life=source.slice(source.indexOf('function updateLife('),source.indexOf('function tell('))
+ const start=source.indexOf(' if(secured){',source.indexOf('function frame(now)'))
+ const arrival=source.slice(start,source.indexOf(' if(!intro&&!coaching)',start))
+ const body=new T.Group(),frames=[]
+ const context={...env,secured:true,R:true,t:6,sound:null,speed:0,x:0,z:0,yaw:0,
+  water:{material:{uniforms:{t:{value:6}}}},birds:[],pacing:{},frenzy:null,
+  pod:[{body,kind:'dolphin',start:0,heading:0,u:100,v:100,vx:10,vz:0,energy:1}],
+  changeWeather(){},moveTraffic(){},reactOnDeck(){},updateCoastScenes(){},shoreWatch(){},
+  flyBy(){},$(){return {hidden:true}},dolphinBank(){},swimStroke(){},overlapShip(){return false},
+  dry(){return false},renderScene(){frames.push(body.position.clone())},
+  updateIncident:assert.fail,scheduleEncounter:assert.fail,waitingForOrientation(){return false}}
+ vm.runInNewContext(life+'\nfunction step(dt){'+arrival+'}\nstep(.05);step(.05)',context)
+ assert.equal(frames.length,2)
+ assert.ok(frames[1].x>frames[0].x)
+ assert.notEqual(frames[1].y,frames[0].y)
 })
 
 test('rewind hold advances the surroundings with protected traffic and preserves the voyage clock',()=>{
