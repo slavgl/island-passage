@@ -419,7 +419,11 @@ function tallShip(){
  // Sheer, boot stripe, rubbing strakes and open rail with turned posts.
  let last=hull(-7,.74)
  for(const [y,w,c] of [[-.1,.9,0x8f3822],[.65,.92,ivory],[5,1,navy],[5.66,1.012,brass],[7,1,navy],[7.45,1.02,wood]]){
-  const next=hull(y,w);bridge(last,next,c,hullCode("wood",7.45));last=next
+  const next=hull(y,w)
+  // Keep the lettering on the flat centre of the raked transom,
+  // between the ivory stripe and the brass trim.
+  if(y===5)group.userData.transom=[hullCurve(last)[0],hullCurve(next)[0]]
+  bridge(last,next,c,hullCode("wood",7.45));last=next
  }
  cap(hullCurve(last),oak,1.04)
  for(let i=0;i<last.length;i++){

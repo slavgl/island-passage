@@ -363,3 +363,69 @@ test('storms have separated strikes and one delayed thunder onset per strike',()
   assert.equal(heard,10)
  }
 })
+
+test('schooner lettering follows the stern rake and clears the rounded corners',()=>{
+ const ctx={...env,document:{createElement:()=>({getContext:()=>({clearRect(){},fillText(){}})})}}
+ vm.runInNewContext(source.slice(source.indexOf('const nameBoards='),source.indexOf('function createCraft(')),ctx)
+ const body=new T.Group()
+ body.userData.transom=[[-7.084,3.5312,45.08],[-7.7,7.8812,49]]
+ ctx.ship={kind:'Vintage schooner',body}
+ vm.runInNewContext("availableNames=['First Light'];nameCraft(ship)",ctx)
+ const [plate]=ctx.ship.plates
+ const [a,b]=body.userData.transom.map(v=>new T.Vector3(0,v[1],v[2]))
+ const up=b.clone().sub(a).normalize()
+ const normal=new T.Vector3(0,-up.z,up.y)
+ const p=plate.geometry.attributes.position
+ for(let i=0;i<p.count;i++){
+  const offset=plate.localToWorld(new T.Vector3().fromBufferAttribute(p,i)).sub(a)
+  assert.ok(Math.abs(offset.dot(normal)-.065)<1e-5)
+  assert.ok(Math.abs(offset.x)<7.084)
+  assert.ok(offset.dot(up)>0&&offset.dot(up)<a.distanceTo(b))
+ }
+})
+
+test('storm wave sets leave sheltered water alone and keep open-water motion moderate',()=>{
+ const ctx={...env,opening:false,ambientOffset:0,crossingWave:()=>0,
+  weather:{rainfall:{value:1},mistLevel:{value:0},dusk:{value:0}},seaExposure:()=>1}
+ vm.runInNewContext(source.slice(source.indexOf('const swells='),source.indexOf('// A short history of the actual stern'))+
+  source.slice(source.indexOf('function seaLevel('),source.indexOf('// Sample the footprint'))+';this.base=swells',ctx)
+ function variation(exposure,rain){
+  ctx.seaExposure=()=>exposure
+  ctx.weather.rainfall.value=rain
+  let sum=0
+  for(let i=0;i<600;i++){
+   const t=i*.12
+   const h=ctx.base.reduce((h,[kx,kz,w,a])=>{
+    const s=Math.sin(7950*kx-14100*kz-w*t)
+    return h+a*(s+.19*(s*s-.5))
+   },0)
+   const level=ctx.seaLevel(7950,-14100,t)
+   sum+=(level-h*ctx.swellGain()*(.24+.76*exposure))**2
+  }
+  return Math.sqrt(sum/600)
+ }
+ assert.equal(variation(0,1),0)
+ assert.equal(variation(1,0),0)
+ const rough=variation(1,1)
+ assert.ok(rough>0.7&&rough<1.8)
+ assert.ok(variation(.25,1)<rough*.14)
+})
+
+test('late meteor finishes its train before the shower is retired',()=>{
+ const sky={T,V:T.Vector3,smooth:env.smooth,conditions:[0,0,0,0],opening:false,
+  weather:{rainbow:{},aurora:{},night:{value:1}},sceneKey:'night',logbook:{started:true},secured:false}
+ vm.runInNewContext(source.slice(source.indexOf('const meteors='),source.indexOf('let windKnots='))+`
+  nextShower=90
+  shower={start:0,tracks:[{head:new V(0,.2,-1),motion:new V(1,0,0),delay:5.2,life:1.43}]}
+  this.frame=tick=>{
+   this.t=tick
+   updateSky(0)
+   return {position:meteors[0].x,age:meteors[0].w,active:!!shower}
+  }
+ `,sky)
+ const burn=sky.frame(6.28),train=sky.frame(6.61),end=sky.frame(6.7)
+ assert.equal(train.position,burn.position)
+ assert.ok(train.age>burn.age && train.active)
+ assert.equal(end.age,0)
+ assert.equal(end.active,false)
+})
