@@ -9,9 +9,9 @@ function passageShip(kind){
   const ring=(y,k,f)=>[[-1,.88],[-1,-.58],[-.78,-.8],[0,-1],[.78,-.8],[1,-.58],[1,.88],[.8,.96],[-.8,.96]].map(([i,j])=>[x+i*w*k,y,j*l*f])
   let prev=ring(-h*.52,.73,.87)
   for(const [y,k,f,c] of [[.5,.92,.961,cat?ink:0xad3829],[h*.84,1,.994,paint],[h*.91,1,.998,cat?sea:teak],[h,1,1,paint]]){
-   const next=ring(y,k,f);bridge(prev,next,c);prev=next
+   const next=ring(y,k,f);bridge(prev,next,c,hullCode(cat?"glass":"steel",h));prev=next
   }
-  cap(prev,cat?white:teak)
+  cap(hullCurve(prev),cat?white:teak,cat?0:1.36)
  }
  function fence(x,y,a,b){
   for(let z=a;z<=b;z+=5)tube([x,y,z],[x,y+2,z],.12,rail)
@@ -28,7 +28,7 @@ function passageShip(kind){
    if(s===1)for(let i=-31;i<-13;i+=2)tube([-10,5.8,i],[10,5.8,i],.12,rail)
    crowd.push([s*12.24,6,12*s],[s*12.24,6,29])
   }
-  tier(4.7,1.5,11,-16,34,white);tier(6.2,.16,8,13,33,teak)
+  tier(4.7,1.5,11,-16,34,white);tier(6.2,.16,8,13,33,teak,0,0,.85)
   tier(6.2,3,9,-13,13,white,1);tier(9.2,3.7,8,-12,13,glass,1.4)
   yard.door(0,6.36,13.04,"aft",6,"glass")
   tier(12.9,.63,9,-13,22,white,.23);tier(13.5,.3,6,-6,10,sea)
@@ -1136,12 +1136,12 @@ function crewVests(parent,people){
   for(const y of [.42,1.16]){
    const strap=[[0,-1.065],[1.03,-1.03],[1.28,-.72],[1.28,.54],[1.04,.91],[0,.93]]
    for(const side of [-1,1])for(let j=1;j<strap.length;j++){
-    const point=([x,z],dy)=>[x*side,y+dy,z]
+    const point=([x,z],dy)=>[x*side*.88,y+dy,z*.74]
     const a=strap[j-1],b=strap[j]
     kit.triangle(point(a,0),point(b,0),point(a,.16),0x282828)
     kit.triangle(point(b,0),point(b,.16),point(a,.16),0x282828)
    }
-   kit.tier(y-.036,.23,.19,-1.13,-1.052,0x484848)
+   kit.tier(y-.036,.23,.17,-.84,-.779,0x484848)
   }
   lifejacketPattern=kit.mesh()
  }
@@ -1177,14 +1177,27 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
   const build=(woman?.89:1)+.058*cos(mesh.id+i*2.53)
   const style=['pony','crop','bob','swept','bun','curls'][(offset+i)%6]
   const locks=hairShape(style,kind!==0&&kind!==3)
-  const [x,y,z,facing]=p
+  const [x,y,z,facing,,,,,,size=1]=p
   const feet=[-1,1].map(side=>{
-   const u=side*.77*build,v=side*.31-.19
+   const u=side*.77*build*size,v=(side*.31-.19)*size
    return surface(x+u*cos(facing)+v*sin(facing),z-u*sin(facing)+v*cos(facing),y)
   })
   return {feet,kind,locks,woman,height,build,hair:[0x302120,0x63352a,0x302522,0xba8043,0x766456][(mesh.id+i)%5],
    shades:i%5===glassesSlot}
  })
+ // The crew lean and turn above planted feet. Batch the soft shadows once.
+ const pads=[]
+ people.forEach(([x,y,z,facing,,,,,task,size=1],i)=>{
+  if(task==='spa'||task==='dine')return
+  pads.push([x,y,z,1.8*size,1.25*size,.22,facing])
+  if(task==='sos')return
+  const b=wardrobe[i].build*size
+  for(const side of [-1,1]){
+   const u=side*.77*b,v=(side*.31-.19)*size
+   pads.push([x+u*cos(facing)+v*sin(facing),y,z-u*sin(facing)+v*cos(facing),.68*b,1.08*size,.59,facing])
+  }
+ })
+ if(pads.length)contactPads(mesh,pads,surface)
  const sides=[-1,1],seed=mesh.id*1.793
  let n,initial=true
  function put(parent,colour){
@@ -1258,19 +1271,20 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
     part(deck,ankle.x,sole+.37,ankle.z-.19,.48,.33,.84,0x20262b)
     part(deck,ankle.x,sole+.12,ankle.z-.19,.51,.12,.88,0x131b21)
    }
-   part(chest,0,1.04,0,woman?1.108:1.19,1.412,.865,coat)
-   part(chest,0,1.82,0,1.31,.573,.762,coat)
-   part(chest,0,.355,0,1.099,.558,.841,coat)
-   part(chest,0,-.18,0,woman?1.13:1.01,.62,.82,0x263646)
    const fitted=vest!==coat&&task!=="spa"
+   const girth=fitted?.86:1,depth=fitted?.66:1
+   part(chest,0,1.04,0,(woman?1.108:1.19)*girth,1.412,.865*depth,coat)
+   part(chest,0,1.82,0,1.31*girth,.573,.762*depth,coat)
+   part(chest,0,.355,0,1.099*girth,.558,.841*depth,coat)
+   part(chest,0,-.18,0,woman?1.13:1.01,.62,.82,0x263646)
    if(fitted)vests.setMatrixAt(jacket++,chest)
    else part(chest,0,1.18,.33,1.25,1.34,.68,vest)
    part(chest,0,2.42,0,.334,.63,.358,skin)
    if(task!=='spa'){
     // Raised storm collar and centre zip sit between the two vest panels.
-    part(chest,0,2.23,.18,.89,.35,.78,coat)
-    part(chest,0,1.31,-.879,.067,.87,.058,0x263541)
-    part(chest,0,1.94,-.947,.071,.15,.048,0xb4bec0)
+    part(chest,0,2.23,.18*depth,.89*girth,.35,.78*depth,coat)
+    part(chest,0,1.31,fitted?-.65:-.879,.067,.87,.058,0x263541)
+    part(chest,0,1.94,fitted?-.70:-.947,.071,.15,.048,0xb4bec0)
    }
    for(const s of sides){
     if(!fitted)part(chest,s*.55,1.12,-.61,.51,1.23,.42,vest)
@@ -1278,7 +1292,7 @@ function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
      part(chest,s*.58,.85,-.995,.31,.25,.076,vest)
      part(chest,s*.58,.99,-1.05,.32,.034,.034,navy)
     }
-    shoulder.set(s*1.1,1.86,0)
+    shoulder.set(s*(fitted?.98:1.1),1.86,0)
     const reach=dj?.54+.13*sin(4*time+s):work?.45*pull:0
     const strap=task==='strap'&&s===side?.84+.12*sin(clock):s===-side?check:0
     const wave=s===side?greet:0,adjust=s===side?brim:0

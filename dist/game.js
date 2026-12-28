@@ -1102,12 +1102,12 @@ function nightStars(){
   // The viewfinder blends in linear space, making faint stars look brighter.
   const photo=photoOrbit?.ready&&renderer.getRenderTarget()===optics?.target
   const height=photo?viewport.w/optics.lens.uniforms.cropScale.value.y:viewport.w
-  mat.uniforms.resolution.value=photo?max(.84,min(2.1,height/620)):max(.92,min(2.4,height/715))
+  mat.uniforms.resolution.value=photo?max(.72,min(1.72,height/735)):max(.92,min(2.4,height/715))
   // Sub-pixel stars in the reduced water pass otherwise expand into
   // broad smears after the wave distortion and reflection upscaling.
   const reflected=renderer.getRenderTarget()===reflection
   if(reflected)mat.uniforms.resolution.value*=.64
-  mat.uniforms.starExposure.value=reflected ? .21 : photo ? .51 : 1.12
+  mat.uniforms.starExposure.value=reflected ? .21 : photo ? .34 : 1.12
  }
  S.add(field)
  return field
@@ -3002,10 +3002,15 @@ function ferryKit(boat,deckGuests=[]){
   m.position.set(x,y,z);parent.add(m);return m}
  function deck(y,h,w,d,cut,color,offset=0){
   let a=w/2,b=d/2,shape=new T.Shape()
-  shape.moveTo(-a+cut,-b)
-  for(let [u,v] of [[a-cut,-b],[a,-b+cut*2],[a,b-cut*2],[a-cut,b],[-a+cut,b],[-a,b-cut*2],[-a,-b+cut*2]])shape.lineTo(u,v)
+  const shell=y<15&&d>140
+  const corners=[[-a+cut,-b],[a-cut,-b],[a,-b+cut*2],[a,b-cut*2],[a-cut,b],[-a+cut,b],[-a,b-cut*2],[-a,-b+cut*2]]
+  if(shell){
+   const contour=hullCurve(corners.map(([x,z])=>[x,0,z]))
+   contour.forEach(([x,,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z))
+  }else corners.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z))
   shape.closePath()
   let m=new T.Mesh(new T.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false}),new T.MeshLambertMaterial({color}))
+  if(shell)m.userData.lamp=hullCode('ferry',14.4)
   m.rotation.x=-PI/2;m.position.set(0,y,offset);boat.add(m)
  }
  function roundPart(x,y,z,r,h,color,axis='y'){
@@ -3531,6 +3536,7 @@ const glass=0x113145,blue=0x075892,steel=0x74949d
 // Shorter aft overhang leaves the loading lanes visible from chase view.
 const pearl=0xf3f7fa,rail=0xdce8ec,yellow=0xf4bc39,rubber=0x19252e
 // Keep the dark hull immersed when a storm lifts one end.
+ferryHullMarks(boat,28.5,30,75,true)
 deck(-12,19,57,224,12,0x102535)
 deck(7,1.8,60,226,12,blue)
 deck(8.8,5.4,60,224,12,pearl)
@@ -4032,7 +4038,7 @@ const passengerVertex=`
 `
 // A shared clear coat on the batched hulls. Evaluate the sky in world
 // space so the reflected horizon stays level while the vessel rolls.
-function marineFinish(shader,glassMask,site){
+function marineFinish(shader,glassMask,site,channel='pane'){
  Object.assign(shader.uniforms,{finishGrain:{value:grain},finishStrength:enhanced,finishSun:weather.lightDir,finishWet:weather.rainfall,
   finishWarm:weather.dusk,finishDark:weather.night,finishFog:weather.mistLevel,finishClock:weather.weatherTime})
  shader.fragmentShader=`uniform float finishStrength,finishWet,finishWarm,finishDark,finishFog,finishClock;
@@ -4042,7 +4048,7 @@ function marineFinish(shader,glassMask,site){
   vec3 eyeDir=normalize(vViewPosition);
   vec3 L=mat3(viewMatrix)*finishSun;
   vec3 reflectedSky=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
-  float paneMask=${glassMask};
+  float paneMask=max(0.,${glassMask});
   float nv=clamp(dot(normal,eyeDir),.001,1.);
   float nl=max(0.,dot(normal,L));
   float grazing=pow(1.-nv,5.);
@@ -4070,10 +4076,9 @@ function marineFinish(shader,glassMask,site){
   // Separate brushed fittings, warm planking and enamel on the merged craft.
   #ifndef PLAYER_FERRY
    vec3 pigment=vColor.rgb;
-   float timber=smoothstep(.045,.24,pigment.r-pigment.b)*smoothstep(.05,.21,pigment.g);
+   float timber=${channel}<0.?0.:smoothstep(.045,.24,pigment.r-pigment.b)*smoothstep(.05,.21,pigment.g)*(1.-smoothstep(.38,.75,pigment.b));
    float alloy=(1.-smoothstep(.05,.18,abs(pigment.r-pigment.b)))*smoothstep(.18,.46,pigment.g)*(1.-smoothstep(.68,.94,pigment.g));
-   float plank=abs(fract(paintUV.x*.82)-.5);
-   outgoingLight*=1.+timber*grainScale*(.24*(enamel.g-.5)-.22*(1.-smoothstep(.014,.052,plank)));
+   outgoingLight*=1.+timber*grainScale*.24*(enamel.g-.5);
   #endif
   float gloss=mix(.021+.04*wet,.38,paneMask);
   float paneGlint=1.;
@@ -4096,6 +4101,92 @@ function marineFinish(shader,glassMask,site){
    float sheen=surfacePair.y*(1.-paneMask);
    outgoingLight+=sheen*skyLight*(.23+.77*clearDay)*(.4+grazing);
   #endif
+  // Restrict plating to the outer shell. In particular, do not shade
+  // lettering, vehicle decks, sails or the interiors like painted steel.
+  float shellCode=-${channel};
+  vec3 worldNormal=inverseTransformDirection(normal,viewMatrix);
+  vec2 hullUV=vec2(${site}.z+.58*${site}.x,height);
+  vec2 footprint=max(fwidth(hullUV),vec2(.0001));
+  #ifndef PLAYER_FERRY
+  // Longitudinal boards with staggered butt joints. Filter across and
+  // along the boards separately so a low viewing angle preserves seams.
+  vec2 deckSite=${site}.xz;
+  vec2 deckPx=max(fwidth(deckSite),vec2(.0001));
+  if(shellCode>.1 && shellCode<4.){
+   float board=deckSite.x/shellCode+.5;
+   float row=floor(board);
+   float run=deckSite.y+mod(row,5.)*6.4;
+   float plankIndex=floor(run/16.);
+   vec2 edge=vec2((fract(board+.5)-.5)*shellCode,(fract(run/16.+.5)-.5)*16.);
+   vec2 halfGap=vec2(.039,.029)*shellCode;
+   vec2 aa=deckPx*.59;
+   vec2 coverage=clamp((min(edge+aa,halfGap)-max(edge-aa,-halfGap))/(2.*aa),0.,1.);
+   float clarity=1.-smoothstep(.28,.95,deckPx.x/shellCode);
+   float seam=max(coverage.x,coverage.y*(1.-smoothstep(.12,.65,deckPx.y)));
+   float seed=fract(sin(row*13.17+plankIndex*35.41)*453.71);
+   vec2 grainUV=deckSite*vec2(.053,.0026);
+   vec2 grainSample=texture2D(finishGrain,grainUV).rg;
+   float bevel=1.-smoothstep(.01,.057+aa.x,abs(abs(edge.x)-halfGap.x-.035));
+   float glint=bevel*sign(edge.x)*(.051+.069*nl)*(1.-smoothstep(.04,.23,deckPx.x));
+   vec3 shade=mix(vec3(.89,.84,.81),vec3(1.11,1.14,1.18),seed);
+   shade*=1.+.31*(grainSample.g-.5)+glint;
+   outgoingLight*=mix(vec3(1.),shade*(1.-.82*seam),clarity);
+   rough=mix(.62,.34,finishWet)+.064*(seed-.5)*clarity;
+  }
+  #endif
+  if(shellCode>63. && abs(worldNormal.y)<.88){
+   float stock=floor(shellCode/64.);
+   float freeboard=mod(shellCode,64.);
+   bool yacht=stock==2.,glassHull=stock==3.,woodHull=stock==4.,naval=stock==5.;
+   float polish=yacht?1.:glassHull?.74:naval?.08:woodHull?.37:.44;
+   float detail=1.-smoothstep(.36,2.8,max(footprint.x,footprint.y));
+   float along=hullUV.x;
+   float lip=freeboard-height;
+   vec2 brushUV=hullUV*vec2(.00078,.0046);
+   vec3 brush=texture2D(finishGrain,brushUV).rgb;
+   float damp=1.-smoothstep(.22,2.85,height+.55*(brush.g-.5));
+   wet=max(wet,damp);
+   rough=clamp(.64-.34*polish-.149*wet+.055*(brush.r-.5)*detail,.19,.76);
+   float recess=.24*exp(-1.86*abs(lip-.31));
+   float rim=1.-smoothstep(.018,.155+footprint.y,abs(lip-.12));
+   if(stock==6.){
+    recess+=.24*exp(-1.76*abs(height-7.));
+    #ifdef PLAYER_FERRY
+     float guard=abs(mod(${site}.z+81.,26.)-13.);
+     recess+=.36*(1.-smoothstep(1.35,3.29,guard))*(1.-smoothstep(3.3,5.6,abs(height-9.2)))*(1.-smoothstep(69.,73.,abs(${site}.z)));
+    #endif
+   }
+   if(!yacht&&!glassHull){
+    vec2 pitch=woodHull?vec2(18.,.66):vec2(14.,3.61);
+    vec2 grid=hullUV/pitch;
+    grid.x+=.47*mod(floor(grid.y),2.);
+    vec2 dist=(fract(grid+.5)-.5)*pitch;
+    vec2 width=vec2(.054,.046)+footprint*.64;
+    vec2 fade=1.-smoothstep(.025*pitch,.19*pitch,footprint);
+    vec2 joint=(1.-smoothstep(vec2(0.),width,abs(dist)))*fade;
+    float seam=max(joint.x,joint.y);
+    float plank=woodHull?.25:naval?.081:.125;
+    recess+=plank*seam;
+    rim+=.47*fade.y*(1.-smoothstep(0.,width.y,abs(dist.y-.092)));
+    outgoingLight*=1.+detail*((woodHull?.25:.064)*(brush.r-.5)+.024*sin(grid.x*6.283)*cos(grid.y*6.283));
+   }
+   outgoingLight*=1.-min(.61,recess)-.083*damp;
+   float sunlit=clearDay*(1.-.84*finishWet);
+   outgoingLight+=vec3(.12,.14,.15)*rim*detail*(.15+nl)*sunlit;
+   // Broken ribbons of reflected water and sky. Use the reflected
+   // sightline so the horizon slides across curved bows as the eye moves.
+   vec2 ripples=texture2D(finishGrain,vec2(along*.0019+finishClock*.0012,height*.0041-finishClock*.0021)).rg-.5;
+   float waveLight=sin(along*.42+height*.83+finishClock*1.63+ripples.x*4.);
+   float bright=pow(max(0.,.5+.5*waveLight),4.)*(.59+.41*sin(along*.18-finishClock+height*.42));
+   float reflection=reflectedSky.y+.043*ripples.y+.008*waveLight;
+   float band=1.-smoothstep(.01,.23,abs(reflection+.03));
+   vec3 skyBand=mix(vec3(.19,.32,.43),vec3(.59,.26,.126),finishWarm);
+   outgoingLight+=skyBand*band*(.028+.14*polish+.043*wet)*(.1+.9*clearDay);
+   vec3 fill=mix(vec3(.054,.122,.146),vec3(.193,.096,.042),finishWarm);
+   outgoingLight+=fill*bright*detail*sunlit*(.35+.65*nl)*exp(-.17*max(height,0.));
+   float fringe=1.-smoothstep(.025,.22+footprint.y,abs(height-.29-.21*waveLight-.36*ripples.g));
+   outgoingLight+=vec3(.18,.23,.24)*fringe*detail*smoothstep(-.14,.36,ripples.r)*(.08+.92*clearDay);
+  }
   float a2=rough*rough*rough*rough;
   float nh=max(0.,dot(normal,normalize(L+eyeDir)));
   float den=1.+nh*nh*(a2-1.);
@@ -4111,6 +4202,8 @@ function marineFinish(shader,glassMask,site){
 }
 function marineWindows(geometry,material){
  lightWindows(geometry,material)
+ for(const [start,count,code] of [...geometry.userData.belts||[],...geometry.userData.decks||[]])
+  geometry.attributes.windowPane.array.fill(code,start,start+count)
  const windows=material.onBeforeCompile
  material.onBeforeCompile=shader=>{
   windows(shader)
@@ -4153,18 +4246,6 @@ shipPaint.onBeforeCompile=function(shader){
   vec4 footprints=texture2D(deckShade,shipSite.xz/vec2(64.,224.)+.5);
   vec4 contact=1.-smoothstep(vec4(.02),vec4(.49),abs(vec4(y)-vec4(15.,41.,47.,58.3)));
   occlusion+=faceUp*dot(footprints,contact);
-  // Light and dark weld lips, filtered before they become subpixel.
-  vec2 plate=vec2(z/13.+.5,y/3.7);
-  vec2 px=max(fwidth(plate),vec2(.0001));
-  vec2 seam=abs(fract(plate)-.5);
-  vec2 weld=1.-smoothstep(vec2(0.),px+.014,seam);
-  weld*=1.-smoothstep(vec2(.025),vec2(.14),px);
-  if(y<19.7&&x>27.9){
-   float salt=texture2D(grain,shipSite.zy*vec2(.00082,.0029)).r;
-   float tide=1.-smoothstep(.25,5.7,y+1.2*salt);
-   outgoingLight*=1.-.14*max(weld.x,weld.y)-.19*tide;
-   outgoingLight+=vec3(.011,.018,.017)*tide*salt*(1.-night);
-  }
   if(y>40.9&&y<48.7){
    vec2 sill=max(vec2(x-19.5,bridgeDist-13.),0.);
    float sideWall=min(length(sill),length(max(vec2(x-17.,abs(z+10.)-39.),0.)));
@@ -4232,7 +4313,7 @@ shipPaint.onBeforeCompile=function(shader){
   shader.vertexShader='attribute vec2 finishPair;varying vec2 surfacePair;\n'+shader.vertexShader.replace('shipSite=transformed;','shipSite=transformed;surfacePair=finishPair;')
   shader.fragmentShader='varying vec2 surfacePair;\n'+shader.fragmentShader
  }
- marineFinish(shader,'float((lamp>.5&&lamp<2.5)||(lamp>6.5&&lamp<8.5))','shipSite')
+ marineFinish(shader,'float((lamp>.5&&lamp<2.5)||(lamp>6.5&&lamp<8.5))','shipSite','lamp')
 }
 // Both radar bars share one draw. Their sweep follows the flag clock
 // so they keep turning when the camera is open.
@@ -7421,10 +7502,15 @@ function surface(kind,crossing=false,featured=false){
    // surfacing so a late swimmer stays alongside its neighbours.
    const replyLag=twins&&i===1?1.55+.86*Math.random():0
    const delay=hunt?0:twins?replyLag:lesson?i*1.5:pair?i*.82:large?i*.37%1.57:i*(dolphins?.29:.11)
-   let across=index*(dolphins?25:36),along=dolphins?-side*index*20:0
+   let across=index*(dolphins?44:36),along=dolphins?-side*index*31:0
    if(large){
-    across+=(row%2?6:-6)
-    along=((Math.ceil(count/columns)-1)*.5-row)*72-side*index*12+rand()*8
+    // Stagger the lanes so following dolphins stay visible from astern.
+    across+=(row%2?1:-1)*(dolphins?11:6)
+    along=((Math.ceil(count/columns)-1)*.5-row)*(dolphins?102:72)-side*index*(dolphins?21:12)+rand()*8
+   }
+   if(dolphins&&!ride){
+    across+=(rand()-.5)*8
+    along+=(rand()-.5)*18
    }
    if(pair){
     across=(calf?-1:1)*side*23
@@ -7466,18 +7552,19 @@ function paddleStroke(paddle,clock,i){
 // Rounded flotation panels, with a cutaway at each shoulder,
  // reuse the kayak hull batch or the boarder's moving torso.
 function flotationVest(kit,y,z,k,colour){
+ const width=k*.88,thickness=k*.74
  for(const side of [-1,1]){
   let prev
   for(const [h,w,depth] of [[-1.21,1.03,.81],[-1.07,1.18,1],[.22,1.25,1.035],[.74,1.16,.896],[1.34,.89,.66]]){
    const edge=max(.067,(h-.63)*.535)
-   const ring=[[edge,-depth+.13],[edge+.11,-depth],[w-.217,-depth+.045],[w,-depth+.32],[w,.52],[w-.2,.85],[edge,.87]].map(([u,v])=>[side*k*u,y+k*h,z+k*v])
+   const ring=[[edge,-depth+.13],[edge+.11,-depth],[w-.217,-depth+.045],[w,-depth+.32],[w,.52],[w-.2,.85],[edge,.87]].map(([u,v])=>[side*width*u,y+k*h,z+thickness*v])
    if(prev)kit.bridge(prev,ring,colour)
    else kit.cap(ring,colour)
    prev=ring
   }
   kit.cap(prev,colour)
-  kit.tube([side*k*.35,y+k*.515,z-k*.968],[side*k*.946,y+k*.515,z-k*.92],.072*k,white,5)
-  kit.tube([side*k*.059,y-k*.923,z-k*.934],[side*k*.059,y+k*.692,z-k*.813],.046*k,navy,5)
+  kit.tube([side*width*.35,y+k*.515,z-thickness*.968],[side*width*.946,y+k*.515,z-thickness*.92],.072*k,white,5)
+  kit.tube([side*width*.059,y-k*.923,z-thickness*.934],[side*width*.059,y+k*.692,z-thickness*.813],.046*k,navy,5)
  }
 }
 function paddlerHead(parent,skin,hair,y,z,k,style){
@@ -7536,17 +7623,17 @@ function paddleboard(style=0){
   add(0,1.91,-4.76,1,.27,.8,rubber)
  })
  const torso=figure(add=>{
-  add(0,1.55,0,1.14,1.705,.83,shirt)
+  add(0,1.55,0,1,1.705,.59,shirt)
   for(const side of [-1,1]){
 
-   add(side*.65,1.36,-.979,.36,.34,.089,0xc74c19)
-   add(side*.65,1.58,-1.045,.36,.045,.045,navy)
-   add(side*.81,2.77,-.56,.24,.32,.25,vest)
+   add(side*.55,1.36,-.731,.302,.32,.048,0xc74c19)
+   add(side*.55,1.58,-.761,.302,.045,.032,navy)
+   add(side*.71,2.77,-.41,.2,.32,.18,vest)
   }
-  add(0,1,0,1.43,.21,1.09,navy)
+  add(0,1,0,1.16,.18,.785,navy)
   add(0,3.24,0,.387,.78,.383,skin)
-  add(0,1.87,-.88,.069,1.24,.066,navy)
-  add(0,2.59,-.926,.083,.14,.057,white)
+  add(0,1.87,-.65,.069,1.24,.066,navy)
+  add(0,2.59,-.686,.083,.14,.057,white)
  })
  const jacket=shipyard()
  flotationVest(jacket,1.74,0,1,vest)
@@ -7652,22 +7739,22 @@ function kayak(){
  body.add(figure(add=>{
   for(const z of [-4,4]){
    add(0,2.17,z,2.62,.61,3.44,rubber)
-   add(0,4.21,z,1.68,2.15,1.328,navy)
+   add(0,4.21,z-.21,1.43,2.15,.858,navy)
    for(const side of [-1,1]){
     add(side*1.7,5.24,z-.29,.59,1.09,.65,navy)
    }
    for(let s of [-1,1]){
-    add(s*.79,4.87,z+1.31,.22,1.31,.09,rubber)
-    add(s*.79,5.45,z+1.4,.26,.33,.11,white)
-    add(s*.81,4.74,z-1.73,.58,.079,.08,navy)
+    add(s*.79,4.87,z+.678,.22,1.31,.09,rubber)
+    add(s*.79,5.45,z+.755,.26,.33,.11,white)
+    add(s*.81,4.74,z-1.263,.58,.079,.08,navy)
     add(s*1.69,4.76,z-.29,.609,.17,.674,0x20657a)
    }
    const skin=z<0?0xbb805a:0xd49b6a
    add(0,6.26,z-.06,.655,.86,.64,skin)
    add(0,6.07,z,.98,.357,.89,navy)
-   add(0,4.01,z,1.96,.22,1.85,rubber)
-   add(0,5.11,z-1.57,.087,1.1,.096,rubber)
-   add(0,4.01,z-1.8,.43,.268,.136,0x545d5b)
+   add(0,4.01,z-.212,1.59,.18,1.105,rubber)
+   add(0,5.11,z-1.225,.087,1.1,.096,rubber)
+   add(0,4.01,z-1.34,.43,.268,.136,0x545d5b)
   }
   for(const z of [-13,12])add(0,2.51,z,1.4,.26,1.63,rubber)
  }))
@@ -7918,8 +8005,8 @@ function deckCrew(sail,role='',surface){
  ],surface,true)
  if(role==='yacht')return crewRig([
   [8,11,62,-2.2,white,0x41789b,0x985635,white,'watch'],
-  [-7,21.6,43,2.16,white,0xad4739,0xf0af82,navy,'strap'],
-  [10,21.6,38,-1.62,0x28787c,white,0xbd774e,white,'watch']
+  [-7,21.626,43,2.16,white,0xad4739,0xf0af82,navy,'strap'],
+  [10,21.626,38,-1.62,0x28787c,white,0xbd774e,white,'watch']
  ])
  const people=[
   [-3,6.2,-10,.55,0x29496a,0xef662b,0xb77a50,0xffe4b3,'watch'],
@@ -7958,7 +8045,7 @@ function deckDoor(box,x,y,z,face,h,style){
  part(0,.025,1.06,.05,.07,metal)
 }
 function shipyard(timber=false){
- const cuts=timber?[]:null
+ const cuts=timber?[]:null,belts=[],decks=[]
  const points=[],colors=[]
  const color=new T.Color()
  function triangle(a,b,c,tint,second=tint,third=tint){
@@ -7968,19 +8055,26 @@ function shipyard(timber=false){
    colors.push(color.r,color.g,color.b)
   }
  }
- function bridge(a,b,tint){
+ function bridge(a,b,tint,finish){
+  if(finish){
+   a=hullCurve(a);b=hullCurve(b)
+   belts.push([points.length/3,a.length*6,finish])
+  }
   for(let i=0;i<a.length;i++){
    let j=(i+1)%a.length
    triangle(a[i],b[i],a[j],tint);triangle(a[j],b[i],b[j],tint)
   }
  }
- function cap(a,tint){
+ // Mark only the walking surface. Hull bands, seats and rails can use
+ // the same paint colour without inheriting caulking or end joints.
+ function cap(a,tint,boardWidth=0){
+  if(boardWidth)decks.push([points.length/3,(a.length-2)*3,-boardWidth])
   for(let i=2;i<a.length;i++)triangle(a[0],a[i-1],a[i],tint)
  }
- function tier(y,h,width,bow,stern,tint,inset=0,x=0){
+ function tier(y,h,width,bow,stern,tint,inset=0,x=0,boardWidth=0){
   let ring=(y,w,a,b)=>[[x-w,y,b],[x-w,y,a],[x+w,y,a],[x+w,y,b]]
   let bottom=ring(y,width,bow,stern),top=ring(y+h,width-inset,bow+inset,stern-inset)
-  bridge(bottom,top,tint);cap(bottom,tint);cap(top,tint)
+  bridge(bottom,top,tint);cap(bottom,tint);cap(top,tint,boardWidth)
  }
  function tube(a,b,r,tint,segments=6){
   let axis=new V(...b).sub(new V(...a)).normalize()
@@ -8000,6 +8094,18 @@ function shipyard(timber=false){
   let g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(points,3))
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals()
+  // Average adjacent facets around the girth only. Keep the chines and
+  // the edge of the deck crisp, and leave fittings and sails untouched.
+  if(decks.length)g.userData.decks=decks
+  if(belts.length){
+   g.userData.belts=belts
+   const normals=g.attributes.normal,n=new V(),m=new V()
+   for(const [start,count] of belts)for(let j=0;j<count;j+=6){
+    const a=start+j,b=start+(j+count-6)%count
+    n.fromBufferAttribute(normals,a).add(m.fromBufferAttribute(normals,b+5)).normalize()
+    for(const i of [a,a+1,a+4,b+2,b+3,b+5])normals.setXYZ(i,n.x,n.y,n.z)
+   }
+  }
   if(cuts){
    const fibres=new Float32Array(points.length/3*4),delta=new V()
    for(const {start,ends,stop,a,axis,u,v,r} of cuts){
@@ -8022,6 +8128,73 @@ function shipyard(timber=false){
  }
  return {tier,tube,bridge,cap,triangle,mesh,door}
 }
+// Raised lip and dark recessed throat. Build both sides with outward
+// winding since the ferry's batched paint culls back faces.
+function insetPort(kit,side,x,y,z,w,h,tint){
+ const rim=(depth,k)=>Array.from({length:16},(_,i)=>{
+  const a=-side*i*PI/8
+  return [side*(x+depth),y+h*k*cos(a),z+w*k*sin(a)]
+ })
+ const outer=rim(.34,1),inner=rim(.34,.75),base=rim(.08,.7)
+ kit.bridge(rim(-.25,1.06),outer,tint)
+ kit.bridge(outer,inner,tint)
+ kit.bridge(inner,base,0x0a1723)
+ kit.cap(base.slice().reverse(),0x152936)
+}
+function ferryHullMarks(parent,waterBeam,upperBeam,limit,hasDecals=false){
+ const kit=shipyard(),ivory=0xe4e8de
+ for(const side of [-1,1]){
+  const x=(waterBeam+.056)*side
+  // Painted strokes are flat strips, two triangles each.
+  function line(z,y,u,v,r=.069){
+   const k=r*side/Math.hypot(u-z,v-y),dy=(u-z)*k,dz=(y-v)*k
+   const a=[x,y+dy,z+dz],b=[x,y-dy,z-dz],c=[x,v-dy,u-dz],d=[x,v+dy,u+dz]
+   kit.triangle(a,c,b,ivory);kit.triangle(a,d,c,ivory)
+  }
+  for(const end of [-1,1]){
+   const z=end*limit
+   insetPort(kit,side,upperBeam,11.45,z,1.96,.94,0x556470)
+   // Draught graduations and even numerals, readable from either quay.
+   if(!hasDecals)for(let i=0;i<10;i++)line(z,.8+i*.52,z+side*(i%2?.48:.88),.8+i*.52)
+   if(!hasDecals)for(const [n,segments] of ['abdeg','bcfg','acdefg'].entries()){
+    const y=1.29+n*1.56
+    for(const letter of segments){
+     const [a,b,c,d]=({a:[0,2,1,2],b:[1,1,1,2],c:[1,0,1,1],d:[0,0,1,0],e:[0,0,0,1],f:[0,1,0,2],g:[0,1,1,1]})[letter]
+     line(z-side*(.32+.5*a),y+.53*b,z-side*(.32+.5*c),y+.53*d)
+    }
+   }
+   const at=i=>[z-end*3.45+cos(i*PI/8),3.55+sin(i*PI/8)]
+   for(let i=0;i<16;i++)line(...at(i),...at(i+1))
+   for(let j=0;j<3;j++){
+    const a=j*2*PI/3
+    line(z-end*3.45,3.55,z-end*3.45+.68*cos(a),3.55+.68*sin(a),.113)
+   }
+  }
+  if(hasDecals)continue
+  for(let i=0;i<16;i++)line(.88*cos(i*PI/8),3+.88*sin(i*PI/8),.88*cos((i+1)*PI/8),3+.88*sin((i+1)*PI/8))
+  line(-1.55,3,1.55,3)
+ }
+ parent.add(kit.mesh())
+}
+// Ease the turn between stations without moving the stem tip or
+// changing the collision envelope. The deck cap uses the same perimeter.
+function hullCurve(ring){
+ const out=[]
+ ring.forEach((p,i)=>{
+  const a=ring[(i+ring.length-1)%ring.length],b=ring[(i+1)%ring.length]
+  const k=p[2]<a[2]&&p[2]<b[2]?.025:.115
+  for(let j=0;j<=4;j++){
+   const t=j/4
+   out.push(p.map((v,d)=>v+k*((1-t)**2*(a[d]-v)+t*t*(b[d]-v))))
+  }
+ })
+ return out
+}
+// Negative light codes identify topsides and freeboard without adding
+// an attribute to every merged passenger, railing and cabin.
+function hullCode(finish,height){
+ return -(64*({steel:1,yacht:2,glass:3,wood:4,naval:5,ferry:6})[finish]+height)
+}
 // Four guests share one dynamic mesh. Local +Z is aft, facing the DJ
 // means looking towards -Z. Keep the weight-bearing foot on the deck.
 function danceFloor(stage){
@@ -8042,6 +8215,7 @@ function danceFloor(stage){
   return items
  })
  stage.add(crowd)
+ contactPads(stage,guests.map(([x,z,angle,k])=>[x,.045,z,2*k,1.39*k,.44,angle]))
  const m=new T.Matrix4(),base=new T.Matrix4(),scale=new V(),rotation=new T.Euler()
  const up=new V(0,1,0),dir=new V(),mid=new V(),q=new T.Quaternion()
  const skinTint=new T.Color(),hip=new V(),knee=new V(),foot=new V(),shoulder=new V(),elbow=new V(),hand=new V()
@@ -8163,15 +8337,30 @@ function partyDeck(body){
   }
  }
 }
+// Sling from the top rail, over the gunwale and through the moulded eye.
+function fishingFender({tube,bridge,cap},side,z){
+ const x=side*13.55,rope=0x22313a
+ const ring=(y,r)=>Array.from({length:14},(_,i)=>[x+r*cos(i*PI/7),y,z+r*sin(i*PI/7)])
+ let previous=ring(3.06,.26)
+ cap(previous,0xdb421b)
+ for(const [y,r,c] of [[3.29,.89,0xe34d19],[3.92,1.36,0xf85c19],[4.94,1.53,0xf9661e],[5.94,1.48,0xff7025],[6.84,1.14,0xff7025],[7.46,.56,0xff7929],[7.67,.46,0x253445],[8.06,.32,rope]]){
+  const next=ring(y,r)
+  bridge(previous,next,c);previous=next
+ }
+ cap(previous,rope)
+ tube([side*11.4,11,z],[x,8.37,z],.115,rope)
+ tube([x,8.37,z],[x,8,z],.12,rope)
+ tube([side*11.4,11,z-.28],[side*11.4,11,z+.28],.235,rope)
+}
 function coastalVessel(yacht,role='fishing'){
- const body=new T.Group(),{tier,tube,bridge,cap,mesh,door}=shipyard()
+ const body=new T.Group(),yard=shipyard(),{tier,tube,bridge,cap,mesh,door}=yard
  const L=yacht?81:41,W=yacht?16:12,H=yacht?11:8,steel=0xb6c6cc,teak=0xbb8856,ink=0x132939
  const hull=(y,k,l)=>[[-.86,.89],[-1,.56],[-1,-.38],[-.81,-.66],[-.4,-.9],[0,-1],[.4,-.9],[.81,-.66],[1,-.38],[1,.56],[.86,.89]].map(([x,z])=>[x*k*W,y+max(0,-z-.56)*y*.68,z*L*l])
  let last=hull(-5,.73,.89)
  for(let [y,k,l,c] of [[1,.92,.94,0x8e392c],[2,.94,.95,white],[H-1,1,1,yacht?0x193149:0x13726b],[H,1,1,yacht?white:ink]]){
-  let next=hull(y,k,l);bridge(last,next,c);last=next
+  let next=hull(y,k,l);bridge(last,next,c,hullCode(yacht?"yacht":"steel",H));last=next
  }
- cap(last,teak)
+ cap(hullCurve(last),teak,yacht?.87:1.24)
  function cabin(y,w,a,b,h){
   tier(y,2,w,a,b,white)
   tier(y+2,h-3,w,a,b,0x203e4a,1.5)
@@ -8207,7 +8396,7 @@ function coastalVessel(yacht,role='fishing'){
    }
    deckHardware({tier,tube},s*3.46,surface(s*3.46,-67,12)-.1,-67,1.17)
   }
-  tier(2,1.6,12,66,82,teak)
+  tier(2,1.6,12,66,82,teak,0,0,.87)
   for(let i=0;i<6;i++)tier(3.6+i*1.24,i===5?1.16:1.3,5,70-i,80-i*1.42,white)
   door(0,H,45.12,"aft",8.3,"glass");door(0,21.6,30.12,"aft",7,"glass")
   cabin(H,13,-39,45,10);cabin(21,10,-25,30,9)
@@ -8221,7 +8410,7 @@ function coastalVessel(yacht,role='fishing'){
    tube([s*12,24,30],[s*12,24,53],.14,steel)
   }
   // Laminated teak swim platform and the two stepped aft terraces.
-  for(let x=-11;x<12;x+=2)tier(3.58,.09,.055,73,81.96,0x704430,0,x)
+  tier(21.6,.026,13.55,30.18,58.75,teak,0,0,.87)
   for(let s of [-1,1]){
    for(let z=-38;z<=56;z+=6){
     tube([s*13.8,21.6,z],[s*13.8,24.8,z],.12,steel)
@@ -8263,10 +8452,7 @@ function coastalVessel(yacht,role='fishing'){
    tube([s*9,29,29],[0,33,-9],.14,steel)
    tube([s*9,29,29],[s*6,13,20],.15,ink)
    tube([s*6,13,20],[s*7,13,20],5.7,0x923d21,18)
-   for(let z of [-13,2,14,25]){
-    tube([s*11,11,z],[s*12,6,z],.18,ink)
-    oval(body,0xf06c2f,s*12,6,z,1.6,2.5,1.6)
-   }
+   for(const z of [-13,2,14,25])fishingFender(yard,s,z)
   }
   for(let s of [-1,1]){
    // Spoked cable drum, gallows blocks and a flood lamp over the catch.
@@ -8297,19 +8483,19 @@ function coastalVessel(yacht,role='fishing'){
  fleetFittings(body,yacht?"Superyacht":"Fishing boat")
  if(yacht)partyDeck(body)
  else bindLivery(body,vessel,liveries.fishing)
- body.add(vessel,deckCrew(false,yacht?'yacht':role,deckSurface(last)))
+ body.add(vessel,deckCrew(false,yacht?'yacht':role,deckSurface(hullCurve(last))))
  return body
 }
 function smallCraft(sail,race=-1,distress=false){
- const craft=new T.Group(),{tier,tube,triangle,bridge,cap,mesh,door}=shipyard()
+ const craft=new T.Group(),yard=shipyard(),{tier,tube,triangle,bridge,cap,mesh,door}=yard
  const teak=0x976444,trim=sail?0x24757a:0xe35629
  const rim=(h,k)=>[[-7,24],[-9,16],[-9.5,1],[-8,-12],[-5,-22],[0,-30],
   [5,-22],[8,-12],[9.5,1],[9,16],[7,24]].map(([x,z])=>[x*k,h+.0022*z*z,z*k])
  let last=rim(-3,.67)
  for(const [h,k,c] of [[.64,.85,navy],[1.23,.89,trim],[4.64,1,sail?white:blue],[5.21,1.015,navy],[5.74,1,white]]){
-  const next=rim(h,k);bridge(last,next,c);last=next
+  const next=rim(h,k);bridge(last,next,c,hullCode("glass",5.74));last=next
  }
- cap(last,teak)
+ cap(hullCurve(last),teak,.91)
  for(let i=0;i<last.length;i++){
   const [x,y,z]=last[i],next=last[(i+1)%last.length]
   tube([x,y,z],[x,y+2.75,z],.15,rail)
@@ -8332,9 +8518,12 @@ function smallCraft(sail,race=-1,distress=false){
   // Leave the midships lettering clear on both sides, even at oblique angles.
   for(const z of [-5,10]){
    const beam=z<0?8.36:8.78
-   tube([side*(beam-.25),3.16,z],[side*(beam+.22),3.16,z],.72,navy,12)
+   insetPort(yard,side,beam,3.16,z,.736,.704,steel)
   }
-  if(sail)for(const [z,beam] of [[-9,8.65],[14,9.14]])tube([side*beam,2.5,z],[side*(beam+.24),6.8,z],.69,rail)
+  if(sail)for(const [z,edge,beam] of [[-9,8.35,9.26],[14,9.07,9.94]]){
+   tube([side*edge,z<0?8.73:8.99,z],[side*beam,6.47,z],.093,navy)
+   tube([side*beam,2.5,z],[side*beam,6.47,z],.69,rail)
+  }
   tier(6.12,1.3,1.55,16,21,white,0,side*5)
  }
  tube([0,8.4,-5.6],[0,12,-4.77],.22,white)
@@ -8435,7 +8624,7 @@ function smallCraft(sail,race=-1,distress=false){
    tube([side*9.52,4.48,1],[side*8.09,4.76,-12],.16,white)
    tier(7.42,.45,1.56,16,21,0xc59560,0,side*5)
    for(let z of [-3,12]){
-    tube([side*9.5,8.7,z],[side*10,6.7,z+.33],.095,teak)
+    tube([side*(z<0?9.04:9.13),z<0?8.57:8.9,z],[side*10,6.7,z+.33],.095,teak)
     tube([side*10,6.7,z+.33],[side*10.24,3.8,z+.9],.56,white,10)
     tube([side*10.24,3.8,z+.9],[side*10.26,3.52,z+.95],.48,navy)
    }
@@ -8451,21 +8640,17 @@ function smallCraft(sail,race=-1,distress=false){
  const hull=mesh();marineWindows(hull.geometry,hull.material)
  bindLivery(craft,hull,sail?liveries.sail:liveries.motor)
  if(sail)windMotion(hull.material,distress?"signal":"mainsail")
+ const deckHeight=deckSurface(hullCurve(last))
  const crew=distress?crewRig([
   [4.25,6,13.1,1.87,0x245170,0xff6420,0xac7049,white,'sos'],
   [-2.3,6,14.3,-1.33,0xb93a24,0xffb823,0xf1b98a,navy,'sos'],
   [1.24,6,19.25,.21,0x153f48,0xff5821,0xcd955e,0xffdb48,'sos']
- ],deckSurface(last)):race>=0?raceCrew(race,deckSurface(last),team):deckCrew(sail,'',deckSurface(last))
+ ],deckHeight):race>=0?raceCrew(race,deckHeight,team):deckCrew(sail,'',deckHeight)
  craft.add(hull,crew)
- const deckHeight=deckSurface(last)
+ const pads=[[0,0,2,7.28,9.41,.46,0,.81]]
+ for(const side of [-1,1])pads.push([side*5,0,18.5,2.3,3.4,.46,0,.71],[side*4.3,0,-18,1.26,2,.46])
+ contactPads(hull,pads,deckHeight)
  if(!distress){
-  // Conform shadows to the curved deck, including the feet of the crew.
-  const pads=[[-4,0,1,4,11],[4,0,1,4,11]]
-  if(race<0){
-   pads.push([-3,0,-10,2.16,1.42],[3,0,14,2.16,1.42])
-   if(sail)pads.push([4,0,-13,2.16,1.42])
-  }
-  contactPads(hull,pads,deckHeight)
   const detail=shipyard()
   for(const s of [-1,1]){
    const x=s*6.6
@@ -9159,7 +9344,7 @@ function makeExhaust(){
  const corner=new T.Vector2(),size=new T.Vector2(),projected=new V()
  const material=new T.ShaderMaterial({
   transparent:true,depthWrite:false,
-  uniforms:{...weather,grain:{value:grain},heatMap:{value:patch},corner:{value:corner},shimmer:{value:0},photoBoost:{value:0}},
+  uniforms:{...weather,grain:{value:grain},heatMap:{value:patch},corner:{value:corner},shimmer:{value:0}},
   vertexShader:`
    attribute vec4 puff,state;
    varying vec2 coord;
@@ -9175,7 +9360,7 @@ function makeExhaust(){
    }`,
   fragmentShader:`
    uniform sampler2D grain,heatMap;
-   uniform float dusk,mistLevel,rainfall,weatherTime,density,shimmer,photoBoost,night;
+   uniform float dusk,mistLevel,rainfall,weatherTime,density,shimmer,night;
    uniform vec2 corner;
    varying vec2 coord;
    varying vec4 info;
@@ -9192,15 +9377,21 @@ function makeExhaust(){
      return;
     }
     float age=info.x,load=info.y,pulse=info.z;
-    vec2 uv=coord*(.023+.029*age)+info.w+vec2(.003,-.009)*weatherTime;
-    float turbulence=texture2D(grain,uv).r*.7+texture2D(grain,uv*2.9).b*.3;
+    // Rotate and warp each parcel independently so overlapping layers
+    // do not print the square lattice of the noise texture into the sky.
+    float angle=info.w*73.+age*1.3;
+    vec2 uv=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*coord;
+    uv=uv*(.008+.007*age)+vec2(info.w,-.61*info.w);
+    vec2 curl=texture2D(grain,uv*.71).rg-.5;
+    float turbulence=texture2D(grain,uv+curl*.004).r*.77+texture2D(grain,uv*2.31).b*.23;
+    falloff=1.-smoothstep(.0,.92,radius+.29*dot(coord,curl));
     // Pale vapour with a little warmth from the setting sun.
     float vapor=mix(.79,.88,mistLevel)+.055*age;
     vec3 tint=mix(vec3(vapor),vec3(.64,.66,.68),pulse*.46+load*.12);
     tint=mix(tint,vec3(1.,.89,.79),dusk*(.29+.14*age));
     float alpha=(.031+.048*load+.065*pulse+.028*mistLevel)*(1.-.32*rainfall);
-    alpha*=(.97+.43*photoBoost)*(1.-.47*night);
-    alpha*=falloff*smoothstep(.21,.86,turbulence)*(1.-smoothstep(.14+.09*photoBoost,1.,age));
+    alpha*=.81*(1.-.71*night);
+    alpha*=falloff*smoothstep(.16,.86,turbulence)*smoothstep(0.,.06,age)*(1.-smoothstep(.07,.91,age));
     gl_FragColor=vec4(tint,alpha*exp(-density*density*depth*depth));
    }`
  })
@@ -9227,7 +9418,6 @@ function makeExhaust(){
   }
  }
  function update(dt,shooting){
-  material.uniforms.photoBoost.value=shooting?1:0
   let count=0,closest=740
   nearest=null
   clock+=dt
@@ -9273,15 +9463,17 @@ function makeExhaust(){
     // Reconstruct a continuous plume from the actual outlets on the photo
     // clock. A shutter replay can return to the exact same instant.
     const time=t+(photoOrbit?.motion||0)
+    const pace=body===boat?speed*metresPerKnotSecond:source.pace||0
+    const heading=body===boat?yaw:source.heading||0
     for(let i=0;i<32;i++){
      const a=(31-i)*step+time%step,seed=time-a+phase
-     const drift=force*a*(1-Math.exp(-a*2.6))
+     const drift=a*(1-Math.exp(-a*2.6))
      const sway=a*(2+load)
      puff.setXYZW(count,
-      tip.x+wind.x*drift+sway*sin(phase+time*2-a*4),
-      tip.y+stack.scale*(23+9*load)*a,
-      tip.z+wind.y*drift+sway*cos(phase+time*2.4-a*4),
-      stack.scale*(7+a*(18+7*load+6*weather.breeze.value)))
+      tip.x+(wind.x*force-.34*pace*sin(heading))*drift+sway*sin(phase+time*2-a*4),
+      tip.y+stack.scale*(19+7*load)*a+1.6*a*sin(seed*4),
+      tip.z+(wind.y*force+.34*pace*cos(heading))*drift+sway*cos(phase+time*2.4-a*4),
+      stack.scale*(6+a*(15+5*load+4*weather.breeze.value)))
      state.setXYZW(count++,a/life,load,0,seed*.037)
     }
     continue
@@ -9289,13 +9481,13 @@ function makeExhaust(){
    for(let i=0;i<32;i++){
     let p=trail[(head+1+i)%32],a=p.age
     if(a>=life)continue
-    let rise=stack.scale*(24+11*p.load)*a,drift=a*(1-Math.exp(-a*5))
+    let rise=stack.scale*(19+7*p.load)*a,drift=a*(1-Math.exp(-a*5))
     let sway=a*(4+2*p.load)
     puff.setXYZW(count,
      p.point.x+p.velocity.x*a+wind.x*force*drift+sway*sin(phase+t*2-a*5),
      p.point.y+rise+2*a*sin(p.seed*6),
      p.point.z+p.velocity.z*a+wind.y*force*drift+sway*cos(phase+t*3-a*4),
-     stack.scale*(7+a*(20+8*p.load+6*weather.breeze.value)))
+     stack.scale*(6+a*(15+5*p.load+4*weather.breeze.value)))
     state.setXYZW(count++,a/life,p.load,p.pulse,p.seed*.037)
    }
   }
@@ -11739,8 +11931,8 @@ function updateLife(dt){
    // Leave the formation underwater if the ferry stops or water runs out.
    const join=smooth(0,4.4,age),exit=smooth(9.3,13.7,age)
    const side=entry.side,stagger=entry.lead?0:1
-   const reach=halfLength+47+stagger*27+51*(1-join)+68*exit
-   const across=side*(34+stagger*18+126*(1-join)+161*exit+5*sin(1.65*age))
+   const reach=halfLength+47+stagger*38+51*(1-join)+68*exit
+   const across=side*(34+stagger*28+126*(1-join)+161*exit+5*sin(1.65*age))
    const X=x+reach*sin(yaw)+across*cos(yaw),Z=z-reach*cos(yaw)+across*sin(yaw)
    if(speed<6||speed>25||dry(X,Z)||hitsPier(X,Z,yaw)||
       traffic.some(s=>Math.hypot(s.pose.x-X,s.pose.z-Z)<s.length+52))entry.diveAt??=t

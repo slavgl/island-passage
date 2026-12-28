@@ -267,3 +267,72 @@ test('one flamingo rider per swim party rocks independently of the water ripple'
  context.weather.rainfall.value=1;a.update(ship)
  assert.equal(a.body.visible,false)
 })
+
+test('rounded hull strips share normals at seams and keep deck fittings outside the paint mask',()=>{
+ const kit=env.shipyard()
+ const ring=y=>[[-4,y,8],[-4,y,-5],[0,y,-9],[4,y,-5],[4,y,8]]
+ const code=env.hullCode('glass',5.74)
+ kit.bridge(ring(0),ring(5.74),0xeeeeee,code)
+ kit.cap(env.hullCurve(ring(5.74)),0xaaaaaa)
+ const {attributes,userData}=kit.mesh().geometry
+ const n=attributes.normal
+ const [start,count,finish]=userData.belts[0]
+ assert.equal(start,0)
+ assert.equal(finish,code)
+ assert.ok(code<0&&count<n.count)
+ for(let i=0;i<count;i+=6){
+  const a=new T.Vector3().fromBufferAttribute(n,i)
+  const b=new T.Vector3().fromBufferAttribute(n,(i+count-1)%count)
+  assert.ok(a.distanceTo(b)<1e-6&&Math.abs(a.length()-1)<1e-6)
+ }
+})
+
+test('ferry markings reuse existing flagship scales and face outboard on both sides',()=>{
+ function marks(existing){
+  const group=new T.Group()
+  env.ferryHullMarks(group,28.5,30,75,existing)
+  return group.children[0].geometry.attributes
+ }
+ const {position,normal}=marks(false)
+ assert.ok(position.count>marks(true).position.count)
+ for(let i=0;i<position.count;i++){
+  if(position.getY(i)<7)assert.ok(normal.getX(i)*position.getX(i)>0)
+ }
+})
+
+test('deck seams are limited to tagged timber tops, even when the same wood is used for trim',()=>{
+ const kit=env.shipyard(),teak=0xbb8856
+ kit.tier(2,1.6,12,66,82,teak,0,0,.87)
+ kit.tube([0,5,66],[0,5,82],.17,teak)
+ const {attributes,userData}=kit.mesh().geometry
+ assert.equal(userData.decks.length,1)
+ const [start,count,code]=userData.decks[0]
+ assert.equal(count,6)
+ assert.equal(code,-.87)
+ for(let i=start;i<start+count;i++)assert.ok(Math.abs(attributes.position.getY(i)-3.6)<.001)
+ assert.ok(start+count<attributes.position.count)
+})
+
+test('fishing fenders hang outside both sides of the 24-unit hull',()=>{
+ vm.runInNewContext(source.slice(source.indexOf('function fishingFender('),source.indexOf('function coastalVessel(')),env)
+ for(const side of [-1,1]){
+  const kit=env.shipyard()
+  for(const z of [-13,2,14,25])env.fishingFender(kit,side,z)
+  const p=kit.mesh().geometry.attributes.position
+  let nearest=Infinity
+  for(let i=0;i<p.count;i++)if(p.getY(i)<8)nearest=Math.min(nearest,p.getX(i)*side)
+  assert.ok(nearest>12&&nearest<12.1)
+ }
+})
+
+test('shared flotation panels stay close to the chest at different scales',()=>{
+ for(const size of [.72,1,1.16]){
+  const kit=env.shipyard()
+  env.flotationVest(kit,1,0,size,env.white)
+  const g=kit.mesh().geometry
+  g.computeBoundingBox()
+  const span=g.boundingBox.getSize(new T.Vector3())
+  assert.ok(span.z<1.53*size&&span.z>1.35*size)
+  assert.ok(span.x<=2.21*size)
+ }
+})

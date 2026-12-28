@@ -672,12 +672,14 @@ function inspectFittings(parent,kit,reach){
 // Soft deck contact shadows in one draw, attached to the parent transform.
 function contactPads(parent,spots,surface){
  const xyz=[],rgba=[],indices=[]
- for(const [x,y,z,w,d,strength=.38] of spots){
-  const base=xyz.length/3
+ for(const [x,y,z,w,d,strength=.38,yaw=0,box=0] of spots){
+  const base=xyz.length/3,c=cos(yaw),s=sin(yaw)
+  const edge=t=>box?Math.sign(t)*Math.abs(t)**.3:t
   xyz.push(x,y,z);rgba.push(.013,.019,.023,strength)
   for(let ring=0;ring<2;ring++)for(let i=0;i<12;i++){
-   const a=i*PI/6,k=ring?1:.48,j=base+i+1,l=base+1+(i+1)%12
-   xyz.push(x+w*k*cos(a),y,z+d*k*sin(a));rgba.push(.013,.019,.023,ring?0:strength*.6)
+   const a=i*PI/6,k=ring?1:box||.48,j=base+i+1,l=base+1+(i+1)%12
+   const u=w*k*edge(cos(a)),v=d*k*edge(sin(a))
+   xyz.push(x+u*c+v*s,y,z+v*c-u*s);rgba.push(.013,.019,.023,ring?0:strength*(box?.89:.6))
    if(!ring)indices.push(base,l,j)
    else indices.push(j,l,j+12,j+12,l,l+12)
   }
@@ -2252,7 +2254,7 @@ function makeFittingPlan(kind){
   tier(y+.4,.91,w,z-d,z+d,cream,.16,x)
   tier(y+1.31,.73,w-.29,z-d+.34,z-d+1.68,sea,.21,x)
   for(const s of sides)tier(y+1.31,.07,w-.2,z+d-1.66+s*.2,z+d-1.52+s*.2,sea,0,x)
-  pads.push([x,y+.05,z,w*1.72,d*1.55])
+  pads.push([x,y+.05,z,w+1.05,d+1.12,.52,0,.8])
  }
  if(kind==='Superyacht'){
   // Recessed hull glazing, teak stair treads, polished rails and aft lounges.
@@ -2283,10 +2285,9 @@ function makeFittingPlan(kind){
    tube([s*5.17,7.66,79.5],[s*5.17,13.86,72.4],.19,teak)
    for(let i=0;i<3;i++)tier(23.98,.53,.52,49.4+i*.61,49.89+i*.61,i===1?cream:sea,.04,s*1.23)
    for(let z=47;z<=57;z+=5)tube([s*13.8,21.6,z],[s*13.8,21.84,z],.41,steel)
-   pads.push([s*7,21.65,50,4.6,7],[s*11,11.06,56,3,3],[s*5,11.06,52,5,6])
+   pads.push([s*7,21.65,50,4.6,7,.53,0,.8],[s*11,11.06,56,3,3],[s*5,11.06,52,5,6])
   }
   for(let j=0;j<5;j++)tier(4.91+j*1.24,.09,4.96,78.65-j*1.42,79.99-j*1.42,teak)
-  for(let x=-12;x<=12;x+=1.2)tier(21.605,.045,.026,30.3,58.7,0xaa815c,0,x)
   pads.push([0,21.65,50,3.7,3.7],[0,21.65,31,13,3.6])
  }else if(kind==='Fishing boat'){
   wipers(10,-24,8,1.5,[-4.5,.5,5.5])
@@ -2305,7 +2306,7 @@ function makeFittingPlan(kind){
    deckHardware(kit,s*8.9,8,32,1)
    pads.push([s*6,8.05,20,4,8],[s*9.9,8.05,25,2,3])
   }
-  pads.push([6,8.05,8.5,5,6],[0,8.05,20,10,8],[0,8.05,-3,11,4])
+  pads.push([6,8.05,8.5,5,6,.52,0,.79],[0,8.05,20,10,8,.59],[0,8.05,-3,11,4])
  }else if(kind==='Catamaran'){
   wipers(9.2,-12,3.7,1.4,[-3,3])
   for(let x=-7;x<=7;x+=1.4)tube([x,5.85,-31],[x,5.85,-15],.064,cream,4)

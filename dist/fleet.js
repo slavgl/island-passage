@@ -88,6 +88,7 @@ function buildPattern(model){
  }
  // Broad working ends, painted rubbing strips, fairleads and loading gates.
  const cut=compact?7:big?12:9
+ ferryHullMarks(parts,B,B,(L-cut*2-2)*.82)
  deck(-13,19,B*2,L*2-2,cut,0x102939)
  deck(6,2.1,B*2+.35,L*2,cut,accent)
  deck(8.1,6.3,B*2,L*2-.42,cut,shell)
@@ -415,7 +416,8 @@ function patrolFrigate(){
  const ridge=(y,w,k)=>[[-.83,111],[-1,70],[-1,-35],[-.82,-67],[-.51,-91],[0,-118],[.51,-91],[.82,-67],[1,-35],[1,70],[.83,111]]
   .map(([a,b])=>[a*w,y+max(0,-b-43)*k,b])
  const deck=ridge(12,17,.1),water=ridge(1.8,15.5,0)
- bridge(ridge(-11,12.2,0),water,black);bridge(water,deck,grey);cap(deck,deckPaint)
+ bridge(ridge(-11,12.2,0),water,black,hullCode("naval",12))
+ bridge(water,deck,grey,hullCode("naval",12));cap(hullCurve(deck),deckPaint)
  // Breakwater, anchor machinery, enclosed foredeck mount.
  tier(13,2.4,11,-75,-70,grey,1)
  cyl(0,17,-85,5.4,3,slate)

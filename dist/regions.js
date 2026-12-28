@@ -304,8 +304,8 @@ function tugAndBoom(){
  const deck=0x293735,orange=0xe26d31,paint=0xffedda,ink=0x182331
  const outline=(y,w)=>[[-w,y,-91],[-w,y,-148],[-w*.67,y,-161],[0,y,-166],[w*.67,y,-161],[w,y,-148],[w,y,-91]]
  const top=outline(10,16)
- bridge(outline(-3,13),top,0x172632);cap(top,deck)
- bridge(top,outline(12,16),orange)
+ bridge(outline(-3,13),top,0x172632,hullCode("steel",12));cap(hullCurve(top),deck)
+ bridge(top,outline(12,16),orange,hullCode("steel",12))
  tier(10,10,12,-149,-117,paint)
  tier(20,2,14,-151,-115,orange)
  tier(22,8,10,-145,-124,0x203e4a,1)
@@ -313,8 +313,8 @@ function tugAndBoom(){
  tube([0,31,-135],[0,48,-135],.65,paint)
  tube([-6,42,-135],[6,42,-135],.52,paint)
  const line=0xb79867,steel=0x839194,brass=0xe6ad51
- bridge(outline(1,14.15),outline(2.4,14.63),0xb34a32)
- bridge(outline(8.8,15.94),outline(9.6,16.15),0xeccba1)
+ bridge(outline(1,14.15),outline(2.4,14.63),0xb34a32,hullCode("steel",12))
+ bridge(outline(8.8,15.94),outline(9.6,16.15),0xeccba1,hullCode("steel",12))
  tier(31.95,.48,12,-147,-122,orange)
  for(let x of [-5,0,5]){
   tube([x,22,-145],[x,30,-144],.43,paint)
@@ -334,7 +334,7 @@ function tugAndBoom(){
   for(let j=0;j<5;j++){
    const z=-101-j*11,h=6+.6*sin(j*7)
    tube([s*15.95,12,z],[s*17,h+3,z],.28,steel)
-   const tyre=i=>[s*16.9,h+3.28*cos(i*PI/7),z+3.28*sin(i*PI/7)]
+   const tyre=i=>[s*17.15,h+3.28*cos(i*PI/7),z+3.28*sin(i*PI/7)]
    for(let k=0;k<14;k++)tube(tyre(k),tyre(k+1),1.04,0x10171a,5)
   }
   for(let z of [-144,-137,-130,-124])tube([s*10,22,z],[s*9,30,z],.48,paint)
@@ -419,9 +419,9 @@ function tallShip(){
  // Sheer, boot stripe, rubbing strakes and open rail with turned posts.
  let last=hull(-7,.74)
  for(const [y,w,c] of [[-.1,.9,0x8f3822],[.65,.92,ivory],[5,1,navy],[5.66,1.012,brass],[7,1,navy],[7.45,1.02,wood]]){
-  const next=hull(y,w);bridge(last,next,c);last=next
+  const next=hull(y,w);bridge(last,next,c,hullCode("wood",7.45));last=next
  }
- cap(last,oak)
+ cap(hullCurve(last),oak,1.04)
  for(let i=0;i<last.length;i++){
   const A=last[i],B=last[(i+1)%last.length]
   function rail(f,h){return A.map((v,k)=>v+(B[k]-v)*f+(k===1?h:0))}
@@ -432,7 +432,7 @@ function tallShip(){
  tier(8,5.5,8,25,44,wood)
  door(0,8,25,"bow",5.45,"wood")
  tier(13.5,.88,8.8,24,45,ivory)
- tier(14.38,.5,7,26,43,oak)
+ tier(14.38,.5,7,26,43,oak,0,0,1.04)
  tier(7.5,2,5,-20,-4,wood)
  for(const side of [-1,1]){
   for(let j=0;j<4;j++){
@@ -489,7 +489,9 @@ function tallShip(){
    triangle(edge(j/8),edge((j+1)/8),tip,col)
   }
  }
- const surface=deckSurface(last)
+ const surface=deckSurface(hullCurve(last))
+ contactPads(group,[[0,0,-26,2.75,2.75,.64],[0,0,11,2.75,2.75,.64],
+  [0,0,-12,6.51,9.5,.46,0,.8],[0,0,34.5,9.5,11,.5,0,.83]],surface)
  const crew=deckCrew(true,'schooner',(x,z,y)=>max(surface(x,z,y),abs(x)<=5&&z< -4&&z> -20?9.5:0))
  for(const s of [-1,1])for(const z of [-15,18])deckHardware({tier,tube},s*12,7.45+.0012*z*z,z,1.03)
  const schooner=mesh()
