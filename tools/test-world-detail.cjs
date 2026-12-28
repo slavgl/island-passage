@@ -170,3 +170,63 @@ test('continuous heads share vertices and have outward-facing nose normals',()=>
   assert.ok(normal.getZ(tip)<-.5)
  }
 })
+
+test('stern gulls face along their flight path, flap independently and clear the hoist',()=>{
+ const regions=fs.readFileSync(require.resolve('../dist/regions.js'),'utf8')
+ const encounters=fs.readFileSync(require.resolve('../dist/encounters.js'),'utf8')
+ const context={...env,windMotion(){}}
+ vm.runInNewContext(regions.slice(regions.indexOf('function gullBill('),regions.indexOf('// A single, continuous body with surface markings')),context)
+ vm.runInNewContext(encounters.slice(encounters.indexOf('function sternGulls('),encounters.indexOf('function beachedHull(')),context)
+ const boat=new T.Group(),animate=context.sternGulls(boat)
+ assert.equal(boat.children.length,2)
+ const strokes=[new Set(),new Set()]
+ for(let i=0;i<240;i++){
+  const t=i*.05
+  animate(t)
+  const start=boat.children.map(g=>g.position.clone())
+  animate(t+.01)
+  boat.children.forEach((g,j)=>{
+   const direction=g.position.clone().sub(start[j]).normalize()
+   assert.ok(direction.dot(new T.Vector3(0,0,-1).applyQuaternion(g.quaternion))>.97)
+   assert.ok(Math.hypot(g.position.x,g.position.z-42)>6)
+   strokes[j].add(g.children[0].rotation.z.toFixed(2))
+   assert.equal(g.children[0].rotation.z,-g.children[1].rotation.z)
+  })
+ }
+ for(const angles of strokes)assert.ok(angles.size>25)
+})
+
+test('fleet fittings share finite geometry and fade independently on each vessel',()=>{
+ const fleet=fs.readFileSync(require.resolve('../dist/fleet.js'),'utf8')
+ const types=vm.runInNewContext(fleet.slice(0,fleet.indexOf('const ferryPatterns'))+';ferryTypes')
+ const context={...env,ferryTypes:types,marineWindows(){}}
+ vm.runInNewContext(fs.readFileSync(require.resolve('../dist/details.js'),'utf8'),context)
+ for(const kind of ['Fishing boat','Superyacht','Catamaran','Tug and log boom','Vintage schooner',
+   'Navy frigate','Cruise ship','Container ship',...Object.keys(types)]){
+  function build(){
+   const parent=new T.Group()
+   context.fleetFittings(parent,kind)
+   return parent.getObjectByName('Deck fittings').children[0]
+  }
+  const a=build(),b=build()
+  assert.equal(a.geometry,b.geometry,kind)
+  assert.notEqual(a.material,b.material,kind)
+  assert.ok(a.geometry.boundingSphere.radius>0,kind)
+  for(const attribute of Object.values(a.geometry.attributes))assert.ok(attribute.array.every(Number.isFinite),kind)
+ }
+})
+
+test('copied shoreline bear families retain the same animated pose as the original',()=>{
+ const context={...env}
+ vm.runInNewContext(source.slice(source.indexOf('function shoreAnimal('),source.indexOf('function lookoutSite(')),context)
+ const begin=source.indexOf(' function instances(mesh,animate)',source.indexOf('function subjectMotion('))
+ const motion=source.slice(begin,source.indexOf('}else if(actor.big)',begin))
+ const setup=vm.runInNewContext('(body=>{const actor={body,big:false},shot={restore:[],frame:{eye:new V(4,5,62)}},poses=[];'+motion+'}return poses[0]})',context)
+ const original=context.shoreAnimal(false),copy=original.clone()
+ const animate=setup(original),animateCopy=setup(copy)
+ for(const seconds of [0,.5,1,2.7,5,8]){
+  animate(seconds);animateCopy(seconds)
+  assert.ok(copy.instanceMatrix.array.every(Number.isFinite))
+  assert.deepEqual(copy.instanceMatrix.array,original.instanceMatrix.array)
+ }
+})

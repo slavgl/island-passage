@@ -12,6 +12,7 @@ function buildFerry(model,berthName=''){
  const ship=ferryPatterns.get(model).clone()
  const spec=ship.userData.ferry
  ship.name=berthName||spec.name
+ fleetFittings(ship,model)
  const sign=fleetLettering(ship.name)
  for(const side of [-1,1]){
   const plate=new T.Mesh(new T.PlaneGeometry(model==='island'?42:69,model==='island'?4.7:6.1),sign)
@@ -508,7 +509,10 @@ function patrolFrigate(){
   globe.position.set(x,y+2.6+r*.6,z);parts.add(globe)
  }
  for(let side of [-1,1])for(let j=0;j<3;j++)cyl(side*(7+j*2),43+j,51,.16,15+j*2,black)
- body.add(mesh(),new T.Mesh(batchFerry(parts),shipPaint))
+ const plating=mesh()
+ marineWindows(plating.geometry,plating.material)
+ body.add(plating,new T.Mesh(batchFerry(parts),shipPaint))
+ fleetFittings(body,"Navy frigate")
  const rotor=shipyard()
  rotor.tier(0,3.4,7,-.74,.74,slate)
  for(let j=-6;j<=6;j++)rotor.tier(.23,2.97,.09,-.92,.93,light,0,j)

@@ -3292,9 +3292,6 @@ function ferryKit(boat,deckGuests=[]){
    for(const s of [-1,1])box(.53*s,3.88,.45,.15,1.14,.16,0x25313d)
   }
   // Eyes, nose, swept hair, knit caps, and visors turn together.
-  oval(0,5.204,.045,1.09,1.242,1.064,skin,3)
-  oval(0,4.946,.113,.938,.832,.907,skin,3)
-  oval(0,4.712,.235,.657,.394,.562,skin,3)
   const style=deckGuests.length%5
   const woman=deckGuests.length%2===0
   const covered=officer||pose===1&&(style===1||style===3||style===4)
@@ -3322,18 +3319,14 @@ function ferryKit(boat,deckGuests=[]){
    }
   }
   if(woman)for(const s of [-1,1])oval(.54*s,4.98,.028,.095,.12,.102,0xf6bd67,3)
-  oval(0,5.089,.556,.147,.318,.172,skin,3)
-  oval(0,5.003,.612,.185,.139,.144,skin,3)
-  for(let s of [-1,1]){
-   oval(.52*s,5.1,.01,.185,.3,.2,skin,3)
-   oval(.204*s,5.19,.535,.159,.069,.038,0xd3b6a2,3).rotation.y=s*.39
-   oval(.204*s,5.19,.552,.074,.068,.032,0x382b24,3).rotation.y=s*.39
-   oval(.204*s,5.218,.549,.17,.024,.025,0x503528,3).rotation.y=s*.39
-   panel(3,.096*s,4.876,.556,.122,.043,.045,0x894239)
-   boat.children.at(-1).rotation.z=s*.39
-   oval(.207*s,5.299,.527,.19,.035,.035,hair,3).rotation.y=s*.39
-  }
-  panel(3,0,4.851,.562,.115,.043,.043,0x894239)
+  const face=portraitSurface(skin,hair,woman||child?-1:1,24)
+  face.geometry.rotateY(PI).scale(.66,.66,.65)
+  face.position.set(0,5.13,.045)
+  face.userData.arm=3
+  boat.add(face)
+  portraitEyes((u,v,w,a,b,c,color,roll=0,pitch=0,yaw=0)=>{
+   oval(-.66*u,5.13+.66*v,.045-.65*w,1.32*a,1.32*b,1.3*c,color,3).rotation.set(-pitch,yaw,-roll)
+  },hair,skin)
   if(pose===1&&style===1){
    oval(0,5.7,0,1.24,.83,1.2,0xdab786,3)
    roundPart(0,5.56,0,.63,.19,navy);boat.children.at(-1).userData.arm=3
@@ -3814,7 +3807,11 @@ function batchFerry(boat,player=false,cargo=false){
   }
   let person=part.userData.person||[0,0,0,0]
   for(let i=0;i<g.attributes.position.count;i++){
-   paint.push(part.material.color.r,part.material.color.g,part.material.color.b);lamps.push(part.userData.lamp||(cargo?6:0))
+   if(part.material.vertexColors&&g.attributes.color){
+    const colors=g.attributes.color
+    paint.push(colors.getX(i),colors.getY(i),colors.getZ(i))
+   }else paint.push(part.material.color.r,part.material.color.g,part.material.color.b)
+   lamps.push(part.userData.lamp||(cargo?6:0))
    people.push(...person);stance.push(part.userData.arm||0)
   }
  }
@@ -7460,30 +7457,6 @@ function figure(build){
  parts.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)})
  return mesh
 }
-// Normalized head facing -Z. Keep the face in the same batch as the
-// torso so it follows each activity without extra material passes.
-function portraitParts(add,x,y,z,k,skin,hair,forward=-1,goggles=false){
- const dot=(u,v,w,a,b,c,color)=>add(x+k*u,y+k*v,z+forward*k*w,k*a,k*b,k*c,color)
- dot(0,.12,0,.84,.99,.86,skin)
- dot(0,-.33,.13,.71,.65,.71,skin)
- dot(0,-.65,.34,.5,.31,.45,skin)
- dot(0,-.08,.83,.119,.23,.15,skin)
- dot(0,-.21,.91,.15,.108,.125,skin)
- dot(0,-.47,.802,.195,.038,.035,0x82443a)
- for(const side of [-1,1]){
-  dot(side*.785,-.054,0,.132,.24,.177,skin)
-  if(goggles){
-   dot(side*.34,.11,.81,.345,.219,.17,0x152637)
-   dot(side*.34,.12,.875,.282,.165,.14,0x377e92)
-   dot(side*.28,.18,1,.12,.025,.02,0xcde7eb)
-   dot(side*.77,.09,.28,.059,.076,.47,0x182534)
-  }else{
-   dot(side*.31,.094,.79,.112,.063,.043,0x2c201e)
-   dot(side*.288,.113,.831,.021,.021,.013,0xf9e9cf)
-   dot(side*.316,.264,.774,.155,.031,.045,hair)
-  }
- }
-}
 function paddleStroke(paddle,clock,i){
  const phase=clock*3+i*.4
  paddle.rotation.set(0,.31*cos(phase),.55*sin(phase))
@@ -7508,11 +7481,10 @@ function flotationVest(kit,y,z,k,colour){
  }
 }
 function paddlerHead(parent,skin,hair,y,z,k,style){
- const head=figure(add=>{
-  portraitEyes(add,hair,skin)
-  add(0,.126,.31,.83,1.024,.772,hair)
+ fittedHead(parent,skin,hair,style===0?1:-1,0,y,z,k,add=>{
+  add(0,.161,.34,.877,.936,.82,hair)
   if(style===0){
-   add(0,.697,0,.914,.522,.986,navy)
+   add(0,.671,.04,.968,.59,1.093,navy)
    add(0,.582,-.85,.82,.074,.698,navy)
    add(0,.786,-.94,.156,.124,.042,white)
   }else if(style===1){
@@ -7524,9 +7496,6 @@ function paddlerHead(parent,skin,hair,y,z,k,style){
    add(0,.49,0,1.439,.082,1.49,0xf7dfb4)
   }
  })
- head.add(portraitSurface(skin,hair,style===0?1:-1))
- head.position.set(0,y,z);head.scale.setScalar(k)
- parent.add(head)
 }
 function paddleboard(style=0){
  const body=new T.Group(),{triangle,tube,mesh}=shipyard()
@@ -7547,6 +7516,10 @@ function paddleboard(style=0){
  }
  tube([.85,1.42,.6],[1.62,.88,4],.085,rubber)
  tube([1.62,.88,4],[0,.97,9.8],.085,rubber)
+ for(const s of [-1,1]){
+  for(const z of [-6,-3.5,6.7,9.5])tube([s*1.52,.78,z],[s*1.52,1,z],.21,rubber)
+  for(let i=0;i<8;i++)tube([s*.22,.81,1.5+i*.36],[s*1.54,.81,1.72+i*.36],.049,0x629499,4)
+ }
  const board=mesh()
  bindLivery(body,board,liveries.kayak);body.add(board)
  const skin=0xc88657,vest=0xff682a,shirt=0x167d86
@@ -7650,6 +7623,11 @@ function kayak(){
   tube([0,2.24,s*10],[0,2.53,s*10],1.44,navy,12)
   tube([0,2.53,s*10],[0,2.61,s*10],1.16,0x465462,12)
   tube([s*1.95,1.95,7.6],[s*.74,3.77,7.6],.14,rubber)
+ }
+ for(const s of [-1,1]){
+  tube([s*.83,2.61,10],[s*.83,2.76,10],.17,0xc5d2d2)
+  tube([s*1.14,2.73,6.7],[s*1.14,3.93,7.69],.122,rubber)
+  tube([s*1.14,3.93,7.69],[s*1.14,2.69,8.72],.122,rubber)
  }
  tube([-1.8,2.83,7.72],[1.8,2.83,7.72],1,0x35a199,10)
  for(const z of [-4,4])flotationVest({bridge,cap:kitCap,tube},4.56,z-.224,1.399,z<0?0xffb624:0xe74624)
@@ -7935,8 +7913,9 @@ function deckCrew(sail,role='',surface){
  ])
  if(role==='fishing')return crewRig([
   [-6,8,6,.92,0xe4aa26,0xf47419,0xba7952,navy,'strap'],
-  [5,8,30,-2.67,navy,0xe7661f,0xebac79,0xfbb935,'haul']
- ],surface)
+  [5,8,30,-2.67,navy,0xe7661f,0xebac79,0xfbb935,'haul'],
+  [-4.6,8,28,2.71,0xe19428,0xe19428,0xb68161,0x193548,'watch']
+ ],surface,true)
  if(role==='yacht')return crewRig([
   [8,11,62,-2.2,white,0x41789b,0x985635,white,'watch'],
   [-7,21.6,43,2.16,white,0xad4739,0xf0af82,navy,'strap'],
@@ -8055,6 +8034,13 @@ function danceFloor(stage){
  const crowd=new T.InstancedMesh(detailShape,new T.MeshLambertMaterial(),guests.length*56)
  crowd.instanceMatrix.setUsage(T.DynamicDrawUsage)
  crowd.name='Dance floor'
+ const faces=faceBatch(crowd,guests.map(p=>p[6]))
+ const headMatrix=new T.Matrix4()
+ const features=guests.map(p=>{
+  const items=[]
+  portraitEyes((...part)=>items.push(part),p[7],p[6])
+  return items
+ })
  stage.add(crowd)
  const m=new T.Matrix4(),base=new T.Matrix4(),scale=new V(),rotation=new T.Euler()
  const up=new V(0,1,0),dir=new V(),mid=new V(),q=new T.Quaternion()
@@ -8089,7 +8075,14 @@ function danceFloor(stage){
    oval(u,h,0,.89,.57,.61,pants)
    oval(chest,h+1.22,0,1.03,1.47,.65,shirt,lean)
    oval(neck,h+2.62,0,.35,.48,.35,skin)
-   portraitParts(oval,neck,h+3.34,-.08,.57,skin,hair)
+   headMatrix.makeScale(.57,.57,.57).setPosition(neck,h+3.34,-.08).premultiply(base)
+   faces.setMatrixAt(i,headMatrix)
+   for(const [u,v,w,a,b,c,tint,roll=0,pitch=0,yaw=0] of features[i]){
+    m.makeRotationFromEuler(rotation.set(pitch,yaw,roll)).scale(scale.set(a,b,c)).setPosition(u,v,w)
+    crowd.setMatrixAt(index,m.premultiply(headMatrix))
+    if(initial)crowd.setColorAt(index,skinTint.setHex(tint))
+    index++
+   }
    oval(neck,h+2.31,0,.55,.148,.492,0x24253b,lean)
    oval(u,h+.34,0,.94,.115,.68,0x222036,lean)
    if(i===1)oval(neck,h+3.68,.51,.29,.288,.33,hair)
@@ -8115,12 +8108,14 @@ function danceFloor(stage){
     oval(foot.x,foot.y-.274,foot.z-.22,.399,.103,.638,0x23243a)
    }
   }
+  faces.instanceMatrix.needsUpdate=true
   crowd.count=index;crowd.instanceMatrix.needsUpdate=true
   crowd.material.emissive.setRGB(.105+.065*sin(beat),.045,.096+.04*cos(beat))
   initial=false
  }
  dance(0)
  crowd.boundingSphere=new T.Sphere(new V(0,4,8),13)
+ faces.boundingSphere=crowd.boundingSphere.clone()
  return dance
 }
 // Rooftop set, lit without adding real-time lights to the whole scene.
@@ -8197,8 +8192,23 @@ function coastalVessel(yacht,role='fishing'){
   }
  }
  if(yacht){
+  // Follow the rising sheer around the bow, joining the side lifelines.
+  const surface=deckSurface(last)
+  for(const s of [-1,1]){
+   let previous
+   for(const [w,z] of [[15.4,-28.35],[15.36,-30.78],[14,-41],[12.37,-53.46],[9.29,-63],[5.88,-72.9],[0,-79.8]]){
+    const x=w*s,y=surface(x,z,11),p=[x,y+3,z]
+    if(w!==15.4&&(w||s===1))tube([x,y-.12,z],p,.136,steel)
+    if(previous){
+     tube(previous,p,.17,steel)
+     tube([previous[0],previous[1]-1.45,previous[2]],[x,y+1.55,z],.084,steel)
+    }
+    previous=p
+   }
+   deckHardware({tier,tube},s*3.46,surface(s*3.46,-67,12)-.1,-67,1.17)
+  }
   tier(2,1.6,12,66,82,teak)
-  for(let i=0;i<6;i++)tier(3.6+i*1.24,1.3,5,70-i,80-i*1.42,white)
+  for(let i=0;i<6;i++)tier(3.6+i*1.24,i===5?1.16:1.3,5,70-i,80-i*1.42,white)
   door(0,H,45.12,"aft",8.3,"glass");door(0,21.6,30.12,"aft",7,"glass")
   cabin(H,13,-39,45,10);cabin(21,10,-25,30,9)
   tier(20,1.6,14,-36,59,white);tier(29,1.6,11,-23,42,white)
@@ -8284,6 +8294,7 @@ function coastalVessel(yacht,role='fishing'){
  }
  const vessel=mesh()
  marineWindows(vessel.geometry,vessel.material)
+ fleetFittings(body,yacht?"Superyacht":"Fishing boat")
  if(yacht)partyDeck(body)
  else bindLivery(body,vessel,liveries.fishing)
  body.add(vessel,deckCrew(false,yacht?'yacht':role,deckSurface(last)))
@@ -8303,6 +8314,13 @@ function smallCraft(sail,race=-1,distress=false){
   const [x,y,z]=last[i],next=last[(i+1)%last.length]
   tube([x,y,z],[x,y+2.75,z],.15,rail)
   tube([x,y+2.75,z],[next[0],next[1]+2.75,next[2]],.16,rail)
+ }
+ // Window seals and paired wipers follow the slope of the cabin glass.
+ for(const side of [-1,1]){
+  tube([side*2,11.9,-4.96],[side*3,9.6,-5.51],.086,navy)
+  tube([side*3.16,8.88,-5.69],[side*2.67,10.91,-5.22],.091,navy)
+  tube([side*5.6,8.4,-5.6],[side*5.6,8.4,9.61],.119,navy)
+  for(let j=0;j<4;j++)tube([side*5.83,7.29,5.7+j*.63],[side*5.66,8.12,5.7+j*.63],.128,navy)
  }
  door(0,6,10,"aft",5.96,sail?"wood":"steel")
  tier(5.74,2.66,6,-6,10,white,.44)
@@ -8461,6 +8479,12 @@ function smallCraft(sail,race=-1,distress=false){
    }
    detail.tube([x,deckHeight(x,13,6)+.17,13],[s*6.7,sail?7.7:6.99,15],.1,0xd4ac78,4)
   }
+  detail.tier(13.05,.2,2,-4.3,-1.43,navy)
+  detail.tier(13.25,.13,1.73,-4.06,-1.69,0x649ba7)
+  for(const s of [-1,1]){
+   detail.tube([s*1.77,13.39,-4.24],[s*1.77,13.39,-1.56],.088,steel)
+   detail.tube([s*.5,13.39,-1.58],[s*1.57,13.39,-1.58],.13,steel)
+  }
   inspectFittings(hull,detail,680)
  }
  if(!sail){
@@ -8485,12 +8509,18 @@ function swimParty(){
    let tube=new T.Mesh(new T.TorusGeometry(2.12,.53,8,32),new T.MeshLambertMaterial({color:0xf47f24}))
    tube.rotation.x=PI/2;tube.position.y=.15;body.add(tube)
   }
-  body.add(figure(add=>{
-   portraitParts(add,0,1.47,.15,1,skin,0x32231e,1,true)
-   add(0,2.07,.03,.94,.69,.94,cap)
-   add(0,1.94,.04,.958,.125,.96,white)
-   add(0,.74,0,.46,.63,.44,skin)
-  }))
+  oval(body,skin,0,.825,.074,.35,.594,.34)
+  const swimmer=fittedHead(body,skin,0x32231e,-1,0,1.49,.15,.643,add=>{
+   add(0,.603,.12,.941,.69,.938,cap)
+   add(0,.471,.111,.947,.089,.941,white)
+   for(const s of [-1,1]){
+    add(s*.34,.11,-.81,.345,.219,.17,0x152637)
+    add(s*.34,.12,-.875,.282,.165,.14,0x377e92)
+    add(s*.28,.18,-1,.12,.025,.02,0xcde7eb)
+    add(s*.77,.09,-.28,.059,.076,.47,0x182534)
+   }
+  })
+  swimmer.rotation.y=PI
   const arms=[-1,1].map(side=>{
    const arm=figure(add=>{
     add(-side*.5,0,0,.8,.339,.39,skin)
@@ -14733,7 +14763,8 @@ function subjectMotion(shot){
     angles.x*=ease
     angles.y=(angles.y+glance*.65)*ease
     angles.z*=ease
-    pose.makeRotationFromEuler(angles).setPosition(pivot)
+    // Cloned shoreline groups store the pivot as plain coordinates in userData.
+    pose.makeRotationFromEuler(angles).setPosition(pivot.x,pivot.y,pivot.z)
     pose.multiply(offset.makeTranslation(-pivot.x,-pivot.y,-pivot.z))
     const blink=1-.97*ease*max(0,cos(a*.93+1.3))**160
     const eyeLine=read(eyes).elements[13]

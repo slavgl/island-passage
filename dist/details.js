@@ -2203,3 +2203,184 @@ function dressBear(mesh,restore,updates,paint){
  })
  restore.push(()=>{mesh.remove(face);face.dispose()})
 }
+
+
+// A single close-range batch per design. Share geometry across traffic but
+// keep the distance fade independent for each vessel.
+const fittingPlans=new Map()
+function fleetFittings(parent,kind){
+ if(!fittingPlans.has(kind))fittingPlans.set(kind,makeFittingPlan(kind))
+ const {geometry,pads,reach,finish}=fittingPlans.get(kind)
+ const paint=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ paint.onBeforeCompile=finish
+ const level=inspectFittings(parent,{mesh:()=>new T.Mesh(geometry,paint)},reach)
+ level.name='Deck fittings'
+ if(pads.length)contactPads(parent,pads)
+}
+function makeFittingPlan(kind){
+ const kit=shipyard(),{tier,tube}=kit,pads=[],sides=[-1,1]
+ const steel=0xc5d2d2,ink=0x192d39,glass=0x203e4a,cream=0xf7ecda,teak=0xbb8856,sea=0x137980
+ let reach=990
+ function hatch(x,y,z,w,d){
+  tier(y,.23,w,z-d,z+d,ink,0,x)
+  tier(y+.23,.16,w-.1,z-d+.1,z+d-.1,steel,0,x)
+  tier(y+.39,.12,w-.31,z-d+.31,z+d-.31,glass,0,x)
+  for(const s of sides)tube([x+s*w*.49,y+.43,z-d+.19],[x+s*w*.77,y+.43,z-d+.19],.13,ink)
+  tube([x-.49,y+.54,z+d-.47],[x+.49,y+.54,z+d-.47],.11,steel)
+  pads.push([x,y+.052,z,w*1.7,d*1.7])
+ }
+ function ring(x,y,z,r){
+  const at=i=>[x,y+r*cos(i*PI/8),z+r*sin(i*PI/8)]
+  for(let i=0;i<16;i++)tube(at(i),at(i+1),r*.23,i%4?0xf45924:cream,7)
+  for(const s of sides)tube([x,y+r*.66,z+s*r*.76],[x,y+r*1.19,z+s*r*.76],.105,steel)
+ }
+ function wipers(y,z,h,slope,xs){
+  for(const x of xs){
+   const p=(u,v)=>[x+u*h,y+v*h,z+slope*v-.18]
+   tube(p(0,.98),p(.23,.38),.103,ink)
+   tube(p(.28,.13),p(.13,.75),.117,ink)
+   tube(p(0,.98),p(0,.92),.2,steel)
+  }
+ }
+ function louver(x,y,z,d,n){
+  const s=Math.sign(x)
+  tier(y,n*.54+.4,.18,z-d,z+d,ink,0,x)
+  for(let j=0;j<n;j++)tier(y+.33+j*.54,.17,.186,z-d+.17,z+d-.17,steel,0,x+s*.16)
+ }
+ function cushion(x,y,z,w,d){
+  tier(y,.4,w,z-d,z+d,teak,0,x)
+  tier(y+.4,.91,w,z-d,z+d,cream,.16,x)
+  tier(y+1.31,.73,w-.29,z-d+.34,z-d+1.68,sea,.21,x)
+  for(const s of sides)tier(y+1.31,.07,w-.2,z+d-1.66+s*.2,z+d-1.52+s*.2,sea,0,x)
+  pads.push([x,y+.05,z,w*1.72,d*1.55])
+ }
+ if(kind==='Superyacht'){
+  // Recessed hull glazing, teak stair treads, polished rails and aft lounges.
+  wipers(23,-25,6,1.5,[-4.5,.5,5.5])
+  for(const s of sides){
+   for(const z of [-30,-12,6,24,42]){
+    for(const h of [5.51,8.04])tier(h,.13,.13,z-.13,z+7.43,steel,0,s*16.16)
+    for(const a of [z,z+7.3])tier(5.56,2.57,.14,a-.12,a+.12,ink,0,s*16.15)
+   }
+   louver(s*15.62,6,34,3.62,5)
+   // Recessed trim below the flybridge, bare teak landing at the stern.
+   tier(36.27,.24,.09,-10.8,25.8,ink,0,s*9)
+   tier(29.51,.23,.09,-22.8,41.8,sea,0,s*11)
+   for(let j=0;j<4;j++)tube([s*5.19,10.93,64+j*1.48],[s*5.19,13.96,64+j*1.48],.119,steel)
+   tube([s*5.19,13.86,72.4],[s*5.19,13.96,64],.19,teak)
+   tube([s*5.19,13.96,64],[s*11.9,13.96,64],.19,teak)
+   tube([s*11.9,13.96,64],[s*11.9,11,64],.15,steel)
+   tube([s*11.9,13.96,64],[s*13.6,16,62],.16,steel)
+   tube([s*5,37,5],[s*5,37.38,5],1.96,steel,12)
+   for(const [x,y,a,b] of [[13,12.92,-39,45],[10,22.92,-25,30]]){
+    tube([s*x,y,a],[s*x,y,b],.15,steel)
+    tube([s*(x+.21),y+6.91,a],[s*(x+.21),y+6.91,b],.14,ink)
+   }
+   cushion(s*5,13.5,52.5,2.92,3.43)
+   cushion(s*5,14.7,-50,3.68,1.93)
+   deckHardware(kit,s*10,3.67,77,1.06)
+   for(let i=0;i<6;i++)tube([s*5.17,4.72+i*1.24,79.5-i*1.42],[s*5.17,7.66+i*1.24,79.5-i*1.42],.128,steel)
+   tube([s*5.17,7.66,79.5],[s*5.17,13.86,72.4],.19,teak)
+   for(let i=0;i<3;i++)tier(23.98,.53,.52,49.4+i*.61,49.89+i*.61,i===1?cream:sea,.04,s*1.23)
+   for(let z=47;z<=57;z+=5)tube([s*13.8,21.6,z],[s*13.8,21.84,z],.41,steel)
+   pads.push([s*7,21.65,50,4.6,7],[s*11,11.06,56,3,3],[s*5,11.06,52,5,6])
+  }
+  for(let j=0;j<5;j++)tier(4.91+j*1.24,.09,4.96,78.65-j*1.42,79.99-j*1.42,teak)
+  for(let x=-12;x<=12;x+=1.2)tier(21.605,.045,.026,30.3,58.7,0xaa815c,0,x)
+  pads.push([0,21.65,50,3.7,3.7],[0,21.65,31,13,3.6])
+ }else if(kind==='Fishing boat'){
+  wipers(10,-24,8,1.5,[-4.5,.5,5.5])
+  hatch(0,20,-17,3,2.28)
+  for(const s of sides){
+   ring(s*10.14,14.25,-5.79,1.88)
+   if(s===1)for(let j=0;j<6;j++){
+    const z=5.6+j*1.12
+    for(let i=0;i<3;i++)tier(9.03+i*2.4,.46,.114,z,z+.76,ink,0,9.01)
+   }
+   for(let i=0;i<6;i++){
+    const a=i*PI/3,y=13+.83*cos(a),z=20+.83*sin(a)
+    tube([s*7.84,y,z],[s*8.05,y,z],.15,steel)
+   }
+   tube([s*8.98,28.39,29],[s*6.42,15.4,21],.115,0xc19d65,5)
+   deckHardware(kit,s*8.9,8,32,1)
+   pads.push([s*6,8.05,20,4,8],[s*9.9,8.05,25,2,3])
+  }
+  pads.push([6,8.05,8.5,5,6],[0,8.05,20,10,8],[0,8.05,-3,11,4])
+ }else if(kind==='Catamaran'){
+  wipers(9.2,-12,3.7,1.4,[-3,3])
+  for(let x=-7;x<=7;x+=1.4)tube([x,5.85,-31],[x,5.85,-15],.064,cream,4)
+  for(const s of sides){
+   cushion(s*5.71,6.36,24,1.85,6)
+   hatch(s*5,13.53,15.6,1.76,2.24)
+   ring(s*14.13,7.28,23,1.22)
+   tube([s*5,9.21,-12],[s*5,12.9,-10.6],.19,steel)
+  }
+  tube([0,6.36,24],[0,8.59,24],.28,steel)
+  tier(8.59,.28,1.85,21,27,teak,.12)
+  pads.push([0,6.41,24,3,4])
+ }else if(kind==='Tug and log boom'){
+  wipers(22,-145,8,1,[-5,0,5])
+  for(const s of sides){
+   ring(s*13.82,23.97,-132,1.74)
+   deckHardware(kit,s*10.7,10,-101,1.5)
+   pads.push([s*5.5,10.06,-104,4.4,7])
+  }
+ }else if(kind==='Vintage schooner'){
+  hatch(0,14.88,34.5,3.6,4)
+  for(let j=-2;j<=2;j++)tube([-3.5,15.49,34.5+j*1.4],[3.5,15.49,34.5+j*1.4],.12,0xd9ae63)
+  for(const s of sides){
+   const x=s*5.61
+   tube([x,14.88,40],[x,17.1,40],.59,teak)
+   tube([x,17,40],[x,17.22,38.66],.85,0xcf9c54,10)
+   tube([x,17.22,38.66],[x,17.25,38.53],.66,ink,10)
+  }
+ }else if(kind==='Navy frigate'){
+  for(const s of sides){
+   louver(s*13.66,25,30,3,9)
+   for(let j=0;j<6;j++)tube([s*10.7,12.11,64+j*7],[s*11.85,12.11,64+j*7],.12,0xe9b644)
+   ring(s*14.28,19,50,1.88)
+   hatch(s*9,37.1,33,2,3)
+  }
+ }else if(kind==='Cruise ship'){
+  reach=1800
+  wipers(74.5,-142,4,2,[-12,-6,0,6,12])
+  for(const s of sides){
+   hatch(s*24,79.5,-126,3,5)
+   for(const z of [-57,104]){
+    for(let k=-16;k<=16;k+=4)tier(70.99,.06,.41,z+k-.21,z+k+.21,cream,0,11.41*s)
+    for(const j of [-12,0,12])pads.push([s*18,69.57,z+j,5,5])
+   }
+   for(let j=-99;j<138;j+=12){
+    const x=22*s
+    tier(70.61,.11,1.61,j+.2,j+4.92,j%24===-3?0xe8ba75:cream,0,x)
+    tube([x-1.51,71.07,j+4.35],[x+1.51,71.07,j+4.35],.4,sea,8)
+    pads.push([x,69.56,j+3,3.1,5.4])
+   }
+  }
+ }else if(kind==='Container ship'){
+  reach=1800
+  wipers(74,99,4,1,[-12,-6,0,6,12])
+  for(const s of sides){
+   hatch(s*20,79,115,3.43,4)
+   for(const j of [0,1,2]){
+    const y=47+j*6
+    tier(y,.46,2.3,105,122,steel,0,20*s)
+    for(let z=105;z<=122;z+=4)tube([s*22,y,z],[s*22,y+2.5,z],.14,ink)
+    tube([s*22,y+2.5,105],[s*22,y+2.5,122],.17,0xffb428)
+   }
+  }
+ }else{
+  const {wing,bridgeY,bridgeZ}=ferryTypes[kind]
+  reach=1340
+  for(const z of bridgeZ?[bridgeZ,-bridgeZ]:[0])for(const s of sides){
+   const y=bridgeY+.9,x=s*(wing-5)
+   hatch(x,y,z+3,1.96,2.63)
+   tube([x,y,z-5],[x,y+1.68,z-5],.42,steel)
+   tube([x,y+1.73,z-5],[x,y+1.73,z-6.64],.89,ink,10)
+   tube([x,y+1.73,z-6.64],[x,y+1.73,z-6.8],.75,cream,10)
+  }
+ }
+ const mesh=kit.mesh()
+ marineWindows(mesh.geometry,mesh.material)
+ return {geometry:mesh.geometry,pads,reach,finish:mesh.material.onBeforeCompile}
+}

@@ -393,6 +393,7 @@ function tugAndBoom(){
  group.add(deckCrew(false,'tug'))
  for(const s of [-1,1])deckHardware({tier,tube},s*13.75,10,-110,1.5)
  const hull=mesh();marineWindows(hull.geometry,hull.material);group.add(hull)
+ fleetFittings(group,"Tug and log boom")
  // The tug and deck crew pitch together. Let the long timber raft flex
  // across successive crests and blend the change through the tow line.
  const windows=hull.material.onBeforeCompile
@@ -491,7 +492,11 @@ function tallShip(){
  const surface=deckSurface(last)
  const crew=deckCrew(true,'schooner',(x,z,y)=>max(surface(x,z,y),abs(x)<=5&&z< -4&&z> -20?9.5:0))
  for(const s of [-1,1])for(const z of [-15,18])deckHardware({tier,tube},s*12,7.45+.0012*z*z,z,1.03)
- const schooner=mesh();windMotion(schooner.material,"gaff")
+ const schooner=mesh()
+ marineWindows(schooner.geometry,schooner.material)
+ windMotion(schooner.material,"gaff")
+ schooner.material.customProgramCacheKey=()=>"gaffHull"
+ fleetFittings(group,"Vintage schooner")
  bindLivery(group,schooner,liveries.schooner)
  group.add(schooner,crew)
  // On festival sailings the schooner is dressed from bowsprit to stern.
@@ -541,10 +546,10 @@ function fishingGear(body){
  body.add(davit.mesh(),gear)
  const rope=new T.Mesh(new T.CylinderGeometry(.14,.14,1,5),new T.MeshLambertMaterial({color:0xccc6a4}))
  body.add(rope)
- const work=workDeck(body)
+ const circleStern=sternGulls(body)
  body.userData.haul=clock=>{
   const phase=.5+.5*sin(.58*clock+body.id)
-  work(clock,phase)
+  circleStern(clock)
   const h=-3+15*smooth(.1,.9,phase)
   const sway=.063*sin(clock*1.57)
   rope.rotation.z=sway;rope.scale.y=25-h
@@ -848,7 +853,7 @@ function gullBill(yard,point,young=false,upperOnly=false){
   if(!upperOnly)yard.tube(point(1.99,-.375,j*.166),point(2.19,-.375,j*.151),.067,0xc33e22)
  }
 }
-function seabird(eagle){
+function seabird(eagle,parent=S){
  const body=new T.Group(),wings=[],materials=[],wrist={value:0}
  const umber=0x3a2b24,black=0x201e21,white=0xfcf9ef,grey=0xa7b5c1
  const coat=eagle?umber:white
@@ -944,7 +949,7 @@ function seabird(eagle){
  }
  if(!eagle)gullBill(torso,(u,y,z)=>[z,.74+y,-4.12-.91*u])
  mount(body,torso)
- body.scale.setScalar(eagle?1.65:.85);S.add(body)
+ body.scale.setScalar(eagle?1.65:.85);parent.add(body)
  const bird={body,wings,eagle,materials,wrist}
  if(eagle){
   const head=bird.raptorHead=mount(body,headYard),tail=mount(body,tailYard)

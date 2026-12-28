@@ -199,48 +199,27 @@ function eagleCatch(bird){
   }else if(spray)spray.visible=false
  }
 }
-function workDeck(body){
- const crew=new T.Group(),oilskin=0xe19428
- const person=figure(add=>{
-  for(let s of [-1,1]){
-   add(.65*s,1.72,0,.47,1.81,.63,0x263e48)
-   add(.65*s,.46,.23,.54,.45,.93,0x22262a)
-   add(.99*s,4.11,.69,.47,1.42,.51,oilskin,0,-.86)
-   add(.99*s,3.39,1.86,.46,.47,.49,0x324656)
-  }
-  add(0,4.17,0,1.25,1.75,.91,oilskin)
-  add(0,5.5,.08,.47,.634,.466,0xb68161)
-  portraitParts(add,0,6.34,.14,1,0xb68161,0x382526,1)
-  add(0,6.45,-.28,.873,.867,.611,0x382526)
-  add(0,4.11,.883,.063,1.54,.083,0x354248)
-  for(const s of [-1,1]){
-   add(.65*s,.16,.23,.557,.151,.95,0x14171b)
-   add(s*.65,1,.05,.494,.267,.651,0x22262a)
-   add(.55*s,4.95,.69,.28,.092,.12,0xffe29b)
-   add(.73*s,3.5,1.99,.183,.214,.288,0x324656)
-  }
-  add(0,7.05,.17,.98,.56,.97,0x193548)
-  add(0,6.92,.91,.85,.12,.59,0x193548)
+// Follow the boat in its local frame without adding photo targets.
+// The forward edge of each orbit clears the davit and suspended line.
+function sternGulls(body){
+ const gulls=[0,1].map(i=>{
+  const bird=seabird(false,body)
+  bird.body.name='Stern gull'
+  bird.body.scale.setScalar(i?.315:.335)
+  for(const m of bird.materials)m.transparent=false
+  return bird
  })
- crew.add(person);body.add(crew)
- const gulls=[0,1].map(()=>{
-  const g=shipyard()
-  for(const s of [-1,1]){
-   g.triangle([0,0,-1],[s*3.4,.82,-1],[0,.1,1],0xe2e0d7)
-   g.triangle([s*3.4,.82,-1],[s*5.61,.25,.58],[0,.1,1],0xc2c6c7)
-  }
-  g.tube([0,0,-1.66],[0,0,1.5],.39,0xe8e5d9)
-  const m=g.mesh();body.add(m);return m
+ return clock=>gulls.forEach(({body:g,wings,wrist},i)=>{
+  const a=clock*(.64+i*.18)+i*PI,rx=22+i*4,rz=17+i*2
+  const height=clock*(1.26+i*.21)+i*2.8
+  const beat=clock*(8.65+.69*i)+i*2.33
+  const effort=smooth(-.28,.72,sin(clock*1.32+i*3.1))
+  const stroke=.105+effort*.54*sin(beat)
+  wings[0].rotation.z=-stroke;wings[1].rotation.z=stroke
+  wrist.value=.035-.17*effort*cos(beat)
+  g.position.set(rx*sin(a),25+i*7+2*sin(height),67+i*3+rz*cos(a))
+  g.rotation.set(.13*cos(height),Math.atan2(-rx*cos(a),rz*sin(a)),.31+.14*sin(a*2),'YXZ')
  })
- return (clock,phase)=>{
-  crew.position.set(4.6,8.25,26)
-  crew.rotation.set(.07+.27*phase,-.34,.044*sin(clock*1.8))
-  gulls.forEach((g,i)=>{
-   const a=clock*(.64+i*.18)+i*PI
-   g.position.set(22*sin(a),27+i*6+2*sin(a*2.6),46+17*cos(a))
-   g.rotation.set(.12*cos(a),a-PI/2,.26*sin(a*2),'YXZ')
-  })
- }
 }
 function beachedHull(site,variant){
  const scene=shoreScene(site,'Shipwreck',44,11,14,1050)

@@ -25,7 +25,7 @@ function passageShip(kind){
    for(let z=-18;z<29;z+=8)tier(3.4,1,3.72,z,z+4,ink,0,x)
    tube([x,6,-32],[0,68,0],.11,ink);tube([x,6,24],[0,68,0],.1,ink)
    tube([x,6,-33],[x,6,-38],.18,rail)
-   for(let i=-31;i<-13;i+=2)tube([-10,5.8,i],[10,5.8,i],.12,rail)
+   if(s===1)for(let i=-31;i<-13;i+=2)tube([-10,5.8,i],[10,5.8,i],.12,rail)
    crowd.push([s*12.24,6,12*s],[s*12.24,6,29])
   }
   tier(4.7,1.5,11,-16,34,white);tier(6.2,.16,8,13,33,teak)
@@ -334,6 +334,7 @@ function passageShip(kind){
  const shell=yard.mesh()
  marineWindows(shell.geometry,shell.material)
  body.add(shell)
+ fleetFittings(body,kind)
  if(cat)body.add(crewRig(crowd.map(([x,y,z],i)=>[
   x,y,z,-Math.sign(x)*(i%2?2.24:.8),[orange,ink,sea,white][i],i%2?sea:ink,
   i%3?0xd29a70:0x965c40,i%2?white:navy,i%2?'strap':'watch'
@@ -666,13 +667,16 @@ function dockHands(scene,residential,paint){
   }
   kit.tier(3.1,1.65,1.5,1,3.36,paint)
   kit.tier(4.75,.22,1.58,.93,3.43,white)
+  const skin=side>0?0xca8c62:0x985437
+  const head=fittedHead(worker,skin,0x352926,side,0,6.14,.09,.604,add=>{
+   add(0,.19,.32,.874,.88,.659,0x352926)
+   add(0,.74,0,.97,.528,.96,navy)
+   add(0,.61,-.82,.866,.089,.73,navy)
+  })
+  head.rotation.y=PI
   worker.add(kit.mesh(),figure(add=>{
    add(0,4.17,0,1.22,1.73,.89,coat)
-   const skin=side>0?0xca8c62:0x985437
-   add(0,5.54,0,.472,.641,.466,skin)
-   portraitParts(add,0,6.46,.14,1,skin,0x352926,1)
-   add(0,6.6,-.25,.895,.873,.618,0x352926)
-   add(0,6.99,1,.94,.089,.756,navy)
+   add(0,5.52,.026,.337,.63,.34,skin)
    add(0,4.22,.86,.063,1.28,.067,navy)
    for(const j of [-1,1]){
     add(j*1.54,3.63,1.66,.39,.41,.414,coat)
@@ -680,17 +684,17 @@ function dockHands(scene,residential,paint){
     add(j*1.33,4.12,2.25,.127,.18,.176,skin)
     add(j*.86,5,.49,.209,.634,.256,0xffd26b)
    }
-   add(0,7.16,.37,.98,.49,1.16,navy)
   }))
   worker.position.x=residential?side*28:side*50
   scene.body.add(worker)
-  moving.push([worker,legs])
+  moving.push([worker,legs,head])
  }
 
- scene.animate=(time=t)=>moving.forEach(([worker,legs],i)=>{
+ scene.animate=(time=t)=>moving.forEach(([worker,legs,head],i)=>{
   const a=time*.48+PI*i,step=sin(time*5.7+i)*cos(a)
   worker.position.setY(2.4+.2*abs(step));worker.position.z=20+14*sin(a)
   worker.rotation.y=PI*smooth(-.27,.27,-cos(a))
+  head.rotation.y=PI+.21*sin(time*1.37+i);head.rotation.x=.13+.04*step
   legs[0].rotation.x=step*.62;legs[1].rotation.x=-step*.62
  })
 }
@@ -699,7 +703,7 @@ function dockHands(scene,residential,paint){
 // so a sleeve follows the elbow rather than a stack of separate joints.
 // Single indexed surface from chin to crown. The rows set jaw width,
 // front/back depth and nasal projection. Paint follows the same contours.
-function portraitSurface(skin,hair,variant){
+function portraitSurface(skin,hair,variant,n=48){
  const rows=[
   [-1,.035,.57,.05,0],[-.935,.31,.48,.287,0],[-.84,.47,.28,.514,0],
   [-.71,.575,.134,.659,0],[-.62,.622,.064,.762,0],[-.57,.654,.025,.811,0],
@@ -710,7 +714,7 @@ function portraitSurface(skin,hair,variant){
   [.125,.78,-.066,.833,.081],[.208,.79,-.051,.872,.042],
   [.28,.797,-.05,.884,0],[.49,.781,-.074,.887,0],[.69,.74,-.097,.844,0],
   [.86,.621,-.116,.703,0],[1.016,.387,-.126,.455,0],[1.09,.001,-.12,.003,0]]
- const g=new T.BufferGeometry(),points=[],colors=[],indices=[],n=48
+ const g=new T.BufferGeometry(),points=[],colors=[],indices=[]
  const tone=new T.Color(skin),beard=new T.Color(hair),lip=new T.Color(0x964e42)
  const gauss=x=>Math.exp(-x*x)
  for(let i=0;i<rows.length;i++){
@@ -748,6 +752,28 @@ function portraitEyes(add,hair,skin){
   add(j*.106,-.284,-.932,.041,.016,.022,0x66382a)
   add(j*.112,-.526,-.813,.123,.014,.019,0x6b392d,j*.126,0,-j*.155)
  }
+}
+// Close-ups and crowds use the same chin-to-crown sections. Crowd faces
+// share a neutral mesh, tinted per person and driven by the existing pose.
+let crowdPortrait
+function faceBatch(parent,tones){
+ if(!crowdPortrait)crowdPortrait=portraitSurface(0xffffff,0,0,24)
+ const faces=new T.InstancedMesh(crowdPortrait.geometry,crowdPortrait.material,tones.length)
+ faces.name='Faces'
+ faces.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ tones.forEach((tone,i)=>faces.setColorAt(i,new T.Color(tone)))
+ parent.add(faces)
+ return faces
+}
+function fittedHead(parent,skin,hair,variant,x,y,z,k,style){
+ const head=figure(add=>{
+  portraitEyes(add,hair,skin)
+  style(add)
+ })
+ head.add(portraitSurface(skin,hair,variant))
+ head.position.set(x,y,z);head.scale.setScalar(k)
+ parent.add(head)
+ return head
 }
 function seatedCamper(side,kit){
  const skin=side>0?0xd79565:0xa56849,hair=side>0?0x452f26:0x261c1c
@@ -921,29 +947,22 @@ function beachParty(scene,index){
    add(0,1.98,.19,.93,.468,.628,shirt)
    add(0,2.25,.32,.48,.18,.46,0xf5e2bd)
    add(0,1.7,.771,.24,.17,.061,0xffeace)
-   for(const j of [-1,1])add(j*.69,3.05,.37,.16,.37,.43,side<0?0x462820:0x834328)
-   add(0,3.03,.44,.765,.853,.824,skin)
-   add(0,2.78,.597,.662,.589,.711,skin)
-   add(0,3.39,.26,.86,.62,.86,side<0?0x462820:0x834328,0,.19)
-   if(side<0){
-    add(0,3.58,.51,.934,.159,1.12,0xffca4f,0,.13)
-    add(0,3.72,.39,.81,.472,.79,0xf5b73b)
-   }else{
-    add(0,3.32,-.279,.54,.53,.53,0x713824)
-    add(0,3.11,-.61,.365,.66,.344,0x7c432b,0,.21)
-    add(0,3.27,-.503,.452,.113,.407,0xefa12a)
-   }
-   for(const j of [-1,1]){
-    // Face the eyes along the cheek and angle the gaze down at the sand.
-    add(.295*j,2.919,1.232,.12,.071,.025,0xd6bba2,0,0,j*.38)
-    add(.289*j,2.914,1.25,.057,.06,.022,0x3b2921,0,0,j*.38)
-    add(.295*j,2.977,1.235,.12,.016,.023,0x513425,-j*.06,0,j*.38)
-    add(.301*j,3.101,1.208,.124,.024,.027,0x754e38,-j*.105,0,j*.38)
-    add(.765*j,2.88,.45,.13,.19,.14,skin)
-   }
-   add(0,2.74,1.277,.104,.107,.11,skin)
-   for(const j of [-1,1])add(j*.081,2.575,1.257,.101,.021,.026,0x783f32,j*.28,0,j*.14)
+   add(0,2.43,.33,.263,.42,.244,skin)
   }))
+  const hair=side<0?0x462820:0x834328
+  const childHead=fittedHead(child,skin,hair,-1,0,2.95,.455,.646,add=>{
+   add(0,.36,.235,.91,.881,.879,hair)
+   for(const j of [-1,1])add(j*.74,.24,.13,.178,.446,.495,hair)
+   if(side<0){
+    add(0,.59,-.32,1.078,.134,1.39,0xffca4f)
+    add(0,.78,0,.969,.545,.987,0xf5b73b)
+   }else{
+    add(0,.62,.99,.545,.541,.55,hair)
+    add(0,.18,1.29,.386,.692,.379,hair,0,.21)
+    add(0,.37,1.21,.428,.135,.405,0xefa12a)
+   }
+  })
+  childHead.rotation.set(.19,PI,0)
   // Pivot at the shoulder. The bent forearm, palm and thumb move together.
   for(const j of [-1,1]){
    const limb=figure(add=>{
@@ -978,22 +997,17 @@ function beachParty(scene,index){
   camper.rotation.y=side>0?PI:0
   camper.add(figure(add=>{
    add(-2.7,.3,0,1.14,.48,1.26,0xbeaf88)
-   add(-2.4,1,0,.84,.84,.85,0xc08d68)
-   add(-2.87,1.12,0,.56,.8,.91,0x46302a)
-   add(-2.15,1.79,0,.128,.14,.13,0xbc8258)
+   add(-2.63,.629,0,.763,.27,.901,0xad976d)
    add(-.68,.76,0,1.53,.69,.96,shirt)
    add(-1.53,.87,0,.52,.626,1.12,shirt)
    add(-1.85,1.12,0,.26,.48,.52,0xc08d68)
-   add(-1.91,1.58,0,.035,.046,.2,0x834436)
    add(.45,.6,0,.6,.57,.91,navy)
    for(const j of [-1,1]){
-    add(-2.36,1.766,j*.33,.11,.039,.057,0x392a23,0,j*.39)
     const bend=j===side?.48:.08
     add(1.14,.58+bend,j*.51,1.02,.46,.456,navy,bend*.82)
     add(2.5,.53+bend,j*.51,1,.39,.38,navy,-bend*1.03)
     add(3.36,.62,j*.51,.404,.63,.396,0x594133)
     add(3.65,.62,j*.51,.119,.65,.407,0x2c2623)
-    add(-2.51,1.71,j*.33,.037,.063,.144,0x573421,0,j*.33)
    }
    add(-.59,.6,-1,1.22,.34,.32,shirt)
   }))
@@ -1005,13 +1019,19 @@ function beachParty(scene,index){
    add(0,1.87,0,.29,.34,.24,0xc08d68)
    add(.018,2.21,0,.088,.34,.1,0xc08d68)
   })
+  const hair=side<0?0x46302a:0x302522
+  const gaze=fittedHead(camper,0xc08d68,hair,side,-2.44,1.17,0,.606,add=>{
+   for(const p of hairShape(side<0?'bob':'crop',false))add(...p,hair)
+  })
+  gaze.rotation.set(PI*.5,0,PI*.5,'XYZ')
   arm.position.set(-1.2,.68,.88);arms.push(arm);camper.add(arm)
   mat.tube([u-6,2.87,10.5],[u+6,2.87,10.5],.125,0xe7ad60,6)
   const blanket=mat.mesh()
   firelight(blanket)
   // These meshes use camper-local coordinates. Keep their warm fill local too.
   const fill=new T.MeshLambertMaterial({emissive:0x27150d})
-  camper.children[0].material=arm.material=fill
+  camper.children[0].material=arm.material=gaze.material=fill
+  gaze.children[0].material.emissive.setRGB(.067,.018,.006)
   nightGroup.add(blanket,camper)
  }
  kids.add(sand.mesh())
@@ -1105,9 +1125,10 @@ function hairShape(style,covered){
 }
 // One instanced mesh per crew. Feet stay in deck space, while the hips,
 // chest and head have separate pivots. Each hand follows its own forearm.
-function crewRig(people,surface=(x,z,y)=>y){
+function crewRig(people,surface=(x,z,y)=>y,uniformCrew=false){
  const mesh=new T.InstancedMesh(detailShape,detailPaint,people.length*100)
  mesh.name='Crew'
+ const faces=faceBatch(mesh,people.map(p=>p[6]))
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  const deck=new T.Matrix4(),chest=new T.Matrix4(),head=new T.Matrix4()
  const matrix=new T.Matrix4(),angles=new T.Euler(),rotation=new T.Quaternion()
@@ -1125,7 +1146,7 @@ function crewRig(people,surface=(x,z,y)=>y){
    task==='cap'?4:task==='haul'?1:[1,2,4][(mesh.id+i)%3]
   // Alternate crew assignments independently of who is working the gear.
   const woman=(offset+i)%2===0
-  const height=(woman?.94:.99)+.05*sin(mesh.id+3*i)
+  const height=uniformCrew?1+.018*sin(i*2.4):(woman?.94:.99)+.05*sin(mesh.id+3*i)
   const build=(woman?.89:1)+.058*cos(mesh.id+i*2.53)
   const style=['pony','crop','bob','swept','bun','curls'][(offset+i)%6]
   const locks=hairShape(style,kind!==0&&kind!==3)
@@ -1286,21 +1307,17 @@ function crewRig(people,surface=(x,z,y)=>y){
    part(chest,0,.37,-.08,1.26,.16,.99,navy)
    head.makeRotationFromEuler(angles.set(-.07-.31*check-.19*pull+.058*sin(clock*1.3),
     side*((sos?.14:.58)*glance+.12*sin(clock*.81)),.055*cos(clock*.9)-(sos?0:.25*roll),'YXZ'))
-   head.scale(scale.setScalar(woman?.568:.6)).setPosition(0,3.07,-.112).premultiply(chest)
-   part(head,0,.112,0,.82,.96,.83,skin)
-   part(head,0,-.317,-.112,.71,.64,.694,skin)
-   part(head,0,-.629,-.304,.488,.324,.444,skin)
+   head.scale(scale.setScalar(uniformCrew?.59:woman?.568:.6)).setPosition(0,3.07,-.112).premultiply(chest)
+   faces.setMatrixAt(i,head)
    if(!woman&&i%3===0)part(head,0,-.55,-.16,.75,.52,.59,hair)
    for(const p of locks)part(head,p[0],p[1],p[2],p[3],p[4],p[5],hair)
-   part(head,0,-.055,-.797,.113,.251,.152,skin)
-   part(head,0,-.19,-.89,.143,.119,.121,skin)
    const sun=shades?smooth(.42,.86,weather.dusk.value):0
    const blink=1-.89*smooth(.995,1,cos(clock*1.46+.37*sin(clock*.81)))
    for(const s of sides){
-    eyePart(s,.105,-.753,.128,.059*blink,0xd6bdab)
-    eyePart(s,.11,-.772,.061,.06*blink,0x352923)
-    eyePart(s,.105+.043*blink,-.762,.132,.02,0x493428)
-    eyePart(s,.267,-.733,.153,.031,hair)
+    eyePart(s,.063,-.739,.145,.051*blink,0xd6bdab)
+    eyePart(s,.063,-.781,.052,.049*blink,0x352923)
+    eyePart(s,.063+.044*blink,-.757,.15,.016,0x493428)
+    eyePart(s,.255,-.777,.177,.033,hair)
     part(head,s*.81,0,.01,dj?.3:.13,dj?.54:.23,dj?.53:.17,dj?0x65eced:skin)
     if(shades){
      // Retract the complete frame into the head as the sunlight fades.
@@ -1309,7 +1326,7 @@ function crewRig(people,surface=(x,z,y)=>y){
     }
    }
    if(shades)part(head,0,.12,-.86*sun,.24,.047,.05,navy)
-   part(head,0,-.45,-.799,.17,woman?.055:.037,.047,0x864939)
+   part(head,0,-.526,-.814,.21,.019,.021,0x703c32)
    if(woman)for(const s of sides)part(head,s*.83,-.2,0,.073,.088,.071,0xebc583)
    if(kind===4){
     part(head,0,.73,0,.97,.54,.96,cap)
@@ -1327,12 +1344,14 @@ function crewRig(people,surface=(x,z,y)=>y){
    }
   }
   mesh.count=n
+  faces.instanceMatrix.needsUpdate=true
   mesh.instanceMatrix.needsUpdate=true
   initial=false
  }
  pose(0)
  mesh.computeBoundingSphere()
  mesh.boundingSphere.radius+=3
+ faces.boundingSphere=mesh.boundingSphere.clone()
  mesh.userData.pose=pose
  return mesh
 }
