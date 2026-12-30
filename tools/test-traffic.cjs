@@ -33,7 +33,7 @@ test('coast index agrees with the original polygon test near shores and strip bo
 })
 
 test('impact warning uses projected contact, including reversing, braking and moving targets',()=>{
- const scene={x:0,z:0,t:0,yaw:0,leeway:0,speed:10,power:1,throttle:1,rudder:0,
+ const scene={mission:false,rescuing:()=>false,x:0,z:0,t:0,yaw:0,leeway:0,speed:10,power:1,throttle:1,rudder:0,
   metresPerKnotSecond:10,hitsPier:()=>false,dry:()=>false,smooth:()=>1,encounters:()=>[]}
  vm.runInNewContext([
   'const {min,max,abs,sin,cos,PI}=Math, halfBeam=31,halfLength=113',
@@ -53,10 +53,24 @@ test('impact warning uses projected contact, including reversing, braking and mo
  scene.speed=-10;scene.throttle=scene.power=-1
  scene.hitsPier=(_,z)=>z>=300
  assert.equal(risk().kind,'Pier')
+ scene.mission=true
+ scene.berthFrame=(x,z)=>({distance:Math.abs(300-z),offset:0,gap:300-z})
+ assert.equal(risk(),undefined)
+ scene.berthFrame=()=>({distance:300,offset:172,gap:0})
+ assert.equal(risk().kind,'Pier')
+ scene.mission=false
  scene.hitsPier=scene.dry=()=>false
  scene.speed=10;scene.throttle=scene.power=1
  const target={kind:'orca',start:0,vx:40,vz:0,heading:0,width:6,length:12,body:{visible:true,position:{x:-200,z:-500}}}
- scene.encounters=()=>[target]
+ const rescue={kind:'Sailboat',q:0,waiting:true,heading:0,width:11,length:31,body:{visible:true,position:{x:0,z:-220}}}
+ scene.trouble=rescue
+ scene.encounters=()=>[rescue]
+ assert.equal(risk().kind,'Sailboat')
+ scene.rescuing=()=>true
+ assert.equal(risk(),undefined)
+ scene.encounters=()=>[rescue,{...rescue}]
+ assert.equal(risk().kind,'Sailboat')
+ scene.encounters=()=>[rescue,target]
  assert.equal(risk().kind,'Orca')
  target.vx=-40
  assert.equal(risk(),undefined)

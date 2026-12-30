@@ -11252,7 +11252,12 @@ function engineStep(speed,power,gas,cruise,limit,dt,guided=false){
 // the current helm, drift and engine response without advancing any actor.
 function predictImpact(cruise,limit,guided=false){
  let X=x,Z=z,A=yaw,kn=speed,drive=power
- const nearby=encounters().filter(s=>s.body.visible&&!s.ride&&
+ // Approach guidance owns the assigned slip and the active rescue target.
+ // Keep forecasting other hazards, even when they are farther away.
+ let checkPier=true
+ const docking=mission&&berthFrame(x,z).distance<700
+ const rescueTarget=rescuing()?trouble:null
+ const nearby=encounters().filter(s=>s!==rescueTarget&&s.body.visible&&!s.ride&&
   Math.hypot(s.body.position.x-x,s.body.position.z-z)<4200)
  const dt=.1
  for(let i=1;i<=(guided?125:100);i++){
@@ -11266,7 +11271,12 @@ function predictImpact(cruise,limit,guided=false){
   Z+=-cos(course)*d+sin(course)*slip
   A+=rate*dt
   if(mean){
-   if(hitsPier(X,Z,A))return {kind:'Pier',seconds}
+   if(checkPier&&hitsPier(X,Z,A)){
+    const slip=docking&&berthFrame(X,Z)
+    if(!slip||abs(slip.offset)>95||abs(slip.gap)>260)return {kind:'Pier',seconds}
+    // A projected path continuing through the ramp is still the same contact.
+    checkPier=false
+   }
    if(hitsShore(X,Z,A))return {kind:'Shore',seconds}
   }
   for(const s of nearby){
@@ -11371,7 +11381,7 @@ function checkTraffic(X,Z,A){
   let d=max(0,gap)
   // Allow roughly half a second of travel for sampling and helm response.
   let margin=max(35,abs(speed)*4.6)
-  let danger=!ship.ride&&!(ship===trouble&&rescuing()&&abs(speed)<=3&&closest>0)&&closest<margin&&d<max(1450,abs(speed)*63)&&abs(speed)>.5
+  let danger=!ship.ride&&!(ship===trouble&&rescuing())&&closest<margin&&d<max(1450,abs(speed)*63)&&abs(speed)>.5
   let wildlife=ship.q===undefined
   let ahead=dx*sin(A)-dz*cos(A)>0
   let weight=d-(danger?2400:0)-(wildlife?350:0)
