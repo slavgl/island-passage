@@ -360,6 +360,19 @@ test('orbit requires a fresh gesture relative to the view when the hint opens',(
 test('Tutorial waits for navigation, orbit and zoom before showing photo markers',()=>{
  const ctx={}
  vm.runInNewContext(source.slice(source.indexOf('function orientationReady('),source.indexOf('function waitingForOrientation(')),ctx)
+ assert.equal(ctx.photoStage(true,1,5,100),false)
+ assert.equal(ctx.photoStage(true,2,5,18),true)
+ assert.equal(ctx.photoStage(true,1,1,18),true)
+ assert.equal(ctx.photoStage(false,0,0,25),false)
+ assert.equal(ctx.photoStage(false,0,0,26),true)
+ const book={elapsed:100}
+ assert.equal(ctx.photoBudget(book,true,false),1)
+ assert.equal(ctx.photoBudget(book,true,true),1)
+ book.elapsed+=28
+ assert.equal(ctx.photoBudget(book,true,true),2)
+ book.elapsed+=47
+ assert.equal(ctx.photoBudget(book,true,true),Infinity)
+ assert.equal(ctx.photoBudget(book,false,false),Infinity)
  const done=new Set(['power','steer','orbit'])
  assert.equal(ctx.orientationReady(done,false),false)
  done.add('zoom')
@@ -732,4 +745,31 @@ test('night opens with wildlife, skips seaplane fallback and keeps Coast Guard p
  blocked.at(240)
  assert.equal(b.flight,b.guard)
  assert.deepEqual(blocked.events,[['flight',240]])
+})
+
+test('Helm accepts either rim hold, yields to drag, and unwinds on release',()=>{
+ const ctx={wheelId:1,steering:0,keys:{},wheelTravel:180,rad:Math.PI/180,angleDiff:a=>a,
+  abs:Math.abs,min:Math.min,max:Math.max,smooth:()=>0,rim:{style:{}},
+  helm:{setAttribute(){},getBoundingClientRect:()=>({left:0,top:0,width:200,height:200})}}
+ vm.runInNewContext(source.slice(source.indexOf('let holdSide='),source.indexOf('helm.onpointerdown=')),ctx)
+ for(const side of [-1,1]){
+  ctx.wheelId=1
+  ctx.turnWheel({clientX:100+80*side,clientY:100},true)
+  ctx.steerHelm(.1)
+  assert.equal(ctx.steering,0)
+  ctx.steerHelm(.1)
+  assert.ok(ctx.steering*side>0)
+  ctx.wheelId=null
+  ctx.steerHelm(.02)
+  assert.ok(ctx.steering*side>0)
+  ctx.steerHelm(1)
+  assert.equal(ctx.steering,0)
+ }
+ ctx.wheelId=1
+ ctx.turnWheel({clientX:180,clientY:100},true)
+ ctx.turnWheel({clientX:170,clientY:60},false)
+ assert.ok(ctx.steering<0)
+ const dragged=ctx.steering
+ ctx.steerHelm(.5)
+ assert.equal(ctx.steering,dragged)
 })

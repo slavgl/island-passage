@@ -1121,6 +1121,30 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
  #loss p{margin-bottom:8px}
  .lossActions{padding-top:8px;gap:6px}
 }
+
+/* Make neutral a labelled detent even at the smallest helm size. */
+#lever,#speedReadout{width:104px}
+main{--instruments:104px}
+#lever{background:linear-gradient(180deg,#071f2ce8 0 56%,#46351de8 68% 100%)}
+#rail>span,#rail>#neutral{width:55px;right:2px;text-align:center;font:700 11px/1.25 system-ui;letter-spacing:0}
+#rail>span:nth-child(3){color:#ffdb93}
+#rail>#neutral{border-radius:4px;padding:5px 0}
+#targetPointer:not(.rescue){width:clamp(40px,4.4vw,52px);filter:drop-shadow(0 2px 3px #061e2d) drop-shadow(0 0 5px #76ffda66)}
+#targetPointer:not(.rescue) :is(.markerDisk,.markerPin){stroke:#a3ffe4}
+#coachOK{pointer-events:auto;min-width:112px;min-height:42px;margin-top:12px;color:#102f3c;background:#ffdf9f;border:1px solid #ffeac5;border-radius:4px;font:700 17px Georgia,serif;cursor:pointer}
+#coach[data-step=buoyView] #coachRing{display:none}
+#coach[data-step=buoyView] #coachNote{transition:opacity .25s;animation:none}
+body:has(#coach[data-step=buoyView]:not([hidden])) :is(footer,header,#voyage,.lookout,aside){opacity:0;pointer-events:none}
+#coach[data-step=steer] #coachRing:after,#coach[data-step=steer] #coachRing:before{position:absolute;top:50%;transform:translateY(-50%);font:bold 34px/1 Georgia;color:#ffdf9f;text-shadow:0 2px 4px #041927;content:'›';left:auto;right:10%;padding:0}
+#coach[data-step=steer] #coachRing:before{left:10%;right:auto;content:'‹'}
+.lookout.danger .photoBadge:before{content:'!';width:19px;text-align:center;font:bold 17px Georgia;color:#ffe3a4}
+.lookout.danger .photoBadge svg{display:none}
+#impactWarning span{white-space:pre-line}
+@media(max-height:460px){
+ #coach[data-step=buoyView] #coachNote{width:min(305px,45vw);padding:12px 14px}
+ #coachOK{margin-top:8px}
+}
+@media(prefers-reduced-motion:reduce){#coach[data-step=buoyView] #coachNote{transition:none}}
 </style>
 <div id=loadingHarbour role=status>
 <svg viewBox="0 0 440 228" aria-hidden="true" fill="none">
@@ -1233,7 +1257,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 <span id=discoveryNames></span>
 <span id=discoveryHint hidden>Saved in My Discoveries across voyages on this device.</span>
 </button>
-<div id=msg>Slide to FWD · Turn the wheel to steer</div>
+<div id=msg>Slide to Forward · Turn the wheel to steer</div>
 <footer>
 <div id="photoHint" role=status class="controlHint" hidden>Tap the camera icon to take a photo</div>
 <div id="orbitHint" class="controlHint" hidden><span>Swipe to orbit · Pinch to zoom</span><span>Drag the scene to orbit · Scroll to zoom</span></div>
@@ -1283,7 +1307,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
 </svg></button>
 <div id="speedReadout" title="Speed in knots"><span id="spd">0.0</span> kn</div>
 <div id="lever" role="slider" tabindex="0" aria-label="Throttle" aria-orientation="vertical" aria-valuemin="-45" aria-valuemax="100" aria-valuenow="0">
-<div id="rail"><span>FWD</span><span id="neutral">N</span><span>REV</span><i id="powerTrack"></i><i id=ceilingMark hidden></i><i id="handle"><span id=th>0%</span></i></div></div>
+<div id="rail"><span>Forward</span><span id="neutral">Neutral</span><span>Reverse</span><i id="powerTrack"></i><i id=ceilingMark hidden></i><i id="handle"><span id=th>0%</span></i></div></div>
 </footer>
 <div id=dockTip hidden><div id=dockAction></div><div id=trim hidden></div><div id=stopHint hidden>The short dashed line ahead shows where the bow will stop if you select N now.</div></div>
 <section hidden id=loss role="alertdialog" aria-labelledby="impact" aria-describedby="lesson">
@@ -1313,6 +1337,7 @@ body:has(#coach:not([hidden])) :is(#msg,#handling,#dockTip){visibility:hidden}
    <circle cx="16" cy="16" r="2" fill="#102f3c"/>
   </svg></div>
  <div role=status><strong id=coachTitle></strong><p id=coachText></p></div>
+ <button id=coachOK type=button hidden>OK</button>
  </div>
 </div>
 <div id=scope hidden role=region aria-label="Binoculars">

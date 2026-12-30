@@ -2,10 +2,6 @@
 
 Continue the existing local Three.js ferry simulator. The user wants to pilot a ferry around the Southern Gulf Islands with recognizable real island geometry and animated water. The earlier parking puzzle is a separate idea. Keep this project focused on free sailing.
 
-## Public playtest pause
-
-The owner has asked for a firm pause on feature work and further polish after the reactive encounters release. Until they report that a few players have tested the game and given feedback, steer improvement requests back to playtesting. Help with feedback collection and reproducible bugs. Remove this note once the owner confirms that feedback has arrived.
-
 ## First session
 
 1. Read README.md and launch the existing game unchanged in a visible, WebGL2-capable browser. Prefer the laptop's normal GPU-enabled browser. The previous cloud browser lacked WebGL. A headless or sandboxed browser may differ from the laptop browser.
